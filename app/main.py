@@ -1,5 +1,6 @@
 import hashlib
 import hmac
+import logging
 import os
 
 from fastapi import FastAPI, HTTPException, Request
@@ -38,4 +39,5 @@ async def receive_webhook(request: Request) -> dict[str, str]:
     expected = 'sha256=' + digest.hexdigest()
     if not hmac.compare_digest(supplied.encode(), expected.encode()):
         raise HTTPException(status_code=403)
+    logging.getLogger('uvicorn.error').info('Verified WhatsApp webhook received')
     return {'status': 'received'}

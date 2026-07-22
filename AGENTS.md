@@ -8,7 +8,7 @@ Global rules: read C:\Users\kwakh\.agents\AGENTS.md first. This file adds projec
 
 ## 2. Stack and commands
 - Approved stack, design, and ticket order live in SPEC.md and BUILD-TICKETS.md.
-- The local backend serves health and a fail-closed callback, not working sign-in. Current setup and verified commands are in README.md; do not assume historical commands still work. Keep access logs free of request secrets.
+- Existing local implementation and historical proof are described in STATUS.md; do not assume they apply to the fresh build. Keep access logs free of request secrets.
 - Build the smallest real working slice first. Follow one ticket at a time; do not add speculative abstractions, services, dependencies or later features. Keep safety checks intact and prove each slice.
 
 ## 3. Project rules
@@ -18,7 +18,7 @@ Global rules: read C:\Users\kwakh\.agents\AGENTS.md first. This file adds projec
   - Groq is the only LLM: `openai/gpt-oss-120b` behind a provider adapter. No second provider.
   - Real-order capable, live order locked: `LIVE_CHECKOUT_ENABLED=false` by default.
   - ₹1,000 default budget cap.
-  - Website number policy: The website renders no phone number. Never publish Karan's real number; agree the sender-discovery design before adding any link.
+  - Pilot number policy: Karan permits his number in the pilot website's WhatsApp link. Publishing or deploying still needs separate approval; do not expose the number elsewhere without agreement.
   - No fake claims: Feature is DONE only with proof command, date, and raw output in `STATUS.md`.
   - Full tool coverage is a later product goal: every documented Instamart MCP tool is reachable by chat or gets an honest "not supported" reply. Do not build it ahead of the active ticket.
   - Karan authorizes real Groq, Neon connectivity and read-only Swiggy MCP calls for this project. Use the free tier, synthetic inputs where possible, and pace live evaluations at least 25 seconds apart; stop if quota or cost is uncertain. Continue isolated synthetic tests and never call a simulated pass live proof.
@@ -33,15 +33,15 @@ Global rules: read C:\Users\kwakh\.agents\AGENTS.md first. This file adds projec
 - Strict types: Use strict Pydantic models where needed. No `any` or loose casts in TypeScript if introduced later.
 - Never commit secrets, passwords or API keys. Keep them in an untracked `.env` or environment variables.
 - Historical SQL remains in Git; the legacy database was not migrated to Neon. Do not modify the pilot database, migration ledger or existing data without approval; never rewrite an already-applied migration.
-- Security and privacy rules: 24h data minimization. Website opens Swiggy sign-in directly, then WhatsApp with a prefilled message; bind an account only after confirmation from the sender. Abandoned or failed reconnects leave existing connections unchanged. The website stores no phone number.
+- Security and privacy rules: 24h data minimization. Website opens Swiggy sign-in directly, then WhatsApp with a prefilled message; bind an account only after confirmation from the sender. Abandoned or failed reconnects leave existing connections unchanged.
 
 ## 4. UI rules (only for projects with a UI)
-- Follow the landing requirements in PRD.md and the existing shared styles in `web/connect.css`.
+- Build the agreed simple first website; later landing requirements need their own design.
 - No inline styles.
 - Handle loading, empty and error states for every async call.
 
 ## 5. Surfaces and verification
-- Target surfaces: WhatsApp webhook, website landing and privacy pages, and OAuth connect flow. The existing website is retained; its backend-dependent flows and all backend routes need to be rebuilt.
+- Target surfaces: WhatsApp webhook, website landing and privacy pages, and OAuth connect flow. Build a fresh website and backend.
 - Done check: run the applicable tests and Ruff once they exist, plus the relevant real-provider journey. Record commands, date and redacted raw results in `STATUS.md`; never present old test output as proof of the new build.
 
 ## 6. Project-specific stops
@@ -49,8 +49,7 @@ Global rules: read C:\Users\kwakh\.agents\AGENTS.md first. This file adds projec
 - Stops this project adds on top of global limits: Never place a live order (`LIVE_CHECKOUT_ENABLED` stays false). Do not alter Karan's real Swiggy account data without separate authorization. Never exceed token rate limits (pace live evaluations at >=25s).
 
 ## 7. Folder map
-- `web/`: Existing website retained for reuse.
-- `app/` and `tests/`: local health service and isolated foundation tests. No current local migrations. Past SQL is retained in Git history, and existing database state must be preserved.
+- `phases/`: ordered phase checklists. Fresh application and test directories have not been created yet. Existing database state must be preserved.
 
 ## 8. Open decisions
 - Launch checklist and real order verification post-handoff (recorded in `STATUS.md`).
@@ -60,9 +59,8 @@ Global rules: read C:\Users\kwakh\.agents\AGENTS.md first. This file adds projec
 - Historic tags `legacy-main-2026-10-28` and `legacy-codex-2026-10-28`.
 
 ## 10. Doc map
-- `README.md` explains setup and links to the working docs.
-- `PRD.md` defines product requirements.
 - `SPEC.md` defines the architecture and safety rules.
 - `BUILD-TICKETS.md` defines work order and acceptance.
+- `phases/` contains the first-phase implementation plan and later-phase planning outlines.
 - `STATUS.md` records current evidence and release gaps.
 - `.scratch/HANDOFF.md` carries context between chats.

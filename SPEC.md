@@ -16,6 +16,10 @@ For Karan, on a phone or laptop with WhatsApp:
 
 Use the default saved Swiggy address, or the only saved address; ask if the choice is ambiguous. Explain failures and allow retry. Do not invent products or prices. This milestone does not require AI, cart changes or checkout.
 
+The first pilot is for Karan's chosen WhatsApp sender only. The pending connection expires after 10 minutes. Show one available result; if none matches, say so and ask for another search. If refresh fails, request sign-in again. A disconnect requires confirmation before removing stored credentials.
+
+Build a fresh website and backend; the old local implementation has been removed. Reuse existing accounts where suitable. Karan uses personal WhatsApp as the customer; the handoff must target Grocer's business or test number, not the customer's number. Whether Meta's test setup and free-tier limits fit the pilot remains unverified. Karan permits his number in the pilot website's WhatsApp link; publication still requires separate approval.
+
 ## Proposed stack
 
 - Website: Vercel. Karan says `grocerr.vercel.app` is whitelisted for Swiggy MCP; verify the exact registered callback and configuration before enabling sign-in.
@@ -25,7 +29,7 @@ Use the default saved Swiggy address, or the only saved address; ask if the choi
 - Messaging: WhatsApp Business through Meta.
 - Later conversation: Groq `openai/gpt-oss-120b`; Python validates its output and controls provider calls. Do not send addresses, phone numbers, credentials or order history to the model.
 
-Existing code, accounts, hosting, credentials and prior evidence are not verified by this folder. Reuse what is available and suitable; add only what the current step needs. New dependencies and schema changes require approval.
+Existing accounts, hosting, credentials and prior evidence must be verified before relying on them. Reuse suitable accounts, but not the existing website or backend implementation; add only what the current step needs. New dependencies and schema changes require approval.
 
 ## Connection and safety
 

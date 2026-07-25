@@ -5,3 +5,7 @@ __pycache__/
 .ruff_cache/
 node_modules/
 .scratch/local-proof-ca.pem
+.scratch/telegram-local-test.checkpoint
+.scratch/telegram-cleanup-test.checkpoint
+.scratch/telegram-diagnostic-test.checkpoint
+.scratch/telegram-ack-test.checkpoint

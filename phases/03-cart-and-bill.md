@@ -8,7 +8,7 @@
 - [ ] **Read one cart:** Fetch and display an empty or populated cart. Local proof: empty, populated and provider failure cases are distinct; no stale success on failure.
 - [ ] **Show bill:** Display only verified amounts and explicitly identify missing totals. Local proof: missing fees or unavailable totals are never presented as a complete bill.
 - [ ] **Refresh:** Read the cart again when requested and handle changes and expired credentials. Local proof: the response reflects the new read, or explains failure.
-- [ ] **Online slice:** With required approvals, show the real cart and available verified bill through WhatsApp; record redacted evidence.
+- [ ] **Online slice:** With required approvals, show the real cart and available verified bill through Telegram; record redacted evidence.
 
 ## Open for grilling
 

@@ -1,0 +1,55 @@
+"""Single-process sign-in attempt handling for local synthetic tests only."""
+
+import base64
+import hashlib
+import secrets
+import threading
+import time
+from urllib.parse import urlencode, urlsplit
+
+
+class SignInAttempts:
+    def __init__(self, client_id, redirect_uri):
+        if not client_id or not redirect_uri:
+            raise ValueError('Client ID and redirect URI are required')
+        parsed = urlsplit(redirect_uri)
+        if (parsed.scheme != 'http' or parsed.hostname not in ('localhost', '127.0.0.1')
+                or parsed.username is not None or parsed.password is not None
+                or parsed.path != '/oauth/callback' or parsed.query or parsed.fragment
+                or parsed.port is None):
+            raise ValueError('Only a local test callback is supported')
+        self._client_id = client_id
+        self._redirect_uri = redirect_uri
+        self._attempts = {}
+        self._lock = threading.Lock()
+
+    def start_bound(self):
+        state = secrets.token_urlsafe(32)
+        verifier = secrets.token_urlsafe(64)
+        browser = secrets.token_urlsafe(32)
+        challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode('ascii')).digest()).rstrip(b'=').decode('ascii')
+        with self._lock:
+            now = time.monotonic()
+            self._attempts = {key: value for key, value in self._attempts.items() if value[0] > now}
+            if len(self._attempts) >= 100:
+                raise ValueError('Too many pending sign-in attempts')
+            self._attempts[state] = (now + 600, verifier, browser)
+        query = urlencode({'response_type': 'code', 'client_id': self._client_id,
+                           'redirect_uri': self._redirect_uri, 'state': state,
+                           'code_challenge': challenge, 'code_challenge_method': 'S256', 'scope': 'mcp:tools'})
+        return 'https://mcp.swiggy.com/auth/authorize?' + query, browser
+
+    def consume_bound(self, state, browser):
+        if not isinstance(state, str) or not state.isascii() or not isinstance(browser, str) or not browser.isascii():
+            return None
+        with self._lock:
+            attempt = self._attempts.get(state)
+            if attempt is None:
+                return None
+            if attempt[0] <= time.monotonic():
+                self._attempts.pop(state)
+                return None
+            if not secrets.compare_digest(attempt[2], browser):
+                return None
+            self._attempts.pop(state)
+            return attempt[1]

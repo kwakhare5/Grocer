@@ -1,0 +1,144 @@
+"""Read-only single-user shopping flow; address choices remain in memory."""
+
+import secrets
+import threading
+import time
+from dataclasses import replace
+from urllib.error import HTTPError, URLError
+
+import psycopg
+from cryptography.fernet import InvalidToken
+
+from app.instamart_client import InstamartClient, SwiggyAuthError
+from app.instamart_results import (
+    SwiggyToolError,
+    address_choices,
+    select_address,
+    select_product,
+)
+from app.local_signin import refresh_token
+
+
+class ReconnectRequired(Exception):
+    pass
+
+
+class Shopping:
+    def __init__(self, store):
+        self._store = store
+        self._lock = threading.Lock()
+        self._choices = {}
+        self._timer = None
+        self._refresh_lock = threading.Lock()
+
+    def _clear(self, generation):
+        with self._lock:
+            if self._timer is generation:
+                self._choices = {}
+                self._timer = None
+
+    def _connection(self):
+        user = self._store.allowed_user_id
+        snapshot = self._store.snapshot(user)
+        if snapshot is None:
+            raise ReconnectRequired()
+        connection = self._store.load_snapshot(user, snapshot)
+        if connection.expires_at is None or connection.refresh_uncertain:
+            raise ReconnectRequired()
+        if connection.expires_at <= time.time() + 60:
+            return self._refresh(snapshot)
+        return snapshot, connection
+
+    def _refresh(self, old_snapshot):
+        with self._refresh_lock:
+            user = self._store.allowed_user_id
+            snapshot = self._store.snapshot(user)
+            if snapshot is None:
+                raise ReconnectRequired()
+            connection = self._store.load_snapshot(user, snapshot)
+            if snapshot != old_snapshot:
+                if connection.refresh_uncertain or connection.expires_at is None or connection.expires_at <= time.time() + 60:
+                    raise ReconnectRequired()
+                return snapshot, connection
+            if connection.refresh_uncertain or connection.refresh_token is None:
+                raise ReconnectRequired()
+            try:
+                # Mark before contacting Swiggy so a lost response stays blocked after restart.
+                marked = self._store.replace_if_current(user, snapshot, replace(connection, refresh_uncertain=True))
+                if marked is None:
+                    raise ReconnectRequired()
+                updated = refresh_token(connection.refresh_token)
+                new_snapshot = self._store.replace_if_current(user, marked, updated)
+                if new_snapshot is None:
+                    raise ReconnectRequired()
+                return new_snapshot, updated
+            except (URLError, OSError, TimeoutError, psycopg.Error, ValueError):
+                raise ReconnectRequired() from None
+
+    def _call(self, name, args):
+        snapshot, connection = self._connection()
+        try:
+            return InstamartClient(connection.access_token).call(name, args)
+        except HTTPError as exc:
+            if exc.code != 401:
+                raise
+        except SwiggyAuthError:
+            pass
+        _, connection = self._refresh(snapshot)
+        return InstamartClient(connection.access_token).call(name, args)
+
+    def search(self, text):
+        query = text.strip()
+        if not query or len(query) > 200 or query.startswith('/'):
+            return 'Please send a product name.', None
+        try:
+            addresses = self._call('get_addresses', {})
+            choices = address_choices(addresses)
+            if not choices:
+                return 'Add a delivery address in Swiggy first.', None
+            selected = select_address(addresses)
+            if selected:
+                return self._find(query, selected), None
+            with self._lock:
+                if self._timer is not None:
+                    self._timer.cancel()
+                self._choices = {}
+                buttons = []
+                for address_id, label in choices:
+                    key = 'a_' + secrets.token_urlsafe(16)
+                    self._choices[key] = (time.monotonic() + 600, query, address_id)
+                    buttons.append([{'text': label[:60], 'callback_data': key}])
+                timer = threading.Timer(600, lambda: self._clear(timer))
+                timer.daemon = True
+                self._timer = timer
+                try:
+                    timer.start()
+                except (OSError, RuntimeError):
+                    self._choices = {}
+                    raise
+            return 'Choose a delivery address:', {'inline_keyboard': buttons}
+        except ReconnectRequired:
+            return 'Please sign in to Swiggy again.', None
+        except (SwiggyToolError, URLError, OSError, TimeoutError, psycopg.Error, InvalidToken, ValueError, RuntimeError):
+            return 'Could not search Swiggy. Check your connection and try again.', None
+
+    def choose(self, key):
+        with self._lock:
+            choice = self._choices.get(key)
+            self._choices = {}
+            if self._timer is not None:
+                self._timer.cancel()
+                self._timer = None
+        if choice is None or time.monotonic() >= choice[0]:
+            return 'That choice expired. Please search again.'
+        try:
+            return self._find(choice[1], choice[2])
+        except ReconnectRequired:
+            return 'Please sign in to Swiggy again.'
+        except (SwiggyToolError, URLError, OSError, TimeoutError, psycopg.Error, InvalidToken, ValueError):
+            return 'Could not search Swiggy. Check your connection and try again.'
+
+    def _find(self, query, address_id):
+        result = self._call('search_products', {'query': query, 'addressId': address_id})
+        product = select_product(result)
+        return product if product is not None else 'No available matching product found. Try another search.'

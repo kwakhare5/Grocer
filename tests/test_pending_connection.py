@@ -1,0 +1,98 @@
+import threading
+import weakref
+from concurrent.futures import ThreadPoolExecutor
+
+import pytest
+
+from app.pending_connection import PendingConnection, PendingConnections
+
+
+def issue_button(pending, reference):
+    return pending.begin_confirmation({'message': {'from': {'id': 123}, 'chat': {'id': 123, 'type': 'private'}, 'text': '/start ' + reference}})
+
+
+def test_confirmation_from_allowed_user_consumes_connection_once():
+    pending = PendingConnections(allowed_user_id=123)
+    credential = PendingConnection(access_token='synthetic-credential', refresh_token=None)
+    reference = pending.add(credential)
+    reference = issue_button(pending, reference)
+    update = {'callback_query': {'from': {'id': 123}, 'message': {'chat': {'id': 123, 'type': 'private'}}, 'data': reference}}
+    assert pending.confirm(update) is credential
+    assert pending.confirm(update) is None
+
+
+def test_wrong_sender_or_text_cannot_consume_pending_connection():
+    pending = PendingConnections(allowed_user_id=123)
+    credential = PendingConnection(access_token='synthetic-credential', refresh_token=None)
+    reference = pending.add(credential)
+    reference = issue_button(pending, reference)
+    assert pending.confirm({'message': {'from': {'id': 123}, 'text': reference}}) is None
+    assert pending.confirm({'callback_query': {'from': {'id': 456}, 'message': {'chat': {'id': 123, 'type': 'private'}}, 'data': reference}}) is None
+    assert pending.confirm({'callback_query': {'from': {'id': 123}, 'message': {'chat': {'id': 123, 'type': 'private'}}, 'data': reference}}) is credential
+
+
+def test_expired_credential_is_released_without_an_incoming_request():
+    released = threading.Event()
+    pending = PendingConnections(allowed_user_id=123, lifetime_seconds=0.05)
+    credential = PendingConnection(access_token='synthetic-credential', refresh_token=None)
+    observed = weakref.ref(credential, lambda _: released.set())
+    reference = pending.add(credential)
+    del credential
+    assert released.wait(2)
+    assert observed() is None
+    assert pending.confirm({'callback_query': {'from': {'id': 123}, 'message': {'chat': {'id': 123, 'type': 'private'}}, 'data': reference}}) is None
+
+
+def test_restart_loses_pending_connection():
+    first = PendingConnections(allowed_user_id=123)
+    reference = first.add(PendingConnection(access_token='synthetic-credential', refresh_token=None))
+    restarted = PendingConnections(allowed_user_id=123)
+    assert restarted.confirm({'callback_query': {'from': {'id': 123}, 'message': {'chat': {'id': 123, 'type': 'private'}}, 'data': reference}}) is None
+
+
+def test_expired_connection_is_rejected_even_if_cleanup_is_delayed(monkeypatch):
+    now = [1.0]
+    monkeypatch.setattr('app.pending_connection.time.monotonic', lambda: now[0])
+    pending = PendingConnections(allowed_user_id=123)
+    reference = pending.add(PendingConnection(access_token='synthetic-credential', refresh_token=None))
+    now[0] = 601.0
+    assert pending.confirm({'callback_query': {'from': {'id': 123}, 'message': {'chat': {'id': 123, 'type': 'private'}}, 'data': reference}}) is None
+
+
+def test_parallel_confirmation_returns_credentials_only_once():
+    pending = PendingConnections(allowed_user_id=123)
+    reference = pending.add(PendingConnection(access_token='synthetic-credential', refresh_token=None))
+    reference = issue_button(pending, reference)
+    update = {'callback_query': {'from': {'id': 123}, 'message': {'chat': {'id': 123, 'type': 'private'}}, 'data': reference}}
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(pending.confirm, [update, update]))
+    assert sum(result is not None for result in results) == 1
+
+
+def test_timer_start_failure_does_not_keep_credential(monkeypatch):
+    def fail(_timer):
+        raise OSError('timer unavailable')
+
+    monkeypatch.setattr('app.pending_connection.threading.Timer.start', fail)
+    pending = PendingConnections(allowed_user_id=123)
+    credential = PendingConnection(access_token='synthetic-credential', refresh_token=None)
+    observed = weakref.ref(credential)
+    with pytest.raises(OSError):
+        pending.add(credential)
+    del credential
+    assert observed() is None
+
+
+def test_start_reference_cannot_confirm_until_a_button_is_issued():
+    pending = PendingConnections(allowed_user_id=123)
+    reference = pending.add(PendingConnection(access_token='synthetic-credential', refresh_token=None))
+    update = {'callback_query': {'from': {'id': 123}, 'message': {'chat': {'id': 123, 'type': 'private'}}, 'data': reference}}
+    assert pending.confirm(update) is None
+    start = {'message': {'from': {'id': 123}, 'chat': {'id': 123, 'type': 'private'}, 'text': '/start ' + reference}}
+    button = pending.begin_confirmation(start)
+    assert button is not None and button != reference
+    assert pending.begin_confirmation(start) is None
+    with pytest.raises(ValueError):
+        pending.handoff_url('ExampleBot', reference)
+    update['callback_query']['data'] = button
+    assert pending.confirm(update) is not None

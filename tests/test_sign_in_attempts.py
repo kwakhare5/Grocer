@@ -1,0 +1,63 @@
+import base64
+import hashlib
+from concurrent.futures import ThreadPoolExecutor
+from urllib.parse import parse_qs, urlsplit
+
+import pytest
+
+from app.sign_in_attempts import SignInAttempts
+
+
+def test_new_attempt_uses_one_time_state_and_pkce():
+    attempts = SignInAttempts('test-client', 'http://localhost:8765/oauth/callback')
+    url, browser = attempts.start_bound()
+    parts = urlsplit(url)
+    query = parse_qs(parts.query)
+    assert (parts.scheme, parts.netloc, parts.path) == ('https', 'mcp.swiggy.com', '/auth/authorize')
+    assert query['client_id'] == ['test-client']
+    assert query['redirect_uri'] == ['http://localhost:8765/oauth/callback']
+    assert query['code_challenge_method'] == ['S256']
+    assert query['scope'] == ['mcp:tools']
+    assert len(query['state'][0]) >= 32
+    verifier = attempts.consume_bound(query['state'][0], browser)
+    assert verifier is not None
+    challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode('ascii')).digest()).decode('ascii').rstrip('=')
+    assert query['code_challenge'] == [challenge]
+    assert attempts.consume_bound(query['state'][0], browser) is None
+
+
+def test_expired_and_unknown_state_are_rejected(monkeypatch):
+    now = [100.0]
+    monkeypatch.setattr('app.sign_in_attempts.time.monotonic', lambda: now[0])
+    attempts = SignInAttempts('test-client', 'http://localhost:8765/oauth/callback')
+    url, browser = attempts.start_bound()
+    state = parse_qs(urlsplit(url).query)['state'][0]
+    assert attempts.consume_bound('unknown', browser) is None
+    now[0] = 700.0
+    assert attempts.consume_bound(state, browser) is None
+    assert attempts.consume_bound(state, browser) is None
+
+
+def test_parallel_callback_attempts_can_consume_state_only_once():
+    attempts = SignInAttempts('test-client', 'http://localhost:8765/oauth/callback')
+    url, browser = attempts.start_bound()
+    state = parse_qs(urlsplit(url).query)['state'][0]
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(lambda s: attempts.consume_bound(s, browser), [state, state]))
+    assert sum(result is not None for result in results) == 1
+    assert attempts.consume_bound(state, browser) is None
+
+
+def test_sign_in_state_is_bound_to_the_initiating_browser():
+    attempts = SignInAttempts('test-client', 'http://localhost:8765/oauth/callback')
+    url, browser = attempts.start_bound()
+    state = parse_qs(urlsplit(url).query)['state'][0]
+    assert attempts.consume_bound(state, 'wrong-browser') is None
+    assert attempts.consume_bound(state, browser) is not None
+    assert attempts.consume_bound(state, browser) is None
+
+
+@pytest.mark.parametrize('redirect', ['https://example.test/oauth/callback', 'http://localhost.evil.test/oauth/callback', 'http://localhost:8765/oauth/callback?code=x'])
+def test_local_helper_rejects_nonlocal_or_ambiguous_redirects(redirect):
+    with pytest.raises(ValueError):
+        SignInAttempts('test-client', redirect)

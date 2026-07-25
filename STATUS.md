@@ -2,9 +2,84 @@
 
 ## Fresh implementation
 
-The first phase is not complete. A local, no-action Meta webhook has been built; it does not establish a hosted connection or deliver shopping behavior. See `phases/01-first-journey.md` for the remaining tasks.
+The real local journey reached a Telegram product reply with a name, pack size and price after Swiggy sign-in and address selection. The hosted website and webhook remain unverified, and refresh and recovery remain incomplete. The deployed Meta webhook is not proof of Telegram behavior. See `phases/01-first-journey.md` for the remaining tasks.
 
-## 2026-12-21: local webhook checks
+## 2026-12-22: local connection readiness
+
+- With disposable local PostgreSQL: `python -m pytest tests/test_local_signin.py tests/test_local_runner.py tests/test_local_registration.py tests/test_local_polling_bridge.py tests/test_confirmed_connections.py -q` -> `28 passed in 5.88s`.
+- `python -m ruff check app/local_signin.py app/local_runner.py app/local_registration.py app/local_polling_bridge.py app/confirmed_connections.py app/telegram_webhook.py` -> `All checks passed!`.
+- The 28 tests above are synthetic. A fresh disposable local test database was prepared; no Neon changes.
+- Real local connection follow-up: after Swiggy sign-in and Telegram confirmation, a read-only count of confirmed connections excluding the synthetic test user returned `Non-synthetic connection rows: 1`. The local process and disposable database hold the connection; hosted sign-in remains unverified. No token, address, or user ID was printed.
+- Real local search follow-up: read-only diagnostic -> `Read-only address request: succeeded`, `Saved address count: 3`, `Product search: waiting for address selection`. After sending `milk` and selecting an address in Telegram, the user confirmed seeing milk, its price, and its pack size. The running local service was used; this does not prove the hosted journey.
+- Refresh follow-up (synthetic only): disposable PostgreSQL command `python -m pytest tests/test_confirmed_connections.py tests/test_instamart_client.py tests/test_instamart_results.py tests/test_local_signin.py -q` -> `35 passed in 5.24s`; relevant Ruff check -> `All checks passed!`. A persisted uncertainty marker blocks automatic retry after a failed refresh, including across restart. Successful real refresh and recovery from a real 401 remain unverified; the running local service has not been restarted with this change.
+- Local integration checks with disposable PostgreSQL: `python -m pytest -q` -> `83 passed in 5.93s`; `python -m ruff check app tests` -> `All checks passed!`; `git diff --check` -> exit 0 (line-ending warning for requirements.txt).
+- After the approved cleanup: `python -m pytest -q` with disposable PostgreSQL -> `83 passed in 5.85s`; `python -m ruff check app tests` -> `All checks passed!`. A later real local retest is recorded below.
+- Post-cleanup real retest: the user confirmed receiving milk with its pack size and price after selecting an address; the local bot remained running. This was a local journey using disposable storage, not hosted proof.
+- Follow-up after the local process stopped: a separate disposable database and new local client were prepared. `python -m pytest -q` with that database -> `83 passed in 6.01s`; `python -m ruff check app tests` -> `All checks passed!`. The new local service is running; the post-cleanup real sign-in and product journey are not yet confirmed.
+- Post-cleanup real local check: sign-in and confirmation produced `Non-synthetic local connections: 1`, but the runner stopped with `Telegram polling stopped; check the local connection and configuration.` Two Telegram updates were newer than the checkpoint. Cause and post-cleanup product delivery are unverified; the stopped process held the database encryption key only in memory. No Neon or hosted settings changed.
+- Diagnostic follow-up: the failure was reproduced as `HTTPError (HTTP 400)` while handling an address-button callback. A later retry of that callback returned HTTP 400 with Telegram indicating the query was too old; the original response body was unavailable, so its exact reason is unproven. The local polling path now acknowledges address taps before the Swiggy search and sends the result as a message. Synthetic bridge check: `2 passed`; Ruff passed. Old pending taps were processed without stopping, and the user confirmed seeing the expected expired-choice message; a connected product retest is pending.
+- Connected retest on 2026-12-22: the user signed in, connected Telegram, selected an address and confirmed receiving a product with pack size and price. The updated local service remained running. `python -m pytest tests/test_local_polling_bridge.py tests/test_instamart_results.py -q` -> `10 passed in 0.81s`; relevant Ruff check -> `All checks passed!`. The original HTTP 400's exact cause remains unproven.
+
+## 2026-12-21: local landing placeholder
+
+- `python -m pytest -q` -> `15 passed in 0.90s`; `python -m ruff check app tests` -> `All checks passed!` (synthetic local checks).
+- Headless Chromium mobile check against local Uvicorn (`python -`, with a delayed request to expose loading) -> `Button disabled while waiting: True`; `Unavailable state shown; button enabled: True`. The loading text ended in Unicode codepoint `8230`; an earlier timeout was caused by the terminal's handling of the test script's non-ASCII text.
+- The landing page returns an unavailable response for sign-in. Real sign-in was not tested.
+
+## 2026-12-21: local sign-in attempt component
+
+- `python -m pytest -q` -> `20 passed in 0.60s`; `python -m ruff check app tests` -> `All checks passed!` (synthetic tests).
+- Follow-up with concurrent state-consumption coverage: `python -m pytest -q` -> `21 passed in 0.69s`; `python -m ruff check app tests` -> `All checks passed!`
+- Read-only Swiggy authorization metadata (`python -`, GET `https://mcp.swiggy.com/.well-known/oauth-authorization-server`) -> `Authorization metadata HTTP: 200`; `Authorization endpoint matches local helper: True`; `S256 advertised: True`; `Dynamic client registration advertised: True`.
+- The local-only app uses in-memory, browser-bound, one-use attempts and a loopback callback. A later real local sign-in and product journey succeeded, as recorded above. The hosted website still does not enable sign-in; hosted registration and logging remain unverified.
+
+## 2026-12-21: pending-memory prototype
+
+- Earlier synthetic checks: `python -m pytest -q` -> `40 passed in 0.71s`; `python -m ruff check app tests` -> `All checks passed!`. The webhook factory was later extended for local synthetic confirmation; hosted header handling remains unverified.
+- Follow-up: `python -m pytest -q` -> `35 passed in 0.67s`; `python -m ruff check app tests` -> `All checks passed!`. Synthetic handoff tests use separate one-use link and button references; no actual link or confirmation was sent.
+- `python -m pytest -q` -> `28 passed in 0.67s`; `python -m ruff check app tests` -> `All checks passed!` (synthetic tests).
+- The local-only component rejects text, wrong senders, expired and repeated confirmations, and tests release without incoming requests and timer-start failure. It is not wired to a verified Telegram webhook or real Swiggy credentials, and assumes one process.
+- Expired entries are inaccessible immediately by the monotonic deadline; a timer attempts to release references without incoming requests. Python does not promise secure memory wiping or exact timer execution during stalls; strict physical erasure within 10 minutes is not proven.
+
+## 2026-12-21: confirmed-connection storage prototype
+
+- Added `psycopg[binary]==3.3.10`, `cryptography==46.0.7`, and a new migration for encrypted confirmed connections. The migration was applied only to disposable local PostgreSQL, not Neon.
+- With `GROCER_TEST_DATABASE_URL` pointing to disposable loopback PostgreSQL, `python -m pytest -q` -> `46 passed in 4.01s`; `python -m ruff check app tests` -> `All checks passed!`.
+- After adding restart coverage: `python -m pytest -q` -> `47 passed in 3.77s`; `python -m ruff check app tests` -> `All checks passed!`.
+- Follow-up after expiry and failed-retry changes: `python -m pytest -q` -> `47 passed in 3.72s`; `python -m ruff check app tests` -> `All checks passed!`.
+- Synthetic webhook tests exercise authenticated confirmation, replay, wrong users and a refused database connection. For that known pre-write failure the previous connection stays intact; a lost commit acknowledgement has an uncertain outcome. The webhook prepares a failure alert, but real Telegram delivery is unverified. No real credentials or hosted webhook were used.
+- Follow-up synthetic checks: `python -m pytest -q` with disposable PostgreSQL -> `69 passed in 5.72s`; `python -m ruff check app tests` -> `All checks passed!`. Confirmed disconnect and a stale disconnect button were tested against disposable PostgreSQL.
+- Polling now checkpoints after local handling and before sending the Telegram response. An interruption after local handling can still lose the user-visible reply. Failed connection or disconnection outcomes can be uncertain, and user notification is not guaranteed. Real token refresh remains unverified; see the local journey evidence above.
+
+## 2026-12-21: local Telegram polling prototype
+
+- `python -m pytest -q` -> `11 passed in 0.51s` (synthetic tests, including existing Meta tests).
+- `ruff check app/telegram_polling.py tests/test_telegram_polling.py` -> `All checks passed!`
+- Follow-up: `python -m pytest -q` -> `14 passed in 0.56s`; `python -m ruff check app tests` -> `All checks passed!` (synthetic local tests).
+- Real-provider local proof, 2026-12-21: `python -` (one-shot script calling `getUpdates`, `ReplyPlanner.reply_for`, and `sendMessage`) -> `Test update received; Telegram accepted the local flow reply.`
+- Follow-up: user confirmed the one-shot reply was delivered. A separate `python -` harness started `python -m app.telegram_polling` and reported `Continuous polling processed a new update and remained running.` The user confirmed delivery of the second reply.
+- A local checkpoint is written before sending, preventing replay in the tested single-process restart scenario; a crash can instead lose a reply. Concurrent pollers and lost or damaged checkpoint data are not verified.
+
+## 2026-12-21: Telegram connectivity
+
+- Telegram `getMe` -> `Bot connection: successful`.
+- Standalone `getUpdates` and `sendMessage` check -> `Test message received and reply accepted by Telegram`. Actual delivery of the reply to the app was not confirmed; this was not an application integration test.
+- The user-created bot exists; no Telegram webhook deployment or account linking has been verified.
+
+## 2026-12-21: hosting prerequisite research
+
+- [Vercel runtime logs](https://vercel.com/docs/logs/runtime) document request search parameters in log details. Whether the registered callback actually uses Vercel and whether any specific account configuration prevents sensitive query values from being retained are not verified.
+- [Render free services](https://render.com/docs/free) can spin down after 15 minutes idle and have ephemeral local files; [Render logging](https://render.com/docs/logging) describes public HTTP request logs for Pro workspaces. These documents do not prove that an OAuth code is excluded from all platform logs.
+- [Telegram bot FAQ](https://core.telegram.org/bots/faq) documents no-cost bot messaging with rate limits. Exact registered hosted Swiggy callback and hosted logging configuration remain unverified.
+- Read-only Render service inspection: `plan: free`; the configured start command includes `--no-access-log`. The service's `SWIGGY_REDIRECT_URI` points to `https://grocerr.vercel.app/`; `SWIGGY_CLIENT_ID` is not present among service environment variables. Vercel reports no production or preview environment variables for the linked project. These settings do not prove provider registration or exclude platform logs.
+- Read-only recheck: Render reports free plan and `--no-access-log`, but the service still starts `app.main:app`, the older Meta webhook. Vercel reports no production environment variables. No hosted changes were made; platform-level callback logging and the registered Render callback remain unverified.
+- [Neon trigger delivery](https://neon.com/docs/compute/functions/triggers/overview#delivery-and-retries) can retry failures for up to 72 hours. Karan chose process-memory-only pending connections instead of pending database storage; no real credentials are enabled yet.
+
+## 2026-12-21: Meta webhook history
+
+- Render revision `0a8b986` recorded one verified webhook receipt after Meta enqueued a test event. A real WhatsApp-message receipt was not verified. The deployed endpoint currently remains in place; it takes no shopping action.
+
+## 2026-12-21: earlier local Meta webhook checks
 
 - `python -m pytest -q` -> `3 passed in 0.22s` (synthetic local requests).
 - `python -m ruff check app tests` -> `All checks passed!`

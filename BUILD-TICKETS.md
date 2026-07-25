@@ -19,11 +19,11 @@ Follow the linked checklists; later phases are drafts until grilled and approved
 
 ## First journey: connect and find a product
 
-1. **Check provider prerequisites.** Identify the registered Swiggy callback, database and WhatsApp setup needed for the fresh first journey. Verify facts before relying on them; do not change hosted services or reuse the existing implementation.
-2. **Connect Swiggy.** Build the simplest website sign-in and WhatsApp handoff on a phone or laptop. Verify the registered callback and test success, failure, expiry and replay. Store credentials securely.
-3. **Confirm the WhatsApp owner.** Verify incoming events and link the pending Swiggy connection only after the sender's current button tap. Test wrong sender, expiry, replay and failed reconnect. Obtain authorization before a real WhatsApp send.
+1. **Check provider prerequisites.** Identify the registered Swiggy callback, database and Telegram setup needed for the fresh first journey. Verify facts before relying on them; do not change hosted services or reuse the existing implementation.
+2. **Connect Swiggy.** Build the simplest website sign-in and Telegram handoff on a phone or laptop. Verify the registered callback and test success, failure, expiry and replay. Store credentials securely.
+3. **Confirm the Telegram owner.** Verify incoming events and link the pending Swiggy connection only after the sender's current button tap. Test wrong sender, expiry, replay and failed reconnect. Obtain authorization before a real Telegram send.
 4. **Find one product.** Accept a simple request, use the default or only saved address, and read Swiggy for one available product with its pack and price. Ask if the address is ambiguous; report failures honestly. No AI, cart or account writes are required.
-5. **Prove the journey.** With the necessary separate hosting and messaging approvals, demonstrate sign-in through a real WhatsApp product reply with Karan. Record real results separately from isolated synthetic tests, and provide a pilot disconnect procedure.
+5. **Prove the journey.** With the necessary separate hosting and messaging approvals, demonstrate sign-in through a real Telegram product reply with Karan. Record real results separately from isolated synthetic tests, and provide a pilot disconnect procedure.
 
 ## Later
 

@@ -12,7 +12,7 @@ from app.disconnect_requests import DisconnectRequests
 from app.shopping import Shopping
 
 
-def create_app(secret, pending=None, store=None, *, local_polling=False):
+def create_app(secret, pending=None, store=None, *, local_polling=False, hosted_safe=False):
     if not isinstance(secret, str) or not re.fullmatch(r'[A-Za-z0-9_-]{1,256}', secret):
         raise ValueError('Invalid Telegram webhook secret')
     if (pending is None) != (store is None):
@@ -21,6 +21,8 @@ def create_app(secret, pending=None, store=None, *, local_polling=False):
         raise ValueError('Telegram users must match')
     app = FastAPI()
     failure_lock = threading.Lock()
+    seen_updates = set()
+    seen_lock = threading.Lock()
     disconnects = DisconnectRequests()
     shopping = Shopping(store) if store is not None else None
 
@@ -34,6 +36,22 @@ def create_app(secret, pending=None, store=None, *, local_polling=False):
             update = await request.json()
         except ValueError:
             raise HTTPException(status_code=400, detail='Invalid update') from None
+        if hosted_safe:
+            update_id = update.get('update_id') if isinstance(update, dict) else None
+            if type(update_id) is not int or update_id < 0:
+                raise HTTPException(status_code=400, detail='Invalid update ID')
+            with seen_lock:
+                if update_id in seen_updates:
+                    return {'ok': True}
+                if len(seen_updates) >= 10000:
+                    raise HTTPException(status_code=503, detail='Update capacity reached')
+                seen_updates.add(update_id)
+            callback = update.get('callback_query')
+            if (pending.is_allowed_message(update) and not pending.is_allowed_start(update)) or (
+                isinstance(callback, dict) and isinstance(callback.get('data'), str)
+                and callback['data'].startswith(('a_', 'd_'))
+            ):
+                return {'ok': True}
         if pending.is_allowed_message(update) and update['message']['text'] == '/disconnect':
             def request_disconnect():
                 with failure_lock:

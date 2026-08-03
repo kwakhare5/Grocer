@@ -82,3 +82,24 @@ def test_handoff_contains_no_credential_values():
     assert url.startswith('https://t.me/ExampleBot?start=')
     assert 'synthetic-access' not in url
     assert 'synthetic-refresh' not in url
+
+
+def test_hosted_synthetic_flow_is_gated_and_browser_bound():
+    from app.pending_connection import PendingConnection
+
+    with pytest.raises(ValueError):
+        create_local_app('client', 'https://example.test/oauth/callback')
+    def synthetic_exchange(*args):
+        return PendingConnection('synthetic-access', 'synthetic-refresh')
+    app = create_local_app('client', 'https://example.test/oauth/callback', PendingConnections(123), 'ExampleBot', hosted_synthetic=True, token_exchange=synthetic_exchange)
+    browser = TestClient(app, base_url='https://example.test', follow_redirects=False)
+    other = TestClient(app, base_url='https://example.test', follow_redirects=False)
+    started = browser.get('/connect/start')
+    assert 'Secure' in started.headers['set-cookie']
+    state = parse_qs(urlsplit(started.headers['location']).query)['state'][0]
+    assert other.get('/oauth/callback', params={'state': state, 'code': 'test'}).status_code == 400
+    result = browser.get('/oauth/callback', params={'state': state, 'code': 'test'})
+    assert result.status_code == 200
+    assert 'https://t.me/ExampleBot?start=' in result.text
+    assert 'synthetic-access' not in result.text
+    assert browser.get('/oauth/callback', params={'state': state, 'code': 'test'}).status_code == 400

@@ -65,13 +65,15 @@ def create_handoff(credential, pending, bot_username):
     return pending.handoff_url(bot_username, reference)
 
 
-def create_local_app(client_id, redirect_uri, pending=None, bot_username=None):
+def create_local_app(client_id, redirect_uri, pending=None, bot_username=None, *, hosted_synthetic=False, token_exchange=None):
+    if hosted_synthetic and token_exchange is None:
+        raise ValueError('Hosted synthetic mode requires an explicit token exchange')
     if (pending is None) != (bot_username is None):
         raise ValueError('Pending connections and bot username must be configured together')
     if bot_username is not None and (not isinstance(bot_username, str)
             or not re.fullmatch(r'[A-Za-z0-9_]{5,32}', bot_username) or not bot_username.lower().endswith('bot')):
         raise ValueError('Invalid bot username')
-    attempts = SignInAttempts(client_id, redirect_uri)
+    attempts = SignInAttempts(client_id, redirect_uri, hosted_synthetic=hosted_synthetic)
     app = create_website(connect_enabled=pending is not None)
 
     @app.get('/connect/start')
@@ -80,7 +82,7 @@ def create_local_app(client_id, redirect_uri, pending=None, bot_username=None):
             return PlainTextResponse('Swiggy sign-in is unavailable.', status_code=503, headers=HEADERS)
         url, browser = attempts.start_bound()
         response = RedirectResponse(url, status_code=303, headers=HEADERS)
-        response.set_cookie('grocer_signin', browser, httponly=True, samesite='lax', max_age=600, path='/oauth/callback')
+        response.set_cookie('grocer_signin', browser, httponly=True, samesite='lax', secure=hosted_synthetic, max_age=600, path='/oauth/callback')
         return response
 
     @app.get('/oauth/callback')
@@ -98,7 +100,7 @@ def create_local_app(client_id, redirect_uri, pending=None, bot_username=None):
         if pending is None:
             return PlainTextResponse('Swiggy sign-in is not available yet.', status_code=503, headers=HEADERS)
         try:
-            credential = exchange_code(client_id, redirect_uri, codes[0], verifier)
+            credential = (token_exchange or exchange_code)(client_id, redirect_uri, codes[0], verifier)
             url = create_handoff(credential, pending, bot_username)
         except (URLError, TimeoutError, OSError, ValueError, UnicodeError, RuntimeError):
             return PlainTextResponse('Swiggy sign-in is unavailable.', status_code=503, headers=HEADERS)

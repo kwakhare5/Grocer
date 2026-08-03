@@ -9,14 +9,16 @@ from urllib.parse import urlencode, urlsplit
 
 
 class SignInAttempts:
-    def __init__(self, client_id, redirect_uri):
+    def __init__(self, client_id, redirect_uri, *, hosted_synthetic=False):
         if not client_id or not redirect_uri:
             raise ValueError('Client ID and redirect URI are required')
         parsed = urlsplit(redirect_uri)
-        if (parsed.scheme != 'http' or parsed.hostname not in ('localhost', '127.0.0.1')
+        local = parsed.scheme == 'http' and parsed.hostname in ('localhost', '127.0.0.1') and parsed.port is not None
+        hosted = hosted_synthetic is True and parsed.scheme == 'https' and parsed.hostname not in (None, 'localhost', '127.0.0.1')
+        if (not (local or hosted)
                 or parsed.username is not None or parsed.password is not None
                 or parsed.path != '/oauth/callback' or parsed.query or parsed.fragment
-                or parsed.port is None):
+                ):
             raise ValueError('Only a local test callback is supported')
         self._client_id = client_id
         self._redirect_uri = redirect_uri

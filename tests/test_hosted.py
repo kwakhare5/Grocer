@@ -1,6 +1,26 @@
+import pytest
+from cryptography.fernet import Fernet
 from fastapi.testclient import TestClient
 
 from app.hosted import create_app
+
+
+def test_hosted_composition_stays_disabled():
+    client = TestClient(create_app('synthetic-secret', database_url='dbname=unused',
+                                   encryption_key=Fernet.generate_key(), allowed_user_id=123))
+    assert client.post('/connect').status_code == 503
+    headers = {'X-Telegram-Bot-Api-Secret-Token': 'synthetic-secret'}
+    assert client.post('/telegram/webhook', headers=headers, json={'update_id': 1}).status_code == 503
+
+
+@pytest.mark.parametrize('config', [
+    {'database_url': 'dbname=unused'},
+    {'database_url': 'dbname=unused', 'encryption_key': b'invalid', 'allowed_user_id': 123},
+    {'database_url': 'dbname=unused', 'encryption_key': Fernet.generate_key(), 'allowed_user_id': 0},
+])
+def test_hosted_composition_rejects_invalid_configuration(config):
+    with pytest.raises(ValueError):
+        create_app('synthetic-secret', **config)
 
 
 def test_hosted_boundaries_fail_closed():
@@ -13,9 +33,10 @@ def test_hosted_boundaries_fail_closed():
 
 
 def test_hosted_safe_mode_rejects_processing():
-    from app.pending_connection import PendingConnection, PendingConnections
-    from app.confirmed_connections import ConfirmedConnections
     from cryptography.fernet import Fernet
+
+    from app.confirmed_connections import ConfirmedConnections
+    from app.pending_connection import PendingConnection, PendingConnections
     from app.telegram_webhook import create_app as webhook_app
 
     pending = PendingConnections(123)

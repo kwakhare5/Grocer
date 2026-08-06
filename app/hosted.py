@@ -3,12 +3,15 @@
 from fastapi import FastAPI
 
 from app.confirmed_connections import ConfirmedConnections
+from app.local_signin import create_local_app, exchange_code
 from app.pending_connection import PendingConnections
 from app.telegram_webhook import create_app as create_webhook
 from app.website import create_website
 
 
-def create_app(webhook_secret, *, database_url=None, encryption_key=None, allowed_user_id=None):
+def create_app(webhook_secret, *, database_url=None, encryption_key=None, allowed_user_id=None,
+               synthetic_signin=False, client_id=None, redirect_uri=None, bot_username=None,
+               token_exchange=None):
     configured = (database_url, encryption_key, allowed_user_id)
     if any(value is not None for value in configured):
         if any(value is None for value in configured):
@@ -17,9 +20,20 @@ def create_app(webhook_secret, *, database_url=None, encryption_key=None, allowe
         store = ConfirmedConnections(database_url, encryption_key, allowed_user_id)
     else:
         pending = store = None
+    signin_config = (client_id, redirect_uri, bot_username, token_exchange)
+    if synthetic_signin is True:
+        if (pending is None or not all(signin_config) or not callable(token_exchange)
+                or token_exchange is exchange_code or not redirect_uri.startswith('https://')):
+            raise ValueError('Synthetic sign-in configuration must be complete')
+        website = create_local_app(client_id, redirect_uri, pending, bot_username,
+                                   hosted_synthetic=True, token_exchange=token_exchange)
+    elif synthetic_signin is not False or any(value is not None for value in signin_config):
+        raise ValueError('Synthetic sign-in must be explicitly enabled')
+    else:
+        website = create_website()
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
     webhook = create_webhook(webhook_secret, pending, store, hosted_safe=True)
     app.router.routes.extend(route for route in webhook.routes if getattr(route, 'path', None) == '/telegram/webhook')
-    app.mount('/', create_website())
+    app.mount('/', website)
     return app
 

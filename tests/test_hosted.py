@@ -48,3 +48,38 @@ def test_hosted_safe_mode_rejects_processing():
     assert client.post('/telegram/webhook', headers=headers, json=update).status_code == 503
     assert client.post('/telegram/webhook', headers=headers, json=update).status_code == 503
     assert pending.handoff_url('ExampleBot', reference).endswith(reference)
+
+
+def test_synthetic_hosted_signin_is_bound_and_one_use():
+    from urllib.parse import parse_qs, urlsplit
+
+    from app.pending_connection import PendingConnection
+
+    def exchange(*args):
+        return PendingConnection('synthetic-access', 'synthetic-refresh')
+
+    app = create_app('synthetic-secret', database_url='dbname=unused',
+                     encryption_key=Fernet.generate_key(), allowed_user_id=123,
+                     synthetic_signin=True, client_id='synthetic-client',
+                     redirect_uri='https://example.test/oauth/callback',
+                     bot_username='ExampleBot', token_exchange=exchange)
+    browser = TestClient(app, base_url='https://example.test', follow_redirects=False)
+    other = TestClient(app, base_url='https://example.test', follow_redirects=False)
+    start = browser.get('/connect/start')
+    assert 'Secure' in start.headers['set-cookie']
+    state = parse_qs(urlsplit(start.headers['location']).query)['state'][0]
+    params = {'state': state, 'code': 'synthetic-code'}
+    assert other.get('/oauth/callback', params=params).status_code == 400
+    result = browser.get('/oauth/callback', params=params)
+    assert result.status_code == 200
+    assert 'https://t.me/ExampleBot?start=' in result.text
+    assert 'synthetic-access' not in result.text
+    assert browser.get('/oauth/callback', params=params).status_code == 400
+    assert browser.post('/telegram/webhook', headers={'X-Telegram-Bot-Api-Secret-Token': 'synthetic-secret'}, json={}).status_code == 503
+
+
+def test_synthetic_hosted_signin_rejects_incomplete_configuration():
+    with pytest.raises(ValueError):
+        create_app('synthetic-secret', synthetic_signin=True)
+    with pytest.raises(ValueError):
+        create_app('synthetic-secret', client_id='unused')

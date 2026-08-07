@@ -125,11 +125,13 @@ class Shopping:
     def choose(self, key):
         with self._lock:
             choice = self._choices.get(key)
+            if choice is None:
+                return 'That choice expired. Please search again.'
             self._choices = {}
             if self._timer is not None:
                 self._timer.cancel()
                 self._timer = None
-        if choice is None or time.monotonic() >= choice[0]:
+        if time.monotonic() >= choice[0]:
             return 'That choice expired. Please search again.'
         try:
             return self._find(choice[1], choice[2])

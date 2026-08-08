@@ -65,3 +65,33 @@ def test_multiple_addresses_offer_only_valid_choices():
         {'id': 'address-2', 'addressLine': 'Synthetic street 2'},
     ], 'pagination': {'total': 2, 'hasMore': False}, 'resolution': {}}}
     assert address_choices(envelope) == [('address-1', 'Synthetic street 1'), ('address-2', 'Synthetic street 2')]
+
+
+def test_verified_default_selected_from_multiple_addresses():
+    envelope = {'success': True, 'data': {'addresses': [
+        {'id': 'address-1', 'addressLine': 'Synthetic street 1'},
+        {'id': 'address-2', 'addressLine': 'Synthetic street 2'},
+    ], 'pagination': {'total': 2, 'hasMore': False}, 'resolution': {'defaultAddressId': 'address-2'}}}
+    assert select_address(envelope) == 'address-2'
+
+
+def test_sole_address_selected_without_default():
+    envelope = {'success': True, 'data': {'addresses': [{'id': 'address-1', 'addressLine': 'Synthetic street'}],
+                                          'pagination': {'total': 1, 'hasMore': False}, 'resolution': {}}}
+    assert select_address(envelope) == 'address-1'
+
+
+def test_unknown_default_is_not_selected():
+    envelope = {'success': True, 'data': {'addresses': [{'id': 'address-1', 'addressLine': 'Synthetic street'}],
+                                          'pagination': {'total': 1, 'hasMore': False},
+                                          'resolution': {'defaultAddressId': 'unknown'}}}
+    with pytest.raises(SwiggyToolError):
+        select_address(envelope)
+
+
+def test_multiple_addresses_without_default_are_ambiguous():
+    envelope = {'success': True, 'data': {'addresses': [
+        {'id': 'address-1', 'addressLine': 'Synthetic street 1'},
+        {'id': 'address-2', 'addressLine': 'Synthetic street 2'},
+    ], 'pagination': {'total': 2, 'hasMore': False}, 'resolution': {}}}
+    assert select_address(envelope) is None

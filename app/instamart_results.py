@@ -38,13 +38,15 @@ def select_address(envelope):
     total = pagination.get('total')
     if type(total) is not int or total < 0:
         raise SwiggyToolError('Swiggy returned invalid addresses')
-    if total != 1:
+    if pagination.get('hasMore') is True or total != len(addresses):
         return None
+    choices = address_choices(envelope)
     selected = resolution.get('defaultAddressId')
-    if (not isinstance(selected, str) or not selected or len(addresses) != 1
-            or not isinstance(addresses[0], dict) or addresses[0].get('id') != selected):
-        raise SwiggyToolError('Swiggy returned invalid addresses')
-    return selected
+    if selected is not None:
+        if not isinstance(selected, str) or selected not in {choice[0] for choice in choices}:
+            raise SwiggyToolError('Swiggy returned invalid addresses')
+        return selected
+    return choices[0][0] if len(choices) == 1 else None
 
 
 def address_choices(envelope):

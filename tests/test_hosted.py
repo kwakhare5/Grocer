@@ -83,3 +83,38 @@ def test_synthetic_hosted_signin_rejects_incomplete_configuration():
         create_app('synthetic-secret', synthetic_signin=True)
     with pytest.raises(ValueError):
         create_app('synthetic-secret', client_id='unused')
+
+
+def test_real_hosted_mode_requires_verified_configuration():
+    config = {'database_url': 'dbname=unused', 'encryption_key': Fernet.generate_key(),
+              'allowed_user_id': 123, 'client_id': 'client',
+              'redirect_uri': 'https://example.test/oauth/callback', 'bot_username': 'ExampleBot'}
+    with pytest.raises(ValueError):
+        create_app('synthetic-secret', real_signin=True, **config)
+
+
+def test_real_hosted_signin_exchanges_only_on_verified_origin(monkeypatch):
+    from io import BytesIO
+    from urllib.parse import parse_qs, urlsplit
+
+    calls = []
+    def fake_open(_self, request, timeout):
+        calls.append((request.full_url, timeout))
+        return BytesIO(b'{"access_token":"access","refresh_token":"refresh","token_type":"Bearer","expires_in":3600}')
+    monkeypatch.setattr('urllib.request.OpenerDirector.open', fake_open)
+    app = create_app('synthetic-secret', database_url='dbname=unused',
+                     encryption_key=Fernet.generate_key(), allowed_user_id=123,
+                     client_id='client', redirect_uri='https://example.test/oauth/callback',
+                     bot_username='ExampleBot', real_signin=True,
+                     callback_verified=True, hosted_logging_verified=True)
+    browser = TestClient(app, base_url='https://example.test', follow_redirects=False)
+    assert browser.get('http://example.test/connect/start').status_code == 400
+    assert browser.get('https://other.test/connect/start').status_code == 400
+    start = browser.get('/connect/start')
+    assert 'Secure' in start.headers['set-cookie']
+    state = parse_qs(urlsplit(start.headers['location']).query)['state'][0]
+    assert browser.get('https://other.test/oauth/callback', params={'state': state, 'code': 'code'}).status_code == 400
+    assert not calls
+    assert browser.get('/oauth/callback', params={'state': state, 'code': 'code'}).status_code == 200
+    assert calls == [('https://mcp.swiggy.com/auth/token', 8)]
+    assert browser.get('/oauth/callback', params={'state': state, 'code': 'code'}).status_code == 400

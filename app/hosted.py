@@ -11,7 +11,8 @@ from app.website import create_website
 
 def create_app(webhook_secret, *, database_url=None, encryption_key=None, allowed_user_id=None,
                synthetic_signin=False, client_id=None, redirect_uri=None, bot_username=None,
-               token_exchange=None):
+               token_exchange=None, real_signin=False, callback_verified=False,
+               hosted_logging_verified=False):
     configured = (database_url, encryption_key, allowed_user_id)
     if any(value is not None for value in configured):
         if any(value is None for value in configured):
@@ -21,7 +22,17 @@ def create_app(webhook_secret, *, database_url=None, encryption_key=None, allowe
     else:
         pending = store = None
     signin_config = (client_id, redirect_uri, bot_username, token_exchange)
-    if synthetic_signin is True:
+    if real_signin is True:
+        if (synthetic_signin is not False or callback_verified is not True
+                or hosted_logging_verified is not True or pending is None
+                or not all((client_id, redirect_uri, bot_username)) or token_exchange is not None
+                or not redirect_uri.startswith('https://')):
+            raise ValueError('Real sign-in configuration must be verified and complete')
+        website = create_local_app(client_id, redirect_uri, pending, bot_username,
+                                   hosted_synthetic=True, token_exchange=exchange_code)
+    elif real_signin is not False or callback_verified is not False or hosted_logging_verified is not False:
+        raise ValueError('Real sign-in must be explicitly enabled')
+    elif synthetic_signin is True:
         if (pending is None or not all(signin_config) or not callable(token_exchange)
                 or token_exchange is exchange_code or not redirect_uri.startswith('https://')):
             raise ValueError('Synthetic sign-in configuration must be complete')

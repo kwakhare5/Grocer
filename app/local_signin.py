@@ -4,6 +4,7 @@ import json
 import re
 import time
 from urllib.error import URLError
+from urllib.parse import urlsplit
 from urllib.request import ProxyHandler, build_opener
 from urllib.request import Request as URLRequest
 
@@ -76,8 +77,18 @@ def create_local_app(client_id, redirect_uri, pending=None, bot_username=None, *
     attempts = SignInAttempts(client_id, redirect_uri, hosted_synthetic=hosted_synthetic)
     app = create_website(connect_enabled=pending is not None)
 
+    def correct_origin(request):
+        if not hosted_synthetic:
+            return True
+        expected = urlsplit(redirect_uri)
+        actual = request.url
+        return (actual.scheme == 'https' and actual.hostname == expected.hostname
+                and (actual.port or 443) == (expected.port or 443))
+
     @app.get('/connect/start')
-    def start():
+    def start(request: Request):
+        if not correct_origin(request):
+            return PlainTextResponse('Swiggy sign-in is unavailable.', status_code=400, headers=HEADERS)
         if pending is None:
             return PlainTextResponse('Swiggy sign-in is unavailable.', status_code=503, headers=HEADERS)
         url, browser = attempts.start_bound()
@@ -88,6 +99,8 @@ def create_local_app(client_id, redirect_uri, pending=None, bot_username=None, *
     @app.get('/oauth/callback')
     def callback(request: Request):
         failure = PlainTextResponse('Swiggy sign-in could not be completed.', status_code=400, headers=HEADERS)
+        if not correct_origin(request):
+            return failure
         states = request.query_params.getlist('state')
         if len(states) != 1:
             return failure

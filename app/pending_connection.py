@@ -99,7 +99,7 @@ class PendingConnections:
         update_id = update.get('update_id')
         with self._lock:
             entry = self._entries.get(reference)
-            if entry is None or time.monotonic() >= entry[0]:
+            if entry is None or time.monotonic() >= entry[0] or entry[5] <= self._confirmed_sequence:
                 return None
             if entry[3] is not None:
                 if local_replay and type(update_id) is int and update_id >= 0 and entry[4] == update_id:

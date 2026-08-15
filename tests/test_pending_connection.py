@@ -96,3 +96,11 @@ def test_start_reference_cannot_confirm_until_a_button_is_issued():
         pending.handoff_url('ExampleBot', reference)
     update['callback_query']['data'] = button
     assert pending.confirm(update) is not None
+
+
+def test_superseded_handoff_does_not_issue_button():
+    pending = PendingConnections(123)
+    old = pending.add(PendingConnection('old', None))
+    pending.mark_confirmed(2)
+    update = {'message': {'from': {'id': 123}, 'chat': {'id': 123, 'type': 'private'}, 'text': '/start ' + old}}
+    assert pending.begin_confirmation(update) is None

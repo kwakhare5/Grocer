@@ -61,3 +61,8 @@ def test_sign_in_state_is_bound_to_the_initiating_browser():
 def test_local_helper_rejects_nonlocal_or_ambiguous_redirects(redirect):
     with pytest.raises(ValueError):
         SignInAttempts('test-client', redirect)
+
+
+def test_hosted_callback_rejects_nonnumeric_port_at_configuration():
+    with pytest.raises(ValueError):
+        SignInAttempts('test-client', 'https://example.test:bad/oauth/callback', hosted_synthetic=True)

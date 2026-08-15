@@ -13,7 +13,8 @@ class SignInAttempts:
         if not client_id or not redirect_uri:
             raise ValueError('Client ID and redirect URI are required')
         parsed = urlsplit(redirect_uri)
-        local = parsed.scheme == 'http' and parsed.hostname in ('localhost', '127.0.0.1') and parsed.port is not None
+        port = parsed.port
+        local = parsed.scheme == 'http' and parsed.hostname in ('localhost', '127.0.0.1') and port is not None
         hosted = hosted_synthetic is True and parsed.scheme == 'https' and parsed.hostname not in (None, 'localhost', '127.0.0.1')
         if (not (local or hosted)
                 or parsed.username is not None or parsed.password is not None

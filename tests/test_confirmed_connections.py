@@ -147,6 +147,41 @@ def test_only_authenticated_current_button_replaces_existing_connection(store):
     assert store.load(123).access_token == 'new'
 
 
+def test_older_confirmation_cannot_replace_newer_connection(store):
+    pending = PendingConnections(123)
+    client = TestClient(create_app('synthetic-secret', pending, store))
+    headers = {'X-Telegram-Bot-Api-Secret-Token': 'synthetic-secret'}
+    buttons = []
+    for token in ('old', 'new'):
+        reference = pending.add(PendingConnection(access_token=token, refresh_token=None))
+        start = {'message': {'from': {'id': 123}, 'chat': {'id': 123, 'type': 'private'}, 'text': '/start ' + reference}}
+        buttons.append(client.post('/telegram/webhook', headers=headers, json=start).json()['reply_markup']['inline_keyboard'][0][0]['callback_data'])
+    for button in reversed(buttons):
+        callback = {'callback_query': {'id': 'query', 'from': {'id': 123}, 'message': {'chat': {'id': 123, 'type': 'private'}}, 'data': button}}
+        client.post('/telegram/webhook', headers=headers, json=callback)
+    assert store.load(123).access_token == 'new'
+
+
+def test_failed_newer_confirmation_does_not_invalidate_older_one(store):
+    store.save(123, PendingConnection(access_token='previous', refresh_token=None))
+    pending = PendingConnections(123)
+    broken = ConfirmedConnections('host=127.0.0.1 port=1 dbname=grocer_test user=postgres connect_timeout=1', Fernet.generate_key(), 123)
+    client = TestClient(create_app('synthetic-secret', pending, store))
+    failing = TestClient(create_app('synthetic-secret', pending, broken))
+    headers = {'X-Telegram-Bot-Api-Secret-Token': 'synthetic-secret'}
+    buttons = []
+    for token in ('old', 'new'):
+        reference = pending.add(PendingConnection(access_token=token, refresh_token=None))
+        start = {'message': {'from': {'id': 123}, 'chat': {'id': 123, 'type': 'private'}, 'text': '/start ' + reference}}
+        buttons.append(client.post('/telegram/webhook', headers=headers, json=start).json()['reply_markup']['inline_keyboard'][0][0]['callback_data'])
+    def callback(button):
+        return {'callback_query': {'id': 'query', 'from': {'id': 123}, 'message': {'chat': {'id': 123, 'type': 'private'}}, 'data': button}}
+    assert failing.post('/telegram/webhook', headers=headers, json=callback(buttons[1])).json()['text'] == 'Could not confirm. Please sign in again.'
+    assert store.load(123).access_token == 'previous'
+    assert client.post('/telegram/webhook', headers=headers, json=callback(buttons[0])).json()['text'] == 'Swiggy connected.'
+    assert store.load(123).access_token == 'old'
+
+
 def test_failed_database_connection_keeps_existing_connection(store):
     store.save(123, PendingConnection(access_token='previous', refresh_token=None))
     broken = ConfirmedConnections('host=127.0.0.1 port=1 dbname=grocer_test user=postgres connect_timeout=1', Fernet.generate_key(), 123)

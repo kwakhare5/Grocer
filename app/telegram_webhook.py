@@ -101,13 +101,15 @@ def create_app(secret, pending=None, store=None, *, local_polling=False, hosted_
                     except psycopg.Error:
                         return answer('Could not confirm disconnection. Please try again.')
                     return answer('Swiggy disconnected.' if deleted else 'Connection changed. Please try again.')
-                credential = pending.confirm(update)
-                if credential is None:
+                confirmation = pending.confirm_with_sequence(update)
+                if confirmation is None:
                     return answer('This confirmation is no longer active. If needed, sign in again.')
+                credential, sequence = confirmation
                 try:
                     store.save(pending.allowed_user_id, credential)
                 except psycopg.Error:
                     return answer('Could not confirm. Please sign in again.')
+                pending.mark_confirmed(sequence)
             return answer('Swiggy connected.')
 
         return await asyncio.to_thread(complete_confirmation)

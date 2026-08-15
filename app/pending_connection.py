@@ -35,6 +35,8 @@ class PendingConnections:
         self._lifetime = lifetime_seconds
         self._lock = threading.Lock()
         self._entries = {}
+        self._sequence = 0
+        self._confirmed_sequence = 0
 
     @property
     def allowed_user_id(self):
@@ -64,7 +66,8 @@ class PendingConnections:
                 reference = secrets.token_urlsafe(24)
             timer = threading.Timer(self._lifetime, self._expire, args=(reference,))
             timer.daemon = True
-            self._entries[reference] = (time.monotonic() + self._lifetime, credential, timer, None, None)
+            self._sequence += 1
+            self._entries[reference] = (time.monotonic() + self._lifetime, credential, timer, None, None, self._sequence)
             try:
                 timer.start()
             except (RuntimeError, OSError):
@@ -103,10 +106,14 @@ class PendingConnections:
                     return entry[3]
                 return None
             button = 'c_' + secrets.token_urlsafe(24)
-            self._entries[reference] = (*entry[:3], button, update_id if type(update_id) is int and update_id >= 0 else None)
+            self._entries[reference] = (*entry[:3], button, update_id if type(update_id) is int and update_id >= 0 else None, entry[5])
             return button
 
     def confirm(self, update):
+        result = self.confirm_with_sequence(update)
+        return None if result is None else result[0]
+
+    def confirm_with_sequence(self, update):
         if not isinstance(update, dict):
             return None
         query = update.get('callback_query')
@@ -129,6 +136,10 @@ class PendingConnections:
             if entry is None:
                 return None
             entry[2].cancel()
-            if time.monotonic() >= entry[0]:
+            if time.monotonic() >= entry[0] or entry[5] <= self._confirmed_sequence:
                 return None
-            return entry[1]
+            return entry[1], entry[5]
+
+    def mark_confirmed(self, sequence):
+        with self._lock:
+            self._confirmed_sequence = max(self._confirmed_sequence, sequence)

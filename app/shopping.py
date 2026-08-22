@@ -41,19 +41,21 @@ class Shopping:
                 self._choices = {}
                 self._timer = None
 
-    def _connection(self):
+    def _connection(self, expected_snapshot=None):
         user = self._store.allowed_user_id
         snapshot = self._store.snapshot(user)
         if snapshot is None:
             raise ReconnectRequired()
+        if expected_snapshot is not None and snapshot != expected_snapshot:
+            raise ChoiceExpired()
         connection = self._store.load_snapshot(user, snapshot)
         if connection.expires_at is None or connection.refresh_uncertain:
             raise ReconnectRequired()
         if connection.expires_at <= time.time() + 60:
-            return self._refresh(snapshot)
+            return self._refresh(snapshot, strict=expected_snapshot is not None)
         return snapshot, connection
 
-    def _refresh(self, old_snapshot):
+    def _refresh(self, old_snapshot, *, strict=False):
         with self._refresh_lock:
             user = self._store.allowed_user_id
             snapshot = self._store.snapshot(user)
@@ -61,6 +63,8 @@ class Shopping:
                 raise ReconnectRequired()
             connection = self._store.load_snapshot(user, snapshot)
             if snapshot != old_snapshot:
+                if strict:
+                    raise ChoiceExpired()
                 if connection.refresh_uncertain or connection.expires_at is None or connection.expires_at <= time.time() + 60:
                     raise ReconnectRequired()
                 return snapshot, connection
@@ -80,9 +84,7 @@ class Shopping:
                 raise ReconnectRequired() from None
 
     def _call(self, name, args, *, expected_snapshot=None, with_snapshot=False):
-        snapshot, connection = self._connection()
-        if expected_snapshot is not None and snapshot != expected_snapshot:
-            raise ChoiceExpired()
+        snapshot, connection = self._connection(expected_snapshot)
         try:
             result = InstamartClient(connection.access_token).call(name, args)
             return (snapshot, result) if with_snapshot else result
@@ -91,9 +93,7 @@ class Shopping:
                 raise
         except SwiggyAuthError:
             pass
-        if expected_snapshot is not None:
-            raise ReconnectRequired()
-        snapshot, connection = self._refresh(snapshot)
+        snapshot, connection = self._refresh(snapshot, strict=expected_snapshot is not None)
         result = InstamartClient(connection.access_token).call(name, args)
         return (snapshot, result) if with_snapshot else result
 

@@ -1,5 +1,7 @@
 import time
 
+import pytest
+
 from app.shopping import Shopping
 
 
@@ -48,3 +50,58 @@ def test_old_address_choice_rejected_after_reconnect(local_test_dsn, monkeypatch
     before = len(calls)
     assert shopping.choose(choice) == 'That choice expired. Please search again.'
     assert len(calls) == before
+
+
+@pytest.mark.parametrize('reconnect', [False, True])
+def test_address_choice_refreshes_after_401(local_test_dsn, monkeypatch, reconnect):
+    import io
+    import json
+    from urllib.error import HTTPError
+
+    from cryptography.fernet import Fernet
+
+    import app.instamart_client as client_module
+    from app.confirmed_connections import ConfirmedConnections
+    from app.pending_connection import PendingConnection
+
+    calls = []
+    def synthetic_open(_self, request, timeout):
+        client_module._LAST_CALL = 0
+        if request.full_url.endswith('/auth/token'):
+            calls.append('refresh')
+            return io.BytesIO(b'{"access_token":"new","refresh_token":"new-refresh","token_type":"Bearer","expires_in":3600}')
+        payload = json.loads(request.data)
+        method = payload['method']
+        if method == 'notifications/initialized':
+            response = io.BytesIO(b'')
+            response.status = 202
+            return response
+        if method == 'initialize':
+            result = {'protocolVersion': '2025-03-26'}
+        elif method == 'tools/list':
+            result = {'tools': [{'name': 'get_addresses'}, {'name': 'search_products'}]}
+        elif payload['params']['name'] == 'get_addresses':
+            result = {'structuredContent': {'success': True, 'data': {
+                'addresses': [{'id': 'a', 'addressLine': 'First'}, {'id': 'b', 'addressLine': 'Second'}],
+                'pagination': {'total': 2, 'hasMore': False}, 'resolution': {}}}}
+        elif request.get_header('Authorization') == 'Bearer old':
+            if reconnect:
+                store.save(87654322, PendingConnection('reconnected', 'other', expires_at=2000000000))
+            raise HTTPError(request.full_url, 401, 'expired', {}, None)
+        else:
+            result = {'structuredContent': {'success': True, 'data': {'products': []}}}
+        return io.BytesIO(json.dumps({'jsonrpc': '2.0', 'id': payload['id'], 'result': result}).encode())
+    monkeypatch.setattr('urllib.request.OpenerDirector.open', synthetic_open)
+    monkeypatch.setattr(client_module, '_LAST_CALL', 0.0)
+    store = ConfirmedConnections(local_test_dsn, Fernet.generate_key(), 87654322)
+    store.save(87654322, PendingConnection('old', 'refresh', expires_at=2000000000))
+    shopping = Shopping(store)
+    _, keyboard = shopping.search('milk')
+    choice = keyboard['inline_keyboard'][0][0]['callback_data']
+    result = shopping.choose(choice)
+    if reconnect:
+        assert result == 'That choice expired. Please search again.'
+        assert calls == []
+    else:
+        assert result == 'No available matching product found. Try another search.'
+        assert calls == ['refresh']

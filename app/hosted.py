@@ -23,13 +23,7 @@ def create_app(webhook_secret, *, database_url=None, encryption_key=None, allowe
         pending = store = None
     signin_config = (client_id, redirect_uri, bot_username, token_exchange)
     if real_signin is True:
-        if (synthetic_signin is not False or callback_verified is not True
-                or hosted_logging_verified is not True or pending is None
-                or not all((client_id, redirect_uri, bot_username)) or token_exchange is not None
-                or not redirect_uri.startswith('https://')):
-            raise ValueError('Real sign-in configuration must be verified and complete')
-        website = create_local_app(client_id, redirect_uri, pending, bot_username,
-                                   hosted_synthetic=True, token_exchange=exchange_code)
+        raise ValueError('Real hosted sign-in is not enabled')
     elif real_signin is not False or callback_verified is not False or hosted_logging_verified is not False:
         raise ValueError('Real sign-in must be explicitly enabled')
     elif synthetic_signin is True:

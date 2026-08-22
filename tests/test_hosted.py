@@ -102,11 +102,12 @@ def test_real_hosted_signin_exchanges_only_on_verified_origin(monkeypatch):
         calls.append((request.full_url, timeout))
         return BytesIO(b'{"access_token":"access","refresh_token":"refresh","token_type":"Bearer","expires_in":3600}')
     monkeypatch.setattr('urllib.request.OpenerDirector.open', fake_open)
-    app = create_app('synthetic-secret', database_url='dbname=unused',
-                     encryption_key=Fernet.generate_key(), allowed_user_id=123,
-                     client_id='client', redirect_uri='https://example.test/oauth/callback',
-                     bot_username='ExampleBot', real_signin=True,
-                     callback_verified=True, hosted_logging_verified=True)
+    from app.local_signin import create_local_app, exchange_code
+    from app.pending_connection import PendingConnections
+
+    app = create_local_app('client', 'https://example.test/oauth/callback',
+                           PendingConnections(123), 'ExampleBot',
+                           hosted_synthetic=True, token_exchange=exchange_code)
     browser = TestClient(app, base_url='https://example.test', follow_redirects=False)
     assert browser.get('http://example.test/connect/start').status_code == 400
     assert browser.get('https://other.test/connect/start').status_code == 400
@@ -118,3 +119,12 @@ def test_real_hosted_signin_exchanges_only_on_verified_origin(monkeypatch):
     assert browser.get('/oauth/callback', params={'state': state, 'code': 'code'}).status_code == 200
     assert calls == [('https://mcp.swiggy.com/auth/token', 8)]
     assert browser.get('/oauth/callback', params={'state': state, 'code': 'code'}).status_code == 400
+
+
+def test_real_hosted_signin_fails_closed_even_when_verified():
+    with pytest.raises(ValueError, match='not enabled'):
+        create_app('synthetic-secret', database_url='dbname=unused',
+                   encryption_key=Fernet.generate_key(), allowed_user_id=123,
+                   client_id='client', redirect_uri='https://example.test/oauth/callback',
+                   bot_username='ExampleBot', real_signin=True,
+                   callback_verified=True, hosted_logging_verified=True)

@@ -23,6 +23,10 @@ class ReconnectRequired(Exception):
     pass
 
 
+class ChoiceExpired(Exception):
+    pass
+
+
 class Shopping:
     def __init__(self, store):
         self._store = store
@@ -75,30 +79,36 @@ class Shopping:
             except (URLError, OSError, TimeoutError, psycopg.Error, ValueError):
                 raise ReconnectRequired() from None
 
-    def _call(self, name, args):
+    def _call(self, name, args, *, expected_snapshot=None, with_snapshot=False):
         snapshot, connection = self._connection()
+        if expected_snapshot is not None and snapshot != expected_snapshot:
+            raise ChoiceExpired()
         try:
-            return InstamartClient(connection.access_token).call(name, args)
+            result = InstamartClient(connection.access_token).call(name, args)
+            return (snapshot, result) if with_snapshot else result
         except HTTPError as exc:
             if exc.code != 401:
                 raise
         except SwiggyAuthError:
             pass
-        _, connection = self._refresh(snapshot)
-        return InstamartClient(connection.access_token).call(name, args)
+        if expected_snapshot is not None:
+            raise ReconnectRequired()
+        snapshot, connection = self._refresh(snapshot)
+        result = InstamartClient(connection.access_token).call(name, args)
+        return (snapshot, result) if with_snapshot else result
 
     def search(self, text):
         query = text.strip()
         if not query or len(query) > 200 or query.startswith('/'):
             return 'Please send a product name.', None
         try:
-            addresses = self._call('get_addresses', {})
+            snapshot, addresses = self._call('get_addresses', {}, with_snapshot=True)
             choices = address_choices(addresses)
             if not choices:
                 return 'Add a delivery address in Swiggy first.', None
             selected = select_address(addresses)
             if selected:
-                return self._find(query, selected), None
+                return self._find(query, selected, snapshot), None
             with self._lock:
                 if self._timer is not None:
                     self._timer.cancel()
@@ -106,7 +116,7 @@ class Shopping:
                 buttons = []
                 for address_id, label in choices:
                     key = 'a_' + secrets.token_urlsafe(16)
-                    self._choices[key] = (time.monotonic() + 600, query, address_id)
+                    self._choices[key] = (time.monotonic() + 600, query, address_id, snapshot)
                     buttons.append([{'text': label[:60], 'callback_data': key}])
                 timer = threading.Timer(600, lambda: self._clear(timer))
                 timer.daemon = True
@@ -117,6 +127,8 @@ class Shopping:
                     self._choices = {}
                     raise
             return 'Choose a delivery address:', {'inline_keyboard': buttons}
+        except ChoiceExpired:
+            return 'Connection changed. Please search again.', None
         except ReconnectRequired:
             return 'Please sign in to Swiggy again.', None
         except (SwiggyToolError, URLError, OSError, TimeoutError, psycopg.Error, InvalidToken, ValueError, RuntimeError):
@@ -134,13 +146,15 @@ class Shopping:
         if time.monotonic() >= choice[0]:
             return 'That choice expired. Please search again.'
         try:
-            return self._find(choice[1], choice[2])
+            return self._find(choice[1], choice[2], choice[3])
+        except ChoiceExpired:
+            return 'That choice expired. Please search again.'
         except ReconnectRequired:
             return 'Please sign in to Swiggy again.'
         except (SwiggyToolError, URLError, OSError, TimeoutError, psycopg.Error, InvalidToken, ValueError):
             return 'Could not search Swiggy. Check your connection and try again.'
 
-    def _find(self, query, address_id):
-        result = self._call('search_products', {'query': query, 'addressId': address_id})
+    def _find(self, query, address_id, snapshot):
+        result = self._call('search_products', {'query': query, 'addressId': address_id}, expected_snapshot=snapshot)
         product = select_product(result)
         return product if product is not None else 'No available matching product found. Try another search.'

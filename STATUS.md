@@ -93,3 +93,10 @@ The real local journey reached a Telegram product reply with a name, pack size a
 - Real local shared flow, using a disposable TLS PostgreSQL database: the user reported `Sign-in received`; a read-only query returned `Temporary pending credential rows: 1`. The local test app was stopped and the disposable database was removed. The temporary test does not prove hosted sign-in, durable linking or WhatsApp delivery.
 - The previous app offered a number-free WhatsApp link with the pending reference; no message was sent. Hosted callback logging, registered hosted callback and scheduled cleanup are not verified. Live hosted sign-in remains disabled.
 - WhatsApp confirmation, persistent linked credentials, refresh and failed-reconnect preservation have not been proven. No pilot data or hosted service was changed, and checkout was not enabled.
+
+### 2026-12-22 — local durable inbox component (synthetic only)
+
+- New disposable PostgreSQL container `grocer-inbox-test-20261222`; migration `002_telegram_inbox.sql` applied only there.
+- `python -m pytest tests/test_telegram_inbox.py -q`: `2 passed in 0.14s`.
+- `ruff check app/telegram_inbox.py tests/test_telegram_inbox.py`: `All checks passed!`
+- Hosted webhook remains disabled. Inbox is not wired into webhook or outbound sending; claimed and uncertain sends require a future recovery policy. No real-provider journey was run.

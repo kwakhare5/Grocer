@@ -28,3 +28,11 @@ def test_handoff_rejects_unknown_and_expired_reference(monkeypatch):
     now[0] = 601.0
     with pytest.raises(ValueError):
         pending.handoff_url('ExampleBot', reference)
+
+
+def test_handoff_rejects_superseded_reference():
+    pending = PendingConnections(123)
+    old = pending.add(PendingConnection('old', None))
+    pending.mark_confirmed(2)
+    with pytest.raises(ValueError):
+        pending.handoff_url('ExampleBot', old)

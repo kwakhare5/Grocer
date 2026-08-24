@@ -1,0 +1,111 @@
+from concurrent.futures import ThreadPoolExecutor
+from secrets import randbits
+
+from cryptography.fernet import Fernet
+from fastapi.testclient import TestClient
+
+from app.confirmed_connections import ConfirmedConnections
+from app.pending_connection import PendingConnection, PendingConnections
+from app.telegram_inbox import TelegramInbox
+from app.telegram_webhook import create_app
+
+
+def client_for(dsn, outbound, user):
+    store = ConfirmedConnections(dsn, Fernet.generate_key(), user)
+    store.save(user, PendingConnection('synthetic', None, expires_at=2000000000))
+    return TestClient(create_app('secret', PendingConnections(user), store,
+                                 inbox=TelegramInbox(dsn), outbound=outbound))
+
+
+def update_for(user, text='/unknown'):
+    return {'update_id': randbits(62), 'message': {'from': {'id': user},
+            'chat': {'id': user, 'type': 'private'}, 'text': text}}
+
+
+def test_local_transport_claims_once_and_rejects_wrong_sender(local_test_dsn):
+    user = randbits(52) + 1
+    sent = []
+    client = client_for(local_test_dsn, sent.append, user)
+    headers = {'X-Telegram-Bot-Api-Secret-Token': 'secret'}
+    update = update_for(user)
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        statuses = list(pool.map(lambda _: client.post('/telegram/webhook', headers=headers, json=update).status_code, range(6)))
+    assert statuses == [200] * 6
+    assert len(sent) == 1
+    update = update_for(user)
+    update['message']['from']['id'] = user + 1
+    assert client.post('/telegram/webhook', headers=headers, json=update).status_code == 200
+    assert client.post('/telegram/webhook', json=update).status_code == 403
+    assert len(sent) == 1
+
+
+def test_uncertain_send_is_not_retried_after_restart(local_test_dsn):
+    user = randbits(52) + 1
+    attempts = []
+    def uncertain(reply):
+        attempts.append(reply)
+        raise OSError('uncertain')
+    client = client_for(local_test_dsn, uncertain, user)
+    update = update_for(user)
+    headers = {'X-Telegram-Bot-Api-Secret-Token': 'secret'}
+    assert client.post('/telegram/webhook', headers=headers, json=update).status_code == 503
+    restarted = client_for(local_test_dsn, uncertain, user)
+    assert restarted.post('/telegram/webhook', headers=headers, json=update).status_code == 200
+    assert len(attempts) == 1
+
+
+def test_crash_after_claim_does_not_process_on_restart(local_test_dsn):
+    user = randbits(52) + 1
+    update = update_for(user)
+    assert TelegramInbox(local_test_dsn).claim(update['update_id'])
+    sent = []
+    client = client_for(local_test_dsn, sent.append, user)
+    assert client.post('/telegram/webhook', headers={'X-Telegram-Bot-Api-Secret-Token': 'secret'}, json=update).status_code == 200
+    assert sent == []
+
+
+def test_address_callback_acknowledged_before_search_and_result_sent(local_test_dsn, monkeypatch):
+    import io
+    import json
+
+    import app.instamart_client as provider
+
+    events = []
+    def open_synthetic(_self, request, timeout):
+        provider._LAST_CALL = 0
+        payload = json.loads(request.data)
+        method = payload['method']
+        if method == 'notifications/initialized':
+            result = io.BytesIO(b'')
+            result.status = 202
+            return result
+        if method == 'initialize':
+            result = {'protocolVersion': '2025-03-26'}
+        elif method == 'tools/list':
+            result = {'tools': [{'name': 'get_addresses'}, {'name': 'search_products'}]}
+        elif payload['params']['name'] == 'get_addresses':
+            result = {'structuredContent': {'success': True, 'data': {
+                'addresses': [{'id': 'a', 'addressLine': 'First'}, {'id': 'b', 'addressLine': 'Second'}],
+                'pagination': {'total': 2, 'hasMore': False}, 'resolution': {}}}}
+        else:
+            events.append('search')
+            result = {'structuredContent': {'success': True, 'data': {'products': [
+                {'displayName': 'Milk', 'inStock': True, 'isAvail': True, 'variations': [
+                    {'quantityDescription': '500 ml', 'price': {'offerPrice': 28}, 'isInStockAndAvailable': True}]}]}}}
+        return io.BytesIO(json.dumps({'jsonrpc': '2.0', 'id': payload['id'], 'result': result}).encode())
+    monkeypatch.setattr('urllib.request.OpenerDirector.open', open_synthetic)
+    monkeypatch.setattr(provider, '_LAST_CALL', 0.0)
+    user = randbits(52) + 1
+    sent = []
+    def send(action):
+        events.append(action['method'])
+        sent.append(action)
+    client = client_for(local_test_dsn, send, user)
+    headers = {'X-Telegram-Bot-Api-Secret-Token': 'secret'}
+    assert client.post('/telegram/webhook', headers=headers, json=update_for(user, 'milk')).status_code == 200
+    key = sent[0]['reply_markup']['inline_keyboard'][0][0]['callback_data']
+    callback = {'update_id': randbits(62), 'callback_query': {'id': 'synthetic', 'from': {'id': user},
+                'message': {'chat': {'id': user, 'type': 'private'}}, 'data': key}}
+    assert client.post('/telegram/webhook', headers=headers, json=callback).status_code == 200
+    assert events[-3:] == ['answerCallbackQuery', 'search', 'sendMessage']
+    assert 'Milk' in sent[-1]['text'] and '500 ml' in sent[-1]['text'] and '28' in sent[-1]['text']

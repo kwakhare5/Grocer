@@ -12,13 +12,16 @@ from app.disconnect_requests import DisconnectRequests
 from app.shopping import Shopping
 
 
-def create_app(secret, pending=None, store=None, *, local_polling=False, hosted_safe=False):
+def create_app(secret, pending=None, store=None, *, local_polling=False, hosted_safe=False,
+               inbox=None, outbound=None):
     if not isinstance(secret, str) or not re.fullmatch(r'[A-Za-z0-9_-]{1,256}', secret):
         raise ValueError('Invalid Telegram webhook secret')
     if (pending is None) != (store is None):
         raise ValueError('Pending connections and storage must be configured together')
     if pending is not None and pending.allowed_user_id != store.allowed_user_id:
         raise ValueError('Telegram users must match')
+    if (inbox is None) != (outbound is None) or (inbox is not None and (pending is None or hosted_safe or local_polling or not callable(outbound))):
+        raise ValueError('Local transport configuration is invalid')
     app = FastAPI()
     failure_lock = threading.Lock()
     disconnects = DisconnectRequests()
@@ -36,6 +39,39 @@ def create_app(secret, pending=None, store=None, *, local_polling=False, hosted_
             raise HTTPException(status_code=400, detail='Invalid update') from None
         if hosted_safe:
             raise HTTPException(status_code=503, detail='Hosted update processing is not enabled')
+        if inbox is None:
+            return await process_update(update)
+        if not isinstance(update, dict):
+            raise HTTPException(status_code=400, detail='Invalid update')
+        update_id = update.get('update_id')
+        if type(update_id) is not int or not 0 <= update_id <= 9223372036854775807:
+            raise HTTPException(status_code=400, detail='Invalid update')
+        callback = update.get('callback_query')
+        sender = callback.get('from') if isinstance(callback, dict) else None
+        message = callback.get('message') if isinstance(callback, dict) else None
+        chat = message.get('chat') if isinstance(message, dict) else None
+        valid_callback = (isinstance(callback, dict) and isinstance(callback.get('id'), str)
+                          and 1 <= len(callback['id']) <= 256 and isinstance(sender, dict)
+                          and type(sender.get('id')) is int and sender['id'] == pending.allowed_user_id
+                          and isinstance(chat, dict) and type(chat.get('id')) is int
+                          and chat['id'] == pending.allowed_user_id and chat.get('type') == 'private')
+        if not pending.is_allowed_message(update) and not valid_callback:
+            return {'ok': True}
+        try:
+            claimed = await asyncio.to_thread(inbox.claim, update_id)
+            if not claimed:
+                return {'ok': True}
+            if not await asyncio.to_thread(inbox.begin_send, update_id):
+                raise RuntimeError('Could not mark sending')
+            reply = await process_update(update)
+            if reply.get('method'):
+                await asyncio.to_thread(outbound, reply)
+            await asyncio.to_thread(inbox.mark_sent, update_id)
+        except (psycopg.Error, OSError, RuntimeError, ValueError):
+            raise HTTPException(status_code=503, detail='Update could not be completed') from None
+        return {'ok': True}
+
+    async def process_update(update):
         if pending.is_allowed_message(update) and update['message']['text'] == '/disconnect':
             def request_disconnect():
                 with failure_lock:
@@ -84,12 +120,19 @@ def create_app(secret, pending=None, store=None, *, local_polling=False, hosted_
             return {'method': 'answerCallbackQuery', 'callback_query_id': query_id,
                     'text': text, 'show_alert': True}
 
+        address_callback = (inbox is not None and isinstance(callback.get('data'), str)
+                            and callback['data'].startswith('a_'))
+        if address_callback:
+            await asyncio.to_thread(outbound, {'method': 'answerCallbackQuery', 'callback_query_id': query_id})
+
         def complete_confirmation():
             callback_data = callback.get('data')
             if isinstance(callback_data, str) and callback_data.startswith('a_'):
                 result = shopping.choose(callback_data)
                 if len(result) > 200:
                     result = 'Product details are too long to display. Please try another search.'
+                if address_callback:
+                    return {'method': 'sendMessage', 'chat_id': pending.allowed_user_id, 'text': result}
                 return answer(result)
             with failure_lock:
                 if isinstance(callback_data, str) and callback_data.startswith('d_'):

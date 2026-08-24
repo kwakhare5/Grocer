@@ -99,4 +99,7 @@ The real local journey reached a Telegram product reply with a name, pack size a
 - New disposable PostgreSQL container `grocer-inbox-test-20261222`; migration `002_telegram_inbox.sql` applied only there.
 - `python -m pytest tests/test_telegram_inbox.py -q`: `2 passed in 0.14s`.
 - `ruff check app/telegram_inbox.py tests/test_telegram_inbox.py`: `All checks passed!`
-- Hosted webhook remains disabled. Inbox is not wired into webhook or outbound sending; claimed and uncertain sends require a future recovery policy. No real-provider journey was run.
+- Hosted webhook remains disabled. The opt-in local transport claims before processing and records sending before outbound calls; claimed and uncertain sends are not retried and may be lost. This is not a durable queue. No real-provider journey was run.
+
+- Local transport synthetic verification: `python -m pytest tests/test_telegram_transport.py tests/test_telegram_inbox.py tests/test_telegram_webhook.py tests/test_hosted.py -q`: `22 passed in 1.02s`; `ruff check app/telegram_webhook.py app/telegram_inbox.py tests/test_telegram_transport.py tests/test_telegram_inbox.py`: `All checks passed!`
+

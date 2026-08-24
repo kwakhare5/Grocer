@@ -2,8 +2,10 @@
 
 import asyncio
 import hmac
+import inspect
 import re
 import threading
+from urllib.error import HTTPError
 
 import psycopg
 from fastapi import FastAPI, Header, HTTPException, Request
@@ -26,6 +28,11 @@ def create_app(secret, pending=None, store=None, *, local_polling=False, hosted_
     failure_lock = threading.Lock()
     disconnects = DisconnectRequests()
     shopping = Shopping(store) if store is not None else None
+
+    async def send(action):
+        result = await asyncio.to_thread(outbound, action)
+        if inspect.isawaitable(result):
+            await result
 
     @app.post('/telegram/webhook')
     async def webhook(request: Request, x_telegram_bot_api_secret_token: str = Header(default='')):
@@ -65,8 +72,9 @@ def create_app(secret, pending=None, store=None, *, local_polling=False, hosted_
                 raise RuntimeError('Could not mark sending')
             reply = await process_update(update)
             if reply.get('method'):
-                await asyncio.to_thread(outbound, reply)
-            await asyncio.to_thread(inbox.mark_sent, update_id)
+                await send(reply)
+            if not await asyncio.to_thread(inbox.mark_sent, update_id):
+                raise RuntimeError('Could not mark sent')
         except (psycopg.Error, OSError, RuntimeError, ValueError):
             raise HTTPException(status_code=503, detail='Update could not be completed') from None
         return {'ok': True}
@@ -123,7 +131,11 @@ def create_app(secret, pending=None, store=None, *, local_polling=False, hosted_
         address_callback = (inbox is not None and isinstance(callback.get('data'), str)
                             and callback['data'].startswith('a_'))
         if address_callback:
-            await asyncio.to_thread(outbound, {'method': 'answerCallbackQuery', 'callback_query_id': query_id})
+            try:
+                await send({'method': 'answerCallbackQuery', 'callback_query_id': query_id})
+            except HTTPError as exc:
+                if exc.code != 400:
+                    raise
 
         def complete_confirmation():
             callback_data = callback.get('data')

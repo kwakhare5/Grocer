@@ -1,6 +1,7 @@
 from concurrent.futures import ThreadPoolExecutor
 from secrets import randbits
 
+import pytest
 from cryptography.fernet import Fernet
 from fastapi.testclient import TestClient
 
@@ -64,7 +65,8 @@ def test_crash_after_claim_does_not_process_on_restart(local_test_dsn):
     assert sent == []
 
 
-def test_address_callback_acknowledged_before_search_and_result_sent(local_test_dsn, monkeypatch):
+@pytest.mark.parametrize('expired', [False, True])
+def test_address_callback_acknowledged_before_search_and_result_sent(local_test_dsn, monkeypatch, expired):
     import io
     import json
 
@@ -100,6 +102,9 @@ def test_address_callback_acknowledged_before_search_and_result_sent(local_test_
     def send(action):
         events.append(action['method'])
         sent.append(action)
+        if expired and action['method'] == 'answerCallbackQuery':
+            from urllib.error import HTTPError
+            raise HTTPError('https://example.test', 400, 'expired', {}, None)
     client = client_for(local_test_dsn, send, user)
     headers = {'X-Telegram-Bot-Api-Secret-Token': 'secret'}
     assert client.post('/telegram/webhook', headers=headers, json=update_for(user, 'milk')).status_code == 200
@@ -109,3 +114,44 @@ def test_address_callback_acknowledged_before_search_and_result_sent(local_test_
     assert client.post('/telegram/webhook', headers=headers, json=callback).status_code == 200
     assert events[-3:] == ['answerCallbackQuery', 'search', 'sendMessage']
     assert 'Milk' in sent[-1]['text'] and '500 ml' in sent[-1]['text'] and '28' in sent[-1]['text']
+
+
+def test_async_outbound_is_awaited(local_test_dsn):
+    user = randbits(52) + 1
+    sent = []
+    async def send(action):
+        sent.append(action)
+    client = client_for(local_test_dsn, send, user)
+    assert client.post('/telegram/webhook', headers={'X-Telegram-Bot-Api-Secret-Token': 'secret'}, json=update_for(user)).status_code == 200
+    assert len(sent) == 1
+
+
+def test_database_unavailable_before_claim_returns_error(local_test_dsn):
+    user = randbits(52) + 1
+    store = ConfirmedConnections(local_test_dsn, Fernet.generate_key(), user)
+    client = TestClient(create_app('secret', PendingConnections(user), store,
+                                  inbox=TelegramInbox('host=127.0.0.1 port=1 dbname=grocer_test connect_timeout=1'),
+                                  outbound=lambda action: None))
+    assert client.post('/telegram/webhook', headers={'X-Telegram-Bot-Api-Secret-Token': 'secret'}, json=update_for(user)).status_code == 503
+
+
+def test_disconnect_duplicate_sends_one_prompt(local_test_dsn):
+    user = randbits(52) + 1
+    sent = []
+    client = client_for(local_test_dsn, sent.append, user)
+    update = update_for(user, '/disconnect')
+    headers = {'X-Telegram-Bot-Api-Secret-Token': 'secret'}
+    assert client.post('/telegram/webhook', headers=headers, json=update).status_code == 200
+    assert client.post('/telegram/webhook', headers=headers, json=update).status_code == 200
+    assert len(sent) == 1
+    assert sent[0]['text'] == 'Disconnect your Swiggy account?'
+
+
+def test_synthetic_http_latency_sample(local_test_dsn):
+    from time import perf_counter
+    user = randbits(52) + 1
+    client = client_for(local_test_dsn, lambda action: None, user)
+    start = perf_counter()
+    response = client.post('/telegram/webhook', headers={'X-Telegram-Bot-Api-Secret-Token': 'secret'}, json=update_for(user))
+    print(f'Synthetic local HTTP request: {(perf_counter() - start) * 1000:.1f} ms')
+    assert response.status_code == 200

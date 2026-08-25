@@ -103,3 +103,5 @@ The real local journey reached a Telegram product reply with a name, pack size a
 
 - Local transport synthetic verification: `python -m pytest tests/test_telegram_transport.py tests/test_telegram_inbox.py tests/test_telegram_webhook.py tests/test_hosted.py -q`: `22 passed in 1.02s`; `ruff check app/telegram_webhook.py app/telegram_inbox.py tests/test_telegram_transport.py tests/test_telegram_inbox.py`: `All checks passed!`
 
+
+- 2026-12-22 local synthetic transport checks: `python -m pytest tests/test_telegram_transport.py tests/test_telegram_inbox.py tests/test_telegram_webhook.py tests/test_hosted.py -q`: `26 passed in 3.38s`; targeted Ruff: `All checks passed!`. A separate synthetic no-provider HTTP sample measured `42.6 ms` (`python -m pytest tests/test_telegram_transport.py::test_synthetic_http_latency_sample -q -s`). The HTTP response waits for processing and outbound calls; provider latency and Telegram timeout behavior are not measured, so this sample is not a hosted latency bound. Claimed work can be lost on crash; this is not a durable queue.

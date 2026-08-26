@@ -85,8 +85,12 @@ class Shopping:
 
     def _call(self, name, args, *, expected_snapshot=None, with_snapshot=False):
         snapshot, connection = self._connection(expected_snapshot)
+        def check_current():
+            if self._store.snapshot(self._store.allowed_user_id) != snapshot:
+                raise ChoiceExpired()
         try:
-            result = InstamartClient(connection.access_token).call(name, args)
+            result = InstamartClient(connection.access_token).call(name, args, before_dispatch=check_current)
+            check_current()
             return (snapshot, result) if with_snapshot else result
         except HTTPError as exc:
             if exc.code != 401:
@@ -94,7 +98,8 @@ class Shopping:
         except SwiggyAuthError:
             pass
         snapshot, connection = self._refresh(snapshot, strict=expected_snapshot is not None)
-        result = InstamartClient(connection.access_token).call(name, args)
+        result = InstamartClient(connection.access_token).call(name, args, before_dispatch=check_current)
+        check_current()
         return (snapshot, result) if with_snapshot else result
 
     def search(self, text):

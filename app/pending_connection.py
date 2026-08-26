@@ -51,7 +51,8 @@ class PendingConnections:
             raise TypeError('Invalid reference')
         with self._lock:
             entry = self._entries.get(reference)
-            if entry is None or entry[3] is not None or time.monotonic() >= entry[0]:
+            if (entry is None or entry[3] is not None or time.monotonic() >= entry[0]
+                    or entry[5] <= self._confirmed_sequence):
                 raise ValueError('Pending connection unavailable')
         return f'https://t.me/{bot_username}?start={reference}'
 

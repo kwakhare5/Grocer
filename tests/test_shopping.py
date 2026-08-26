@@ -105,3 +105,47 @@ def test_address_choice_refreshes_after_401(local_test_dsn, monkeypatch, reconne
     else:
         assert result == 'No available matching product found. Try another search.'
         assert calls == ['refresh']
+
+
+@pytest.mark.parametrize('stage', ['wait', 'response'])
+def test_search_rejects_connection_changed_during_provider_call(local_test_dsn, monkeypatch, stage):
+    import io
+    import json
+
+    from cryptography.fernet import Fernet
+
+    import app.instamart_client as client
+    from app.confirmed_connections import ConfirmedConnections
+    from app.pending_connection import PendingConnection
+
+    store = ConfirmedConnections(local_test_dsn, Fernet.generate_key(), 87654323)
+    store.save(87654323, PendingConnection('old', None, expires_at=2000000000))
+    calls = []
+    def synthetic_open(_self, request, timeout):
+        payload = json.loads(request.data)
+        method = payload['method']
+        calls.append(method)
+        if method == 'notifications/initialized':
+            response = io.BytesIO(b'')
+            response.status = 202
+            return response
+        if method == 'initialize':
+            result = {'protocolVersion': '2025-03-26'}
+        elif method == 'tools/list':
+            result = {'tools': [{'name': 'get_addresses'}, {'name': 'search_products'}]}
+        elif payload['params']['name'] == 'get_addresses':
+            result = {'structuredContent': {'success': True, 'data': {'addresses': [{'id': 'a', 'addressLine': 'First', 'isDefault': True}], 'pagination': {'total': 1, 'hasMore': False}, 'resolution': {}}}}
+        else:
+            if stage == 'response':
+                store.save(87654323, PendingConnection('new', None, expires_at=2000000000))
+            result = {'structuredContent': {'success': True, 'data': {'products': []}}}
+        return io.BytesIO(json.dumps({'jsonrpc': '2.0', 'id': payload['id'], 'result': result}).encode())
+    def synthetic_sleep(_delay):
+        store.save(87654323, PendingConnection('new', None, expires_at=2000000000))
+    monkeypatch.setattr('urllib.request.OpenerDirector.open', synthetic_open)
+    monkeypatch.setattr(client, '_LAST_CALL', 0.0)
+    monkeypatch.setattr(client.time, 'sleep', synthetic_sleep if stage == 'wait' else lambda _: None)
+    result, _ = Shopping(store).search('milk')
+    assert result == 'Connection changed. Please search again.'
+    if stage == 'wait':
+        assert calls.count('initialize') == 1

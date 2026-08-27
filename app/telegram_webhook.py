@@ -15,7 +15,7 @@ from app.shopping import Shopping
 
 
 def create_app(secret, pending=None, store=None, *, local_polling=False, hosted_safe=False,
-               inbox=None, outbound=None):
+               inbox=None, outbound=None, disconnect_enabled=True):
     if not isinstance(secret, str) or not re.fullmatch(r'[A-Za-z0-9_-]{1,256}', secret):
         raise ValueError('Invalid Telegram webhook secret')
     if (pending is None) != (store is None):
@@ -81,6 +81,9 @@ def create_app(secret, pending=None, store=None, *, local_polling=False, hosted_
 
     async def process_update(update):
         if pending.is_allowed_message(update) and update['message']['text'] == '/disconnect':
+            if not disconnect_enabled:
+                return {'method': 'sendMessage', 'chat_id': pending.allowed_user_id,
+                        'text': 'Disconnect is not available here.'}
             def request_disconnect():
                 with failure_lock:
                     try:
@@ -148,6 +151,8 @@ def create_app(secret, pending=None, store=None, *, local_polling=False, hosted_
                 return answer(result)
             with failure_lock:
                 if isinstance(callback_data, str) and callback_data.startswith('d_'):
+                    if not disconnect_enabled:
+                        return answer('Disconnect is not available here.')
                     snapshot = disconnects.consume(callback_data)
                     if snapshot is None:
                         return answer('This confirmation is no longer active. If needed, try again.')

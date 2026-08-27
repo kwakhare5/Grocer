@@ -155,3 +155,72 @@ def test_synthetic_http_latency_sample(local_test_dsn):
     response = client.post('/telegram/webhook', headers={'X-Telegram-Bot-Api-Secret-Token': 'secret'}, json=update_for(user))
     print(f'Synthetic local HTTP request: {(perf_counter() - start) * 1000:.1f} ms')
     assert response.status_code == 200
+
+
+def test_synthetic_hosted_telegram_requires_explicit_transport(local_test_dsn):
+    from cryptography.fernet import Fernet
+
+    from app.hosted import create_app
+    sent = []
+    app = create_app('secret', database_url=local_test_dsn, encryption_key=Fernet.generate_key(),
+                     allowed_user_id=123, synthetic_telegram=True, telegram_outbound=sent.append)
+    response = TestClient(app).post('/telegram/webhook', headers={'X-Telegram-Bot-Api-Secret-Token': 'secret'}, json=update_for(123))
+    assert response.status_code == 200
+    assert len(sent) == 1
+
+
+def test_complete_synthetic_hosted_journey(local_test_dsn, monkeypatch):
+    import io
+    import json
+    import re
+    from urllib.parse import parse_qs, urlsplit
+
+    import app.instamart_client as provider
+    from app.hosted import create_app
+
+    def open_synthetic(_self, request, timeout):
+        provider._LAST_CALL = 0
+        payload = json.loads(request.data)
+        method = payload['method']
+        if method == 'notifications/initialized':
+            response = io.BytesIO(b'')
+            response.status = 202
+            return response
+        if method == 'initialize':
+            result = {'protocolVersion': '2025-03-26'}
+        elif method == 'tools/list':
+            result = {'tools': [{'name': 'get_addresses'}, {'name': 'search_products'}]}
+        elif payload['params']['name'] == 'get_addresses':
+            result = {'structuredContent': {'success': True, 'data': {
+                'addresses': [{'id': 'a', 'addressLine': 'First'}, {'id': 'b', 'addressLine': 'Second'}],
+                'pagination': {'total': 2, 'hasMore': False}, 'resolution': {}}}}
+        else:
+            result = {'structuredContent': {'success': True, 'data': {'products': [
+                {'displayName': 'Milk', 'inStock': True, 'isAvail': True, 'variations': [
+                    {'quantityDescription': '500 ml', 'price': {'offerPrice': 28}, 'isInStockAndAvailable': True}]}]}}}
+        return io.BytesIO(json.dumps({'jsonrpc': '2.0', 'id': payload['id'], 'result': result}).encode())
+    monkeypatch.setattr('urllib.request.OpenerDirector.open', open_synthetic)
+    monkeypatch.setattr(provider, '_LAST_CALL', 0.0)
+    user = randbits(52) + 1
+    sent = []
+    app = create_app('secret', database_url=local_test_dsn, encryption_key=Fernet.generate_key(),
+                     allowed_user_id=user, synthetic_telegram=True, telegram_outbound=sent.append,
+                     synthetic_signin=True, client_id='synthetic', redirect_uri='https://example.test/oauth/callback',
+                     bot_username='ExampleBot', token_exchange=lambda *args: PendingConnection('synthetic', None, expires_at=2000000000))
+    client = TestClient(app, base_url='https://example.test', follow_redirects=False)
+    state = parse_qs(urlsplit(client.get('/connect/start').headers['location']).query)['state'][0]
+    page = client.get('/oauth/callback', params={'state': state, 'code': 'synthetic'})
+    reference = re.search(r't.me/ExampleBot\?start=([\w-]+)', page.text).group(1)
+    headers = {'X-Telegram-Bot-Api-Secret-Token': 'secret'}
+    assert client.post('/telegram/webhook', headers=headers, json=update_for(user, '/start ' + reference)).status_code == 200
+    key = sent[-1]['reply_markup']['inline_keyboard'][0][0]['callback_data']
+    def callback(key):
+        return {'update_id': randbits(62), 'callback_query': {'id': 'synthetic', 'from': {'id': user},
+                'message': {'chat': {'id': user, 'type': 'private'}}, 'data': key}}
+    assert client.post('/telegram/webhook', headers=headers, json=callback(key)).status_code == 200
+    assert sent[-1]['text'] == 'Swiggy connected.'
+    assert client.post('/telegram/webhook', headers=headers, json=update_for(user, 'milk')).status_code == 200
+    key = sent[-1]['reply_markup']['inline_keyboard'][0][0]['callback_data']
+    assert client.post('/telegram/webhook', headers=headers, json=callback(key)).status_code == 200
+    assert sent[-2]['method'] == 'answerCallbackQuery'
+    assert sent[-1]['method'] == 'sendMessage' and 'Milk' in sent[-1]['text'] and '28' in sent[-1]['text']

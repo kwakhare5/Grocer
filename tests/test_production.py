@@ -48,4 +48,4 @@ def test_hosted_disconnect_and_uncertain_send_are_not_retried(local_test_dsn):
     assert client.post('/telegram/webhook', headers=headers, json=update).status_code == 503
     assert client.post('/telegram/webhook', headers=headers, json=update).status_code == 200
     assert len(sent) == 1
-    assert sent[0]['text'] == 'Disconnect is not available here.'
+    assert sent[0]['text'] in ('No Swiggy connection is stored.', 'Disconnect your Swiggy account?')

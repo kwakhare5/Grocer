@@ -58,7 +58,7 @@ def create_production_app(settings=None, *, token_exchange=exchange_code, outbou
             telegram_call(token, method, {key: value for key, value in action.items() if key != 'method'})
 
     webhook = create_webhook(secret, pending, store, inbox=TelegramInbox(settings['GROCER_DATABASE_URL']),
-                             outbound=outbound, disconnect_enabled=False)
+                             outbound=outbound, disconnect_enabled=True)
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
     app.router.routes.extend(route for route in webhook.routes if getattr(route, 'path', None) == '/telegram/webhook')
     app.mount('/', website)

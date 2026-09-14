@@ -36,8 +36,15 @@ def create_production_app(settings=None, *, token_exchange=exchange_code, outbou
     parsed = urlsplit(callback)
     if (callback != settings['GROCER_REGISTERED_CALLBACK_URL'] or parsed.scheme != 'https'
             or not parsed.hostname or parsed.username or parsed.password or parsed.port not in (None, 443)
-            or parsed.path != '/oauth/callback' or parsed.query or parsed.fragment):
+            or parsed.path not in ('/', '/oauth/callback') or parsed.query or parsed.fragment):
         raise ValueError('Invalid registered callback')
+    backend_origin = settings.get('GROCER_BACKEND_ORIGIN')
+    if backend_origin is not None:
+        origin_parsed = urlsplit(backend_origin)
+        if (origin_parsed.scheme != 'https' or not origin_parsed.hostname or origin_parsed.username
+                or origin_parsed.password or origin_parsed.port not in (None, 443)
+                or origin_parsed.path not in ('', '/') or origin_parsed.query or origin_parsed.fragment):
+            raise ValueError('Invalid backend origin')
     user_id = settings['GROCER_TELEGRAM_USER_ID']
     if not re.fullmatch(r'[1-9][0-9]*', user_id):
         raise ValueError('Invalid Telegram user')
@@ -47,7 +54,7 @@ def create_production_app(settings=None, *, token_exchange=exchange_code, outbou
     store = ConfirmedConnections(settings['GROCER_DATABASE_URL'], settings['GROCER_ENCRYPTION_KEY'].encode('ascii'), int(user_id))
     website = create_local_app(settings['GROCER_CLIENT_ID'], callback, pending,
                                settings['GROCER_BOT_USERNAME'], hosted_synthetic=True,
-                               token_exchange=token_exchange)
+                               token_exchange=token_exchange, allowed_origin=backend_origin)
     if outbound is None:
         token = settings['GROCER_TELEGRAM_TOKEN']
 

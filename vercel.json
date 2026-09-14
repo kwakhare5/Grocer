@@ -1,5 +1,13 @@
 {
   "outputDirectory": "app/site",
+  "redirects": [
+    {
+      "source": "/",
+      "has": [{ "type": "query", "key": "state" }],
+      "destination": "https://grocer-backend-qwk4.onrender.com/oauth/callback",
+      "permanent": false
+    }
+  ],
   "rewrites": [
     { "source": "/static/:path*", "destination": "/:path*" }
   ]

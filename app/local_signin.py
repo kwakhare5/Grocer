@@ -66,7 +66,7 @@ def create_handoff(credential, pending, bot_username):
     return pending.handoff_url(bot_username, reference)
 
 
-def create_local_app(client_id, redirect_uri, pending=None, bot_username=None, *, hosted_synthetic=False, token_exchange=None):
+def create_local_app(client_id, redirect_uri, pending=None, bot_username=None, *, hosted_synthetic=False, token_exchange=None, allowed_origin=None):
     if hosted_synthetic and token_exchange is None:
         raise ValueError('Hosted synthetic mode requires an explicit token exchange')
     if (pending is None) != (bot_username is None):
@@ -76,11 +76,11 @@ def create_local_app(client_id, redirect_uri, pending=None, bot_username=None, *
         raise ValueError('Invalid bot username')
     attempts = SignInAttempts(client_id, redirect_uri, hosted_synthetic=hosted_synthetic)
     app = create_website(connect_enabled=pending is not None)
+    expected = urlsplit(allowed_origin or redirect_uri)
 
     def correct_origin(request):
         if not hosted_synthetic:
             return True
-        expected = urlsplit(redirect_uri)
         actual = request.url
         return (actual.scheme == 'https' and actual.hostname == expected.hostname
                 and (actual.port or 443) == (expected.port or 443))

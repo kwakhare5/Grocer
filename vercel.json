@@ -1,0 +1,6 @@
+{
+  "outputDirectory": "app/site",
+  "rewrites": [
+    { "source": "/static/:path*", "destination": "/:path*" }
+  ]
+}

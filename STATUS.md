@@ -94,7 +94,7 @@ The real local journey reached a Telegram product reply with a name, pack size a
 - The previous app offered a number-free WhatsApp link with the pending reference; no message was sent. Hosted callback logging, registered hosted callback and scheduled cleanup are not verified. Live hosted sign-in remains disabled.
 - WhatsApp confirmation, persistent linked credentials, refresh and failed-reconnect preservation have not been proven. No pilot data or hosted service was changed, and checkout was not enabled.
 
-### 2026-12-22 � local durable inbox component (synthetic only)
+### 2026-12-22  local durable inbox component (synthetic only)
 
 - New disposable PostgreSQL container `grocer-inbox-test-20261222`; migration `002_telegram_inbox.sql` applied only there.
 - `python -m pytest tests/test_telegram_inbox.py -q`: `2 passed in 0.14s`.
@@ -107,5 +107,17 @@ The real local journey reached a Telegram product reply with a name, pack size a
 - 2026-12-22 local synthetic transport checks: `python -m pytest tests/test_telegram_transport.py tests/test_telegram_inbox.py tests/test_telegram_webhook.py tests/test_hosted.py -q`: `26 passed in 3.38s`; targeted Ruff: `All checks passed!`. A separate synthetic no-provider HTTP sample measured `42.6 ms` (`python -m pytest tests/test_telegram_transport.py::test_synthetic_http_latency_sample -q -s`). The HTTP response waits for processing and outbound calls; provider latency and Telegram timeout behavior are not measured, so this sample is not a hosted latency bound. Claimed work can be lost on crash; this is not a durable queue.
 
 - 2026-12-22 synthetic-only local hosted composition: `python -m pytest tests/test_telegram_transport.py tests/test_telegram_inbox.py tests/test_telegram_webhook.py tests/test_hosted.py tests/test_shopping.py tests/test_telegram_handoff.py -q`: `42 passed in 5.11s`; targeted Ruff: `All checks passed!`. The synthetic HTTP journey covers sign-in, handoff, confirmation, address selection and product reply using local disposable PostgreSQL and synthetic provider boundaries. Hosted/live remains disabled by default; no real-provider journey or hosted latency was checked. Claimed work can be lost after a crash; this is not a durable queue.
+
+## 2026-12-23: live hosted Phase 1 journey
+
+- Deployed `main` (`d8cc68e`) to Render (`grocer-backend`, `dep-dcllrcifngtc73d06lm0`, `live`, `--no-access-log`) and static landing page to Vercel (`https://grocerr.vercel.app`, `HTTP 200 OK`, `?state=` redirects `307` to Render `/oauth/callback`).
+- Applied `migrations/001_confirmed_connections.sql` and `migrations/002_telegram_inbox.sql` to Neon project `Grocer` (`plain-hall-05940457`); existing `pending_credentials` table was left untouched.
+- Registered Swiggy OAuth callback `https://grocerr.vercel.app/` (`client_id`: `swiggy-mcp`) and configured Telegram webhook (`@Grocerr_bot` → Render `/telegram/webhook`, secret header set).
+- Live targeted synthetic checks with disposable PostgreSQL: `python -m ruff check app/sign_in_attempts.py` -> `All checks passed!`; `python -m pytest tests/test_sign_in_attempts.py tests/test_local_signin.py tests/test_production.py -q` -> `27 passed in 0.94s`.
+- Live proof (no secrets or user IDs printed): `/connect/start` -> `HTTP 303` to `https://mcp.swiggy.com/auth/authorize` with `redirect_uri=['https://grocerr.vercel.app/']` and `grocer_signin` cookie set. After Karan signed in, confirmed in Telegram, and searched:
+  - Neon `grocer_confirmed_connections` count: `1`
+  - Neon `grocer_telegram_inbox` counts: `[('sending', 1), ('sent', 5)]`
+  - Karan confirmed receiving the product name, pack size, and price in Telegram.
+- Remaining live checks not yet run: live `/disconnect`, live token refresh / 401 recovery, and rotating the Render API key and Telegram token shared during setup.
 
 - 2026-12-22 local synthetic production-factory checks against new disposable PostgreSQL: `python -m pytest -q`: `133 passed in 14.61s`; `python -m ruff check .`: `All checks passed!`. Synthetic HTTP journey covers sign-in, confirmation, address selection and product reply; no real services were called. Hosted enablement is off by default; callback, logging, single-process topology, live provider journey and deployment remain unverified. Claims are at-most-once, not a durable queue, and can lose replies. Hosted disconnect is disabled.

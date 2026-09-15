@@ -16,9 +16,10 @@ class SignInAttempts:
         port = parsed.port
         local = parsed.scheme == 'http' and parsed.hostname in ('localhost', '127.0.0.1') and port is not None
         hosted = hosted_synthetic is True and parsed.scheme == 'https' and parsed.hostname not in (None, 'localhost', '127.0.0.1')
+        allowed_paths = ('/', '/oauth/callback') if hosted else ('/oauth/callback',)
         if (not (local or hosted)
                 or parsed.username is not None or parsed.password is not None
-                or parsed.path != '/oauth/callback' or parsed.query or parsed.fragment
+                or parsed.path not in allowed_paths or parsed.query or parsed.fragment
                 ):
             raise ValueError('Only a local test callback is supported')
         self._client_id = client_id

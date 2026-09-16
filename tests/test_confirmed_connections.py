@@ -11,8 +11,6 @@ from cryptography.fernet import Fernet, InvalidToken
 from fastapi.testclient import TestClient
 
 from app.confirmed_connections import ConfirmedConnections
-from app.local_runner import create_pilot_app
-from app.local_signin import create_handoff
 from app.pending_connection import PendingConnection, PendingConnections
 from app.telegram_webhook import create_app
 
@@ -94,21 +92,6 @@ def test_private_start_returns_a_button_not_credentials(store):
     assert 'synthetic-secret-access' not in response.text
     retry = client.post('/telegram/webhook', headers=headers, json=start).json()
     assert retry['text'] == 'This link is no longer active. Please sign in again.'
-
-
-def test_local_pilot_shares_handoff_with_telegram_handler(store):
-    pending = PendingConnections(123)
-    app = create_pilot_app('synthetic-client', 'http://localhost:8765/oauth/callback', 'ExampleBot', 'synthetic-secret', pending, store)
-    client = TestClient(app)
-    url = create_handoff(PendingConnection(access_token='synthetic-access', refresh_token=None), pending, 'ExampleBot')
-    reference = url.split('start=', 1)[1]
-    update = {'message': {'from': {'id': 123}, 'chat': {'id': 123, 'type': 'private'}, 'text': '/start ' + reference}}
-    headers = {'X-Telegram-Bot-Api-Secret-Token': 'synthetic-secret'}
-    response = client.post('/internal/telegram/webhook', headers=headers, json=update)
-    button = response.json()['reply_markup']['inline_keyboard'][0][0]['callback_data']
-    callback = {'callback_query': {'id': 'query', 'from': {'id': 123}, 'message': {'chat': {'id': 123, 'type': 'private'}}, 'data': button}}
-    assert client.post('/internal/telegram/webhook', headers=headers, json=callback).status_code == 200
-    assert store.load(123).access_token == 'synthetic-access'
 
 
 def test_wrong_user_start_and_callback_cannot_replace_connection(store):

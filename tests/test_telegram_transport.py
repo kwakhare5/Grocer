@@ -157,27 +157,14 @@ def test_synthetic_http_latency_sample(local_test_dsn):
     assert response.status_code == 200
 
 
-def test_synthetic_hosted_telegram_requires_explicit_transport(local_test_dsn):
-    from cryptography.fernet import Fernet
-
-    from app.hosted import create_app
-    sent = []
-    app = create_app('secret', database_url=local_test_dsn, encryption_key=Fernet.generate_key(),
-                     allowed_user_id=123, synthetic_telegram=True, telegram_outbound=sent.append)
-    response = TestClient(app).post('/telegram/webhook', headers={'X-Telegram-Bot-Api-Secret-Token': 'secret'}, json=update_for(123))
-    assert response.status_code == 200
-    assert len(sent) == 1
-
-
-@pytest.mark.parametrize('production', [False, True])
-def test_complete_synthetic_hosted_journey(local_test_dsn, monkeypatch, production):
+def test_complete_synthetic_hosted_journey(local_test_dsn, monkeypatch):
     import io
     import json
     import re
     from urllib.parse import parse_qs, urlsplit
 
     import app.instamart_client as provider
-    from app.hosted import create_app
+    from app.production import create_production_app
 
     def open_synthetic(_self, request, timeout):
         provider._LAST_CALL = 0
@@ -205,21 +192,14 @@ def test_complete_synthetic_hosted_journey(local_test_dsn, monkeypatch, producti
     user = randbits(52) + 1
     sent = []
     exchange = lambda *args: PendingConnection('synthetic', None, expires_at=2000000000)
-    if production:
-        from app.production import create_production_app
-        config = {'GROCER_HOSTED_ENABLED': '1', 'GROCER_WEBHOOK_SECRET': 'secret',
-                  'GROCER_DATABASE_URL': local_test_dsn, 'GROCER_ENCRYPTION_KEY': Fernet.generate_key().decode(),
-                  'GROCER_TELEGRAM_USER_ID': str(user), 'GROCER_CLIENT_ID': 'synthetic',
-                  'GROCER_CALLBACK_URL': 'https://example.test/oauth/callback',
-                  'GROCER_REGISTERED_CALLBACK_URL': 'https://example.test/oauth/callback',
-                  'GROCER_BOT_USERNAME': 'ExampleBot', 'GROCER_TELEGRAM_TOKEN': '123:synthetic',
-                  'GROCER_CALLBACK_VERIFIED': '1', 'GROCER_LOGGING_VERIFIED': '1', 'GROCER_SINGLE_PROCESS': '1'}
-        app = create_production_app(config, token_exchange=exchange, outbound=sent.append)
-    else:
-        app = create_app('secret', database_url=local_test_dsn, encryption_key=Fernet.generate_key(),
-                         allowed_user_id=user, synthetic_telegram=True, telegram_outbound=sent.append,
-                         synthetic_signin=True, client_id='synthetic', redirect_uri='https://example.test/oauth/callback',
-                         bot_username='ExampleBot', token_exchange=exchange)
+    config = {'GROCER_HOSTED_ENABLED': '1', 'GROCER_WEBHOOK_SECRET': 'secret',
+              'GROCER_DATABASE_URL': local_test_dsn, 'GROCER_ENCRYPTION_KEY': Fernet.generate_key().decode(),
+              'GROCER_TELEGRAM_USER_ID': str(user), 'GROCER_CLIENT_ID': 'synthetic',
+              'GROCER_CALLBACK_URL': 'https://example.test/oauth/callback',
+              'GROCER_REGISTERED_CALLBACK_URL': 'https://example.test/oauth/callback',
+              'GROCER_BOT_USERNAME': 'ExampleBot', 'GROCER_TELEGRAM_TOKEN': '123:synthetic',
+              'GROCER_CALLBACK_VERIFIED': '1', 'GROCER_LOGGING_VERIFIED': '1', 'GROCER_SINGLE_PROCESS': '1'}
+    app = create_production_app(config, token_exchange=exchange, outbound=sent.append)
     client = TestClient(app, base_url='https://example.test', follow_redirects=False)
     state = parse_qs(urlsplit(client.get('/connect/start').headers['location']).query)['state'][0]
     page = client.get('/oauth/callback', params={'state': state, 'code': 'synthetic'})

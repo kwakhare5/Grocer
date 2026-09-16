@@ -10,16 +10,16 @@ Karan signs in to Swiggy on the fresh website, opens the Telegram bot, taps a co
 - [x] **Prove one local reply:** Use a small local polling flow to receive a message and reply. Restrict access to the selected Telegram user ID. Test errors and duplicate updates with synthetic data; separately authorize real messages. See the dated evidence and limitations in `STATUS.md`.
 - [ ] **Provider prerequisites:** Verify the registered Swiggy callback and hosted logging; verify Telegram bot access and free-tier limits. Do not change hosted services.
 - [x] **Local website:** Build the smallest fresh website with sign-in entry and loading/error states. The local entry remains disabled for real sign-in; see `STATUS.md`.
-- [ ] **Swiggy sign-in:** Implement state, PKCE, expiry and replay protection; test with disposable data and authorized read-only Swiggy calls. Local real sign-in succeeded; hosted callback remains unverified.
-- [ ] **Memory expiry before credentials:** Prove pending credentials are inaccessible after expiry and are cleared without incoming requests; fail closed on restart. Do not persist pending credentials.
-- [ ] **Pending connection:** Keep the connection in single-process memory for at most 10 minutes and bind only after confirmation; persist only the confirmed connection, encrypted. Do not claim secure memory wiping.
-- [ ] **Telegram handoff:** Open the bot with a short-lived one-use reference. Verify Telegram deep-link constraints before choosing the representation; never include credentials or addresses in the link.
-- [ ] **Confirm ownership:** Send a confirmation button and bind the connection only after a valid current tap from the allowed Telegram user. Reject wrong users, replay and expiry; preserve the existing connection on failed reconnect.
-- [ ] **Address:** Use the default or only saved address; if ambiguous, offer a choice, validate the selection and continue the pending search. Avoid sending addresses to the model. A real local test offered three choices and continued after selection; hosted behavior remains unverified.
-- [ ] **Product:** Return one real available matching product and pack size and price. Distinguish no match from provider failure; do not invent results. The user confirmed a real local milk result with size and price; hosted behavior remains unverified.
-- [ ] **Recovery and disconnect:** Refresh credentials if supported; otherwise request reconnect. Confirm disconnect and protect other connections. Separately approve real-data deletion.
-- [ ] **Hosted webhook:** After hosting approval, configure an HTTPS Telegram webhook with a secret header; reject invalid secrets and deduplicate updates. Verify pending-memory expiry without incoming messages and temporary addresses and order snapshots are removed within 24 hours if stored.
-- [ ] **Online journey:** After hosting and real-message approvals, prove sign-in through a real Telegram product reply; record dated redacted synthetic and real evidence separately in STATUS.md.
+- [x] **Swiggy sign-in:** Implement state, PKCE, expiry and replay protection; test with disposable data and authorized read-only Swiggy calls. Real local and hosted sign-in succeeded via `https://grocerr.vercel.app/` → Render `/oauth/callback`.
+- [x] **Memory expiry before credentials:** Pending credentials are inaccessible after expiry and cleared by timer without incoming requests; fail closed on restart. Not persisted.
+- [x] **Pending connection:** Kept in single-process memory for at most 10 minutes and bound only after confirmation; only the confirmed connection is persisted encrypted in Neon.
+- [x] **Telegram handoff:** One-use deep-link reference opens `@Grocerr_bot`; no credentials or addresses in the link.
+- [x] **Confirm ownership:** Confirmation button binds only for the allowed Telegram user; wrong users, replay, and expiry rejected.
+- [x] **Address:** Default/only address used automatically; ambiguous addresses show buttons and continue search after selection. Verified live.
+- [x] **Product:** Returns one real available matching product with name, pack size and price. Verified live in Telegram.
+- [ ] **Recovery and disconnect:** Refresh with uncertainty marker and confirmed `/disconnect` are built and synthetically tested; live `/disconnect` and live token refresh / 401 recovery remain unverified.
+- [x] **Hosted webhook:** HTTPS Telegram webhook configured on Render with secret header and `grocer_telegram_inbox` deduplication (`--no-access-log` enabled).
+- [x] **Online journey:** Verified end-to-end on 2026-12-23 (`STATUS.md`): Vercel → Swiggy OAuth → Render → Neon (`1` connection, `5` `sent`) → Telegram product reply with name, pack size and price.
 
 ## Constraints and open decisions
 

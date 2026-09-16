@@ -22,7 +22,7 @@ Build a fresh website and backend; the old local implementation has been removed
 
 ## Proposed stack
 
-- Website: Vercel. Prefer a Render-hosted OAuth callback, subject to verifying Swiggy registration and hosted logging before enabling sign-in; the currently configured Vercel redirect is not verified as registered.
+- Website: Vercel (`https://grocerr.vercel.app/`, whitelisted by Swiggy; `?state=` redirects to Render `/oauth/callback`).
 - Backend: Python and FastAPI, hosted on Render if the available setup fits.
 - Storage: Neon PostgreSQL for necessary durable state and encrypted credentials; use a disposable local PostgreSQL database for tests, never the pilot database.
 - Shopping: Swiggy Instamart MCP, called by the backend.

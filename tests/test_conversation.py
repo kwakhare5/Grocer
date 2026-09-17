@@ -1,0 +1,174 @@
+import io
+import json
+from urllib.error import HTTPError, URLError
+
+import pytest
+
+from app.conversation import (
+    GROQ_MODEL,
+    GROQ_URL,
+    MAX_RESPONSE_BYTES,
+    GroqInterpreter,
+    Interpretation,
+    contains_personal_contact,
+    parse_interpretation,
+)
+
+
+def _groq_response(content_obj):
+    raw = json.dumps({
+        'choices': [{'message': {'content': json.dumps(content_obj)}}],
+    }).encode('utf-8')
+    return io.BytesIO(raw)
+
+
+def test_invalid_api_key_rejected():
+    for bad in ('', '   ', 'gsk_bad\n', 'gsk_with space ', None):
+        with pytest.raises(ValueError):
+            GroqInterpreter(bad)
+
+
+@pytest.mark.parametrize('text', [
+    '9876543210',
+    'call 98765 43210 for milk',
+    '+91 98765-43210 milk',
+    'send to 09876543210',
+    '987-654-3210',
+    'email me at shop.user@example.com',
+])
+def test_privacy_blocks_phone_and_email_without_http(monkeypatch, text):
+    called = []
+
+    def fail_open(_self, _request, timeout):
+        called.append(timeout)
+        raise AssertionError('Groq must not be called for personal contact info')
+
+    monkeypatch.setattr('urllib.request.OpenerDirector.open', fail_open)
+    assert contains_personal_contact(text) is True
+    assert GroqInterpreter('gsk_synthetic').interpret(text) == Interpretation('privacy_blocked')
+    assert called == []
+
+
+@pytest.mark.parametrize('text', [
+    'Amul Taaza 1000ml',
+    '500g dahi',
+    'how many eggs in a pack?',
+    '2 packs of 1L milk',
+])
+def test_grocery_quantities_not_blocked_as_phone(text):
+    assert contains_personal_contact(text) is False
+
+
+@pytest.mark.parametrize('user_text,model_payload,expected', [
+    (
+        'how much is 1L Amul milk?',
+        {'intent': 'search', 'query': 'Amul milk 1L', 'prompt': None},
+        Interpretation('search', query='Amul milk 1L'),
+    ),
+    (
+        'doodh chahiye',
+        {'intent': 'search', 'query': 'milk', 'prompt': None},
+        Interpretation('search', query='milk'),
+    ),
+    (
+        'milk and bread',
+        {'intent': 'clarify', 'query': None, 'prompt': 'Which item should I check first: milk or bread?'},
+        Interpretation('clarify', prompt='Which item should I check first: milk or bread?'),
+    ),
+    (
+        'add 2 milk to cart',
+        {'intent': 'write_blocked', 'query': None, 'prompt': None},
+        Interpretation('write_blocked'),
+    ),
+    (
+        'show my cart',
+        {'intent': 'not_yet_supported', 'query': None, 'prompt': None},
+        Interpretation('not_yet_supported'),
+    ),
+    (
+        'hi there',
+        {'intent': 'chat_help', 'query': None, 'prompt': None},
+        Interpretation('chat_help'),
+    ),
+])
+def test_valid_interpretations_and_request_contract(monkeypatch, user_text, model_payload, expected):
+    captured = {}
+
+    def synthetic_open(_self, request, timeout):
+        captured['url'] = request.full_url
+        captured['timeout'] = timeout
+        captured['headers'] = dict(request.header_items())
+        captured['payload'] = json.loads(request.data.decode('utf-8'))
+        return _groq_response(model_payload)
+
+    monkeypatch.setattr('urllib.request.OpenerDirector.open', synthetic_open)
+    result = GroqInterpreter('gsk_synthetic').interpret(user_text)
+    assert result == expected
+    assert captured['url'] == GROQ_URL
+    assert captured['timeout'] == 10
+    assert captured['payload']['model'] == GROQ_MODEL
+    assert captured['payload']['temperature'] == 0
+    assert captured['payload']['reasoning_effort'] == 'low'
+    assert captured['payload']['reasoning_format'] == 'hidden'
+    assert captured['payload']['response_format']['type'] == 'json_schema'
+    assert captured['headers']['User-agent'] == 'grocer/1.0 (urllib)'
+    assert [m['role'] for m in captured['payload']['messages']] == ['system', 'user']
+    assert captured['payload']['messages'][1]['content'] == user_text
+
+
+@pytest.mark.parametrize('raw', [
+    '',
+    'not json',
+    '[]',
+    json.dumps({'intent': 'add_to_cart', 'query': 'milk', 'prompt': None}),
+    json.dumps({'intent': 'search', 'query': 'milk', 'prompt': None, 'tool': 'add_to_cart'}),
+    json.dumps({'intent': 'search', 'query': '', 'prompt': None}),
+    json.dumps({'intent': 'search', 'query': '/disconnect', 'prompt': None}),
+    json.dumps({'intent': 'search', 'query': 'milk\nnow', 'prompt': None}),
+    json.dumps({'intent': 'search', 'query': 'a' * 201, 'prompt': None}),
+    json.dumps({'intent': 'search', 'query': 'milk', 'prompt': 'extra'}),
+    json.dumps({'intent': 'clarify', 'query': 'milk', 'prompt': 'Which one?'}),
+    json.dumps({'intent': 'clarify', 'query': None, 'prompt': ''}),
+    json.dumps({'intent': 'write_blocked', 'query': 'milk', 'prompt': None}),
+    json.dumps({'intent': 'not_yet_supported', 'query': None, 'prompt': 'oops'}),
+])
+def test_invalid_model_outputs_fail_safely(raw):
+    assert parse_interpretation(raw) == Interpretation('provider_error')
+
+
+@pytest.mark.parametrize('exc', [
+    HTTPError(GROQ_URL, 429, 'rate limited', {}, None),
+    HTTPError(GROQ_URL, 500, 'server error', {}, None),
+    URLError('network down'),
+    TimeoutError('timed out'),
+])
+def test_provider_errors_return_distinct_outcome(monkeypatch, exc):
+    def fail_open(_self, _request, timeout):
+        raise exc
+
+    monkeypatch.setattr('urllib.request.OpenerDirector.open', fail_open)
+    assert GroqInterpreter('gsk_synthetic').interpret('milk') == Interpretation('provider_error')
+
+
+def test_oversized_or_malformed_http_body_fails_safely(monkeypatch):
+    monkeypatch.setattr(
+        'urllib.request.OpenerDirector.open',
+        lambda _self, _req, timeout: io.BytesIO(b'x' * (MAX_RESPONSE_BYTES + 1)),
+    )
+    assert GroqInterpreter('gsk_synthetic').interpret('milk') == Interpretation('provider_error')
+
+    monkeypatch.setattr(
+        'urllib.request.OpenerDirector.open',
+        lambda _self, _req, timeout: io.BytesIO(b'{"choices": []}'),
+    )
+    assert GroqInterpreter('gsk_synthetic').interpret('milk') == Interpretation('provider_error')
+
+
+def test_empty_or_oversized_user_message_skips_groq(monkeypatch):
+    def fail_open(_self, _req, timeout):
+        raise AssertionError('Groq must not be called')
+
+    monkeypatch.setattr('urllib.request.OpenerDirector.open', fail_open)
+    interpreter = GroqInterpreter('gsk_synthetic')
+    assert interpreter.interpret('   ').kind == 'clarify'
+    assert interpreter.interpret('a' * 201).kind == 'clarify'

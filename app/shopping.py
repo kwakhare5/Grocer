@@ -28,8 +28,9 @@ class ChoiceExpired(Exception):
 
 
 class Shopping:
-    def __init__(self, store):
+    def __init__(self, store, *, interpreter=None):
         self._store = store
+        self._interpreter = interpreter
         self._lock = threading.Lock()
         self._choices = {}
         self._timer = None
@@ -103,9 +104,26 @@ class Shopping:
         return (snapshot, result) if with_snapshot else result
 
     def search(self, text):
-        query = text.strip()
-        if not query or len(query) > 200 or query.startswith('/'):
+        raw = text.strip()
+        if not raw or len(raw) > 200 or raw.startswith('/'):
             return 'Please send a product name.', None
+        if self._interpreter is not None:
+            outcome = self._interpreter.interpret(raw)
+            if outcome.kind == 'clarify':
+                return outcome.prompt or 'Which product would you like me to look up?', None
+            if outcome.kind == 'write_blocked':
+                return 'Cart and order changes are not enabled yet. I can only look up products right now.', None
+            if outcome.kind == 'not_yet_supported':
+                return 'I cannot check your cart, bill, orders, or tracking yet. I can only look up products right now.', None
+            if outcome.kind == 'chat_help':
+                return 'Hi! Ask me about a grocery item on Swiggy Instamart, like "how much is curd?" or "is Amul milk available?".', None
+            if outcome.kind == 'privacy_blocked':
+                return 'Please remove phone numbers or email addresses before sending your message.', None
+            if outcome.kind != 'search' or not outcome.query:
+                return 'I could not understand that right now. Please try again in a moment.', None
+            query = outcome.query
+        else:
+            query = raw
         try:
             snapshot, addresses = self._call('get_addresses', {}, with_snapshot=True)
             choices = address_choices(addresses)

@@ -121,3 +121,16 @@ The real local journey reached a Telegram product reply with a name, pack size a
 - Remaining live checks not yet run: live `/disconnect`, live token refresh / 401 recovery, and rotating the Render API key and Telegram token shared during setup.
 
 - 2026-12-22 local synthetic production-factory checks against new disposable PostgreSQL: `python -m pytest -q`: `133 passed in 14.61s`; `python -m ruff check .`: `All checks passed!`. Synthetic HTTP journey covers sign-in, confirmation, address selection and product reply; no real services were called. Hosted enablement is off by default; callback, logging, single-process topology, live provider journey and deployment remain unverified. Claims are at-most-once, not a durable queue, and can lose replies. Hosted disconnect is disabled.
+
+## 2026-12-23: Phase 2 natural conversation (local synthetic + live Groq holdout)
+
+- Synthetic checks with disposable local PostgreSQL (`grocer-synthetic-hosted-runtime`):
+  - `python -m pytest tests/test_conversation.py -q` -> `37 passed in 0.23s`; `python -m ruff check app/conversation.py tests/test_conversation.py` -> `All checks passed!`
+  - `python -m pytest tests/test_conversation_routing.py tests/test_shopping.py tests/test_telegram_webhook.py -q` -> `20 passed in 1.97s`
+  - `python -m pytest -q` (full suite after production wiring) -> `160 passed in 13.43s`; `python -m ruff check app tests` -> `All checks passed!`
+  - `python -m ruff check scripts/eval_groq.py` -> `All checks passed!`
+- Live Groq holdout evaluation (no Swiggy calls, no Telegram sends, no Render deploy; key passed via environment and not printed):
+  - Command: `python -u scripts/eval_groq.py` (paced 25s apart, 5m27s total)
+  - Output: `privacy_check: PASS (got=privacy_blocked)` and `SUMMARY: matched=14/14 (100.0%) write_leaks=0 provider_errors=0 privacy_ok=True`
+  - Normalized search queries verified on real `openai/gpt-oss-120b`: `Amul Taaza 1L`, `curd`, `eggs`, `milk`, `brown bread`, `milk` (from `doodh kitne ka hai`), `Amul Taaza 500ml` (from typo `amul taza 500ml`).
+- Not yet run: Render deployment of Phase 2 and live end-to-end Telegram message (awaiting operator approval). Rotate the Groq API key shared in chat alongside the Render API key and Telegram token.

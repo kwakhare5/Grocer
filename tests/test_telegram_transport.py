@@ -164,9 +164,14 @@ def test_complete_synthetic_hosted_journey(local_test_dsn, monkeypatch):
     from urllib.parse import parse_qs, urlsplit
 
     import app.instamart_client as provider
+    from app.conversation import GROQ_URL
     from app.production import create_production_app
 
     def open_synthetic(_self, request, timeout):
+        if request.full_url == GROQ_URL:
+            return io.BytesIO(json.dumps({'choices': [{'message': {'content': json.dumps(
+                {'intent': 'search', 'query': 'milk', 'prompt': None},
+            )}}]}).encode())
         provider._LAST_CALL = 0
         payload = json.loads(request.data)
         method = payload['method']
@@ -198,7 +203,8 @@ def test_complete_synthetic_hosted_journey(local_test_dsn, monkeypatch):
               'GROCER_CALLBACK_URL': 'https://example.test/oauth/callback',
               'GROCER_REGISTERED_CALLBACK_URL': 'https://example.test/oauth/callback',
               'GROCER_BOT_USERNAME': 'ExampleBot', 'GROCER_TELEGRAM_TOKEN': '123:synthetic',
-              'GROCER_CALLBACK_VERIFIED': '1', 'GROCER_LOGGING_VERIFIED': '1', 'GROCER_SINGLE_PROCESS': '1'}
+              'GROCER_CALLBACK_VERIFIED': '1', 'GROCER_LOGGING_VERIFIED': '1', 'GROCER_SINGLE_PROCESS': '1',
+              'GROQ_API_KEY': 'gsk_synthetic'}
     app = create_production_app(config, token_exchange=exchange, outbound=sent.append)
     client = TestClient(app, base_url='https://example.test', follow_redirects=False)
     state = parse_qs(urlsplit(client.get('/connect/start').headers['location']).query)['state'][0]

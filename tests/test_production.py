@@ -15,7 +15,7 @@ def settings(dsn='dbname=unused'):
             'GROCER_REGISTERED_CALLBACK_URL': 'https://example.test/oauth/callback',
             'GROCER_BOT_USERNAME': 'ExampleBot', 'GROCER_TELEGRAM_TOKEN': '123:synthetic',
             'GROCER_CALLBACK_VERIFIED': '1', 'GROCER_LOGGING_VERIFIED': '1',
-            'GROCER_SINGLE_PROCESS': '1'}
+            'GROCER_SINGLE_PROCESS': '1', 'GROQ_API_KEY': 'gsk_synthetic'}
 
 
 def test_disabled_by_default():
@@ -27,12 +27,45 @@ def test_disabled_by_default():
 @pytest.mark.parametrize('key,value', [('GROCER_CALLBACK_VERIFIED', '0'),
     ('GROCER_LOGGING_VERIFIED', '0'), ('GROCER_SINGLE_PROCESS', '0'),
     ('WEB_CONCURRENCY', '2'), ('LIVE_CHECKOUT_ENABLED', 'true'),
-    ('GROCER_REGISTERED_CALLBACK_URL', 'https://other.test/oauth/callback')])
+    ('GROCER_REGISTERED_CALLBACK_URL', 'https://other.test/oauth/callback'),
+    ('GROQ_API_KEY', ''), ('GROQ_API_KEY', '   ')])
 def test_missing_prerequisite_fails_closed(key, value):
     config = settings()
     config[key] = value
     with pytest.raises(ValueError):
         create_production_app(config)
+
+
+def test_missing_groq_key_fails_closed():
+    config = settings()
+    del config['GROQ_API_KEY']
+    with pytest.raises(ValueError):
+        create_production_app(config)
+
+
+def test_production_webhook_uses_interpreter_and_does_not_fall_back_to_swiggy(local_test_dsn, monkeypatch):
+    from urllib.error import HTTPError
+
+    from app.conversation import GROQ_URL
+
+    called = []
+    sent = []
+
+    def fake_open(_self, request, timeout):
+        called.append(request.full_url)
+        if request.full_url == GROQ_URL:
+            raise HTTPError(GROQ_URL, 503, 'down', {}, None)
+        raise AssertionError('Swiggy must not be called when Groq fails')
+
+    monkeypatch.setattr('urllib.request.OpenerDirector.open', fake_open)
+    client = TestClient(create_production_app(settings(local_test_dsn), outbound=sent.append))
+    update = {'update_id': randbits(62), 'message': {'from': {'id': 123},
+              'chat': {'id': 123, 'type': 'private'}, 'text': 'milk'}}
+    response = client.post('/telegram/webhook', headers={'X-Telegram-Bot-Api-Secret-Token': 'secret'}, json=update)
+    assert response.status_code == 200
+    assert called == [GROQ_URL]
+    assert len(sent) == 1
+    assert 'could not understand' in sent[0]['text'].lower()
 
 
 def test_hosted_disconnect_and_uncertain_send_are_not_retried(local_test_dsn):

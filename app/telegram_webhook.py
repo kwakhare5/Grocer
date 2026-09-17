@@ -15,7 +15,7 @@ from app.shopping import Shopping
 
 
 def create_app(secret, pending=None, store=None, *, local_polling=False, hosted_safe=False,
-               inbox=None, outbound=None, disconnect_enabled=True):
+               inbox=None, outbound=None, disconnect_enabled=True, interpreter=None):
     if not isinstance(secret, str) or not re.fullmatch(r'[A-Za-z0-9_-]{1,256}', secret):
         raise ValueError('Invalid Telegram webhook secret')
     if (pending is None) != (store is None):
@@ -27,7 +27,7 @@ def create_app(secret, pending=None, store=None, *, local_polling=False, hosted_
     app = FastAPI()
     failure_lock = threading.Lock()
     disconnects = DisconnectRequests()
-    shopping = Shopping(store) if store is not None else None
+    shopping = Shopping(store, interpreter=interpreter) if store is not None else None
 
     async def send(action):
         result = await asyncio.to_thread(outbound, action)

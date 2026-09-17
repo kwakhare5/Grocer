@@ -7,6 +7,7 @@ from urllib.parse import urlsplit
 from fastapi import FastAPI
 
 from app.confirmed_connections import ConfirmedConnections
+from app.conversation import GroqInterpreter
 from app.local_signin import create_local_app, exchange_code
 from app.pending_connection import PendingConnections
 from app.telegram_inbox import TelegramInbox
@@ -23,9 +24,10 @@ def create_production_app(settings=None, *, token_exchange=exchange_code, outbou
         return create_disabled_app(secret)
     required = ('GROCER_DATABASE_URL', 'GROCER_ENCRYPTION_KEY', 'GROCER_TELEGRAM_USER_ID',
                 'GROCER_CLIENT_ID', 'GROCER_CALLBACK_URL', 'GROCER_REGISTERED_CALLBACK_URL',
-                'GROCER_BOT_USERNAME', 'GROCER_TELEGRAM_TOKEN')
+                'GROCER_BOT_USERNAME', 'GROCER_TELEGRAM_TOKEN', 'GROQ_API_KEY')
     if any(not settings.get(name) for name in required):
         raise ValueError('Hosted configuration is incomplete')
+    interpreter = GroqInterpreter(settings['GROQ_API_KEY'])
     if (settings.get('GROCER_CALLBACK_VERIFIED') != '1'
             or settings.get('GROCER_LOGGING_VERIFIED') != '1'
             or settings.get('GROCER_SINGLE_PROCESS') != '1'
@@ -65,7 +67,7 @@ def create_production_app(settings=None, *, token_exchange=exchange_code, outbou
             telegram_call(token, method, {key: value for key, value in action.items() if key != 'method'})
 
     webhook = create_webhook(secret, pending, store, inbox=TelegramInbox(settings['GROCER_DATABASE_URL']),
-                             outbound=outbound, disconnect_enabled=True)
+                             outbound=outbound, disconnect_enabled=True, interpreter=interpreter)
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
     app.router.routes.extend(route for route in webhook.routes if getattr(route, 'path', None) == '/telegram/webhook')
     app.mount('/', website)

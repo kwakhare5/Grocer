@@ -1,25 +1,38 @@
-# Handoff
+# Handoff — Grocer (Ready for Phase 3)
 
-- New-chat handoff: after T3 server restart the local pilot is no longer listening on port 18765 (checked). Its key was held only in the stopped process; the temporary encrypted connection may no longer be usable. Do not delete disposable databases or assume the bot is running. The real local milk journey succeeded before the restart; hosted sign-in, webhook, logging and Neon migration remain unverified. Preserve all uncommitted work. User wants a simple explanation of how to finish Phase 1, following the existing ticket plan without unnecessary new plans or repeated approval pauses. Ask separately before changing hosted services, applying Neon migrations or deploying.
+## Current state (2026-12-23)
+- Branch: `main` at `6bdfbe4` (pushed to `origin/main`).
+- **Phase 1 is LIVE and verified end-to-end:**
+  - Website (Vercel): `https://grocerr.vercel.app/` (`HTTP 200 OK`). `?state=` redirects `307` to Render `/oauth/callback` (`vercel.json`). Button points to `https://grocer-backend-qwk4.onrender.com/connect/start`.
+  - Backend (Render): `grocer-backend` (`srv-dagm3fijnfac73e5iod0`, `live`, `dep-dclr0uks728c73fv51ug`, commit `6bdfbe4`, `--no-access-log`, `LIVE_CHECKOUT_ENABLED=false`, `GROCER_SINGLE_PROCESS=1`, `WEB_CONCURRENCY=1`).
+  - Render env vars cleaned to `18` active keys: all `GROCER_*`, `GROQ_API_KEY`, `LIVE_CHECKOUT_ENABLED`, `PYTHON_VERSION`, `WEB_CONCURRENCY`.
+  - Swiggy OAuth: `GROCER_CLIENT_ID=swiggy-mcp`, whitelisted callback `https://grocerr.vercel.app/`.
+  - Neon (`Grocer`, `plain-hall-05940457`): `grocer_confirmed_connections` (`1` row — live encrypted connection) and `grocer_telegram_inbox`.
+  - Telegram: `@Grocerr_bot` webhook configured to `https://grocer-backend-qwk4.onrender.com/telegram/webhook` with secret header.
+- **Phase 2 (Natural conversation) is LIVE and verified end-to-end:**
+  - Added `app/conversation.py` (Groq `openai/gpt-oss-120b`, stdlib HTTP, zero new deps, `reasoning_effort: "low"`, `reasoning_format: "hidden"`, strict `json_schema`, custom `User-Agent`, phone/email privacy pre-check, 5 validated intents).
+  - Wired into `app/shopping.py`, `app/telegram_webhook.py`, and `app/production.py` (`GROQ_API_KEY` required fail-closed when hosted mode is enabled).
+  - Synthetic full suite against `grocer-synthetic-hosted-runtime` (`127.0.0.1:51828`): `python -m pytest -q` -> `160 passed in 13.43s`; `python -m ruff check app tests` -> `All checks passed!`.
+  - Live Groq holdout (`scripts/eval_groq.py`, paced 25s apart): `14/14 (100.0%)`, `write_leaks=0`, `provider_errors=0`, `privacy_ok=True`.
+  - Karan confirmed everyday messages work live in `@Grocerr_bot`.
+  - Domain glossary created at `GLOSSARY.md`; spec/tickets in `.scratch/natural-conversation/`.
+  - **Note:** `STATUS.md` and `.scratch/natural-conversation/issues/04-live-groq-evaluation-and-online-slice.md` have the live Phase 2 confirmation updated locally (not yet committed).
 
-- Latest: the user confirmed the post-cleanup local milk search returned a product, pack size and price, and the local service was still running. Active local service uses the separate `grocer-ack-pg-test` disposable database; do not stop it or remove the database without considering its memory-only encryption key. Hosted callback, logging, webhook, Neon migration and hosted journey remain unverified.
+## Logged upgrades for later (core conversation loop — do NOT patch example-by-example)
+Real live example caught Phase 2's intentional training-wheel limits (`"i want bourbon biscuit and 2 milk"` → asked which one → replied `"milk"` → bot forgot `bourbon biscuit` and ignored quantity `2`):
+1. **Short-term in-memory conversation memory** (last few turns in RAM only, cleared on `/disconnect` and restart; never persisted to DB; never includes addresses, credentials, or order history).
+2. **Bounded read-only tool-calling loop** (let Groq search multiple items and read verified Swiggy packs/prices/availability, including requested quantities, while Python enforces read vs basket vs checkout locks).
+3. **Session address cache** (remember chosen delivery address in RAM with short TTL so repeat turns skip `get_addresses` and avoid the extra 25s Swiggy wait).
+4. **Natural grounded replies** written from verified Swiggy tool results (Python keeps prices/products grounded and prevents hallucination).
 
-- The newest post-cleanup local runner is running on port 18765 with a separate disposable database `grocer-cleanup-pg-test`; 83 synthetic tests and Ruff passed. The user still needs to complete sign-in, confirm Telegram and repeat the product search. Earlier temporary databases were preserved; do not modify Neon or hosted settings without approval.
-- The user reported no reply to milk. Diagnostic runner now reports exception category and code without exception text or secrets; 3 targeted tests and Ruff passed. Two pending updates were replayed against a third empty disposable database; the user confirmed receiving a sign-in/expired-choice reply, so the Telegram route worked in that limited test. The diagnostic service was restarted with a fresh local OAuth client; the user must sign in and tap Connect again to reproduce the original connected search. Do not modify earlier disposable databases or hosted services.
-- The connected search reproduced `HTTPError (HTTP 400)` on an address callback. A later retry indicated an expired callback, although the original 400 body was unavailable. The polling bridge now acknowledges address taps before searching and sends results separately; 2 targeted tests and Ruff passed. Old pending taps no longer stopped the service and the user confirmed an expired-choice reply. A fresh local client/service is running on port 18765 with a fourth disposable database; connected sign-in and milk search must be repeated. Preserve previous databases; no hosted settings changed.
-- The user subsequently repeated sign-in, connection, address selection and milk search and confirmed receiving a product, pack size and price. The updated service stayed running. Targeted polling/product checks: 10 passed and Ruff passed. The original HTTP 400's exact cause is still unproven; preserve disposable databases and the running process's memory-only key.
+## Decisions locked in
+- **Single-user pilot only** (multi-user and invitations skipped).
+- **AI approach:** Groq (`openai/gpt-oss-120b`) only — no hardcoded keywords or rigid commands.
+- **Keep checkout locked off:** `LIVE_CHECKOUT_ENABLED=false`.
+- **Pending Phase 1 live checks:** live `/disconnect`, live token refresh / 401 recovery.
+- **Security follow-up:** Rotate the **Groq API key**, **Render API key**, and **Telegram token** previously shared in chat (and update `GROQ_API_KEY` / `GROCER_TELEGRAM_TOKEN` on Render after rotating).
 
-- 2026-12-22: User approved continuing the existing Phase 1 plan and prioritizing the real local journey. Disposable PostgreSQL container `grocer-disposable-pg-test` prepared locally; targeted connection tests passed (28) and Ruff passed; see STATUS.md.
-- Later on 2026-12-22, the user approved local client registration and completed local Swiggy sign-in and Telegram confirmation; a non-synthetic confirmed row was observed in disposable PostgreSQL. The running local service holds its encryption key only in memory.
-- Further on 2026-12-22, the real local address lookup returned three addresses and the user selected one in Telegram; the user confirmed seeing milk, its price, and its pack size. The local process is running with its encryption key in memory; do not stop it or remove the disposable storage without considering the temporary connection.
-- The user approved the specific cleanup list: the redundant local composition file and old standalone Telegram reply demo were removed, and duplicate website and no-redirect setup consolidated. Full synthetic suite: 83 passed; Ruff passed. The running service still has the previous code; the real journey has not been repeated after cleanup.
-
-- Local Telegram polling prototype and synthetic tests added on 2026-12-21; see STATUS.md. The user confirmed delivery of both a real one-shot reply and a reply through continuous polling. It checkpoints updates before sending, so an interruption can lose a reply. Concurrent polling and lost checkpoint recovery are unverified.
-- The hosted website remains a sign-in placeholder. A separate local-only app completed a real sign-in, memory handoff, connection and product search. Render is the preferred hosted callback, but its Swiggy registration and platform logging are unverified. Render's current redirect setting points at Vercel; do not enable hosted sign-in yet.
-- Karan chose process-memory-only pending connections. A synthetic local prototype tests a one-use deep-link reference and separate confirmation-button reference, and expiry without incoming requests. Exact timer execution and secure memory wiping are not guaranteed; it is not wired to a verified Telegram webhook or real credentials. Do not enable real credentials until the remaining safety gates are resolved.
-- A local handler supports synthetic confirmation and disconnect into encrypted disposable PostgreSQL. A refused connection preserves the previous row; a lost database commit acknowledgement is uncertain. Alerts are prepared but actual delivery is unverified, and polling can lose a user-visible reply after handling. Local code now includes refresh with a persisted uncertainty marker; 35 targeted synthetic tests and Ruff passed, but successful live refresh and 401 recovery are unverified and the running service still has the previous code. No real webhook was deployed or configured. Migration has not been applied to Neon.
-
-- Karan switched the pilot to Telegram. The deployed Meta webhook remains live; do not remove it or change hosted settings without approval.
-- Follow `phases/01-first-journey.md` in order; later phase plans are drafts to grill and approve. Record current evidence in `STATUS.md`, separate from the historical evidence there.
-- Keep existing Neon data, migration ledger, credentials, hosting configuration and historic tags untouched. Old SQL remains in Git history. Verify the registered callback, hosted logging and Telegram bot setup before relying on them.
-- Ask separately before dependencies, schema changes, pilot data changes, hosted changes, real Telegram sends, paid calls, account writes or deployment. Keep live checkout disabled.
+## Next step in new chat
+- Start **Phase 3: Cart and bill** (`phases/03-cart-and-bill.md`) with `/grill-with-docs`.
+- Read-only only in Phase 3: verify Swiggy cart read interface and bill fields, display empty/populated cart, show only verified amounts and explicitly mark missing totals, handle refresh/expiry. No cart changes or checkout yet.
+- Free-tier evaluations stay paced at least 25 seconds apart; use synthetic inputs first.

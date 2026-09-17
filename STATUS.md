@@ -133,4 +133,8 @@ The real local journey reached a Telegram product reply with a name, pack size a
   - Command: `python -u scripts/eval_groq.py` (paced 25s apart, 5m27s total)
   - Output: `privacy_check: PASS (got=privacy_blocked)` and `SUMMARY: matched=14/14 (100.0%) write_leaks=0 provider_errors=0 privacy_ok=True`
   - Normalized search queries verified on real `openai/gpt-oss-120b`: `Amul Taaza 1L`, `curd`, `eggs`, `milk`, `brown bread`, `milk` (from `doodh kitne ka hai`), `Amul Taaza 500ml` (from typo `amul taza 500ml`).
-- Not yet run: Render deployment of Phase 2 and live end-to-end Telegram message (awaiting operator approval). Rotate the Groq API key shared in chat alongside the Render API key and Telegram token.
+- Live hosted Phase 2 proof (2026-12-23):
+  - Committed and pushed `6bdfbe4` to `origin/main`.
+  - Render deploy `dep-dclr0uks728c73fv51ug` (`grocer-backend`, `srv-dagm3fijnfac73e5iod0`) -> `status: "live"` (startup passed `GROQ_API_KEY` fail-closed check).
+  - Karan confirmed everyday messages work live in `@Grocerr_bot`.
+- Remaining security follow-up: rotate the Groq API key shared in chat alongside the Render API key and Telegram token.

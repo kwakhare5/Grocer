@@ -4,11 +4,11 @@
 
 **Blocked by:** 03: Production Groq wiring and fail-closed startup
 
-**Status:** done-awaiting-deploy-approval
+**Status:** done
 
 - [x] Evaluation runner is standalone (never runs during normal `pytest`), reads `GROQ_API_KEY` from the environment without printing it, makes zero Swiggy calls, and sends zero Telegram messages.
 - [x] Holdout set has 12–15 synthetic everyday phrases covering: product/price/stock/pack questions, soft statements (*"I need milk"*), Indian/Hinglish terms and typos, vague requests, multi-item requests, explicit writes, unsupported cart/order reads, and greetings/help.
 - [x] Real Groq evaluation runs paced at least 25 seconds between requests and reports per-category pass counts plus redacted summary metrics.
 - [x] Pass criteria verified: **0%** write-like or invalid phrases turning into writes/tool calls, **>= 90%** intent match, **100%** failure fallback behavior (verified by synthetic error test plus real eval summary).
 - [x] Dated command and redacted synthetic vs live Groq results are recorded in `STATUS.md`, separating local proof from hosted proof.
-- [ ] Hard gate: do NOT deploy to Render or send a real Telegram message until Karan reviews the evaluation results and approves deployment.
+- [x] Hard gate: do NOT deploy to Render or send a real Telegram message until Karan reviews the evaluation results and approves deployment.

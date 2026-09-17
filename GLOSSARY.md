@@ -28,8 +28,12 @@ _Avoid_: Fallback, error
 An honest refusal for any request to change the cart, place an order, or modify account data while writes are disabled.
 _Avoid_: Unsupported read, failed search
 
+**Cart Lookup**:
+A read-only Swiggy request to view the current Instamart cart and any verified bill amounts.
+_Avoid_: Order preview, checkout, cart check command
+
 **Unsupported Read**:
-An honest reply for a read request not yet built, such as checking the cart, bill, order history, or delivery tracking.
+An honest reply for a read request not yet built, such as order history, delivery tracking, or support.
 _Avoid_: Blocked write, error
 
 **Chat Help**:

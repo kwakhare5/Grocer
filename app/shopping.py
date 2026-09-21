@@ -9,7 +9,7 @@ from urllib.error import HTTPError, URLError
 import psycopg
 from cryptography.fernet import InvalidToken
 
-from app.instamart_client import InstamartClient, SwiggyAuthError
+from app.instamart_client import InstamartClient, SwiggyAuthError, SwiggyRateLimitError
 from app.instamart_results import (
     SwiggyToolError,
     address_choices,
@@ -25,6 +25,13 @@ class ReconnectRequired(Exception):
 
 class ChoiceExpired(Exception):
     pass
+
+
+def _rate_limit_message(exc):
+    if exc.retry_after is not None:
+        unit = 'second' if exc.retry_after == 1 else 'seconds'
+        return f'Swiggy is busy right now. Please wait about {exc.retry_after} {unit} and try again.'
+    return 'Swiggy is busy right now. Please wait a moment and try again.'
 
 
 class Shopping:
@@ -154,6 +161,8 @@ class Shopping:
             return 'Connection changed. Please search again.', None
         except ReconnectRequired:
             return 'Please sign in to Swiggy again.', None
+        except SwiggyRateLimitError as exc:
+            return _rate_limit_message(exc), None
         except (SwiggyToolError, URLError, OSError, TimeoutError, psycopg.Error, InvalidToken, ValueError, RuntimeError):
             return 'Could not search Swiggy. Check your connection and try again.', None
 
@@ -174,6 +183,8 @@ class Shopping:
             return 'That choice expired. Please search again.'
         except ReconnectRequired:
             return 'Please sign in to Swiggy again.'
+        except SwiggyRateLimitError as exc:
+            return _rate_limit_message(exc)
         except (SwiggyToolError, URLError, OSError, TimeoutError, psycopg.Error, InvalidToken, ValueError):
             return 'Could not search Swiggy. Check your connection and try again.'
 

@@ -4,12 +4,12 @@
 
 **Blocked by:** None (can start immediately).
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Normal Swiggy calls enforce `1.0` second minimum spacing inside the serial lock instead of `25` seconds.
-- [ ] Repeated calls with the same active access token reuse the cached protocol version and tool list (skipping redundant initialize and tool-list requests); at most one token's session is held in memory, and token change or authorization failure clears the cache cleanly.
-- [ ] `get_cart` is allowlisted alongside `get_addresses` and `search_products`; write tools remain rejected before any outbound call.
-- [ ] HTTP `429` (parsing numeric seconds or HTTP-date `Retry-After` as a bounded optional wait hint, never sleeping) and JSON-RPC error `-32000` raise a distinct rate-limit error without retrying.
-- [ ] Shopping replies honestly when Swiggy rate-limits a request.
-- [ ] Standalone live evaluation pacing remains at `25` seconds.
-- [ ] Targeted pytest suite (HTTP boundary fakes) and Ruff pass.
+- [x] Normal Swiggy calls enforce `1.0` second minimum spacing inside the serial lock instead of `25` seconds.
+- [x] Repeated calls with the same active access token reuse the cached protocol version and tool list (skipping redundant initialize and tool-list requests); at most one token's session is held in memory, and token change or authorization failure clears the cache cleanly.
+- [x] `get_cart` is allowlisted alongside `get_addresses` and `search_products`; write tools remain rejected before any outbound call.
+- [x] HTTP `429` (parsing numeric seconds or HTTP-date `Retry-After` as a bounded optional wait hint, never sleeping) and JSON-RPC error `-32000` raise a distinct rate-limit error without retrying.
+- [x] Shopping replies honestly when Swiggy rate-limits a request.
+- [x] Standalone live evaluation pacing remains at `25` seconds.
+- [x] Targeted pytest suite (HTTP boundary fakes) and Ruff pass.

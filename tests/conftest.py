@@ -16,3 +16,12 @@ def local_test_dsn(monkeypatch):
     safe_dsn = make_conninfo(dsn, hostaddr='127.0.0.1')
     monkeypatch.setenv('GROCER_TEST_DATABASE_URL', safe_dsn)
     return safe_dsn
+
+
+@pytest.fixture(autouse=True)
+def _reset_instamart_session_cache():
+    from app.instamart_client import clear_session_cache
+
+    clear_session_cache()
+    yield
+    clear_session_cache()

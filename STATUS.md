@@ -138,3 +138,18 @@ The real local journey reached a Telegram product reply with a name, pack size a
   - Render deploy `dep-dclr0uks728c73fv51ug` (`grocer-backend`, `srv-dagm3fijnfac73e5iod0`) -> `status: "live"` (startup passed `GROQ_API_KEY` fail-closed check).
   - Karan confirmed everyday messages work live in `@Grocerr_bot`.
 - Remaining security follow-up: rotate the Groq API key shared in chat alongside the Render API key and Telegram token.
+
+## 2026-12-23: Phase 3 ticket 01 (Swiggy transport pacing, session reuse, 429 handling)
+
+- Synthetic checks against disposable local PostgreSQL (`grocer-synthetic-hosted-runtime`, `127.0.0.1:51828`):
+  - `python -m pytest tests/test_instamart_client.py tests/test_shopping.py tests/test_conversation_routing.py tests/test_telegram_transport.py -q` -> `36 passed in 6.00s`
+  - `python -m ruff check app/instamart_client.py app/shopping.py tests/conftest.py tests/test_instamart_client.py tests/test_shopping.py` -> `All checks passed!`
+  - Verified `scripts/eval_groq.py:12` retains `PACING_SECONDS = 25`.
+- Live Render/Swiggy calls were not run for this ticket.
+
+## 2026-12-23: Phase 3 ticket 02 (temporary read-only `get_cart` capability probe — local synthetic)
+
+- Synthetic checks against disposable local PostgreSQL (`grocer-synthetic-hosted-runtime`, `127.0.0.1:51828`):
+  - `python -m pytest tests/test_cart_probe.py tests/test_instamart_client.py tests/test_production.py -q` -> `25 passed in 1.12s`
+  - `python -m ruff check app/cart_probe.py app/instamart_client.py app/production.py tests/test_cart_probe.py` -> `All checks passed!`
+- Pending operator approval: commit, push to `origin/main` (auto-deploys to Render), and run one secret-protected `POST /internal/cart-probe` to record Swiggy's real redacted `get_cart` schema.

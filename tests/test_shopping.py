@@ -149,3 +149,39 @@ def test_search_rejects_connection_changed_during_provider_call(local_test_dsn, 
     assert result == 'Connection changed. Please search again.'
     if stage == 'wait':
         assert calls.count('initialize') == 1
+
+
+@pytest.mark.parametrize('retry_after,expected', [
+    ('15', 'Swiggy is busy right now. Please wait about 15 seconds and try again.'),
+    ('1', 'Swiggy is busy right now. Please wait about 1 second and try again.'),
+    (None, 'Swiggy is busy right now. Please wait a moment and try again.'),
+])
+def test_search_reports_rate_limit_honestly_without_retrying(local_test_dsn, monkeypatch, retry_after, expected):
+    import email.message
+    from urllib.error import HTTPError
+
+    from cryptography.fernet import Fernet
+
+    import app.instamart_client as client_module
+    from app.confirmed_connections import ConfirmedConnections
+    from app.pending_connection import PendingConnection
+
+    attempts = []
+
+    def fake_open(_self, request, timeout):
+        attempts.append(request.full_url)
+        headers = email.message.Message()
+        if retry_after is not None:
+            headers['Retry-After'] = retry_after
+        raise HTTPError(request.full_url, 429, 'Too Many Requests', headers, None)
+
+    monkeypatch.setattr('urllib.request.OpenerDirector.open', fake_open)
+    monkeypatch.setattr(client_module, '_LAST_CALL', 0.0)
+    monkeypatch.setattr(client_module.time, 'sleep', lambda _d: None)
+    store = ConfirmedConnections(local_test_dsn, Fernet.generate_key(), 87654324)
+    store.save(87654324, PendingConnection('rate-tok', None, expires_at=2000000000))
+
+    reply, keyboard = Shopping(store).search('milk')
+    assert reply == expected
+    assert keyboard is None
+    assert len(attempts) == 1

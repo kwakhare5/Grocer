@@ -186,3 +186,11 @@ The real local journey reached a Telegram product reply with a name, pack size a
   - Confirmed temporary probe removed: `POST https://grocer-backend-qwk4.onrender.com/internal/cart-probe` -> `HTTP 404`.
   - Karan sent `"show my cart"` in `@Grocerr_bot` and received the verified Swiggy cart reply: item name/variant/quantity/line price, `Item Total`, `Handling Fee`, `Delivery Partner Fee: FREE`, and `To Pay`, with zero personal address fields shown.
   - Remaining Phase 3 follow-up: run paced live `scripts/eval_groq.py` (`GROQ_API_KEY` needed in shell) and rotate `GROCER_WEBHOOK_SECRET`, Groq, Render, and Telegram keys.
+
+## 2026-12-23: Phase 4 ticket 01 (temporary read-only cart-write capability probe — local synthetic)
+
+- Added temporary `POST /internal/cart-write-probe` (`app/cart_write_probe.py`), read-only `InstamartClient.list_tools()`, route registration in `app/production.py` (hosted-enabled only), and synthetic tests (`tests/test_cart_write_probe.py`).
+- Synthetic checks against disposable local PostgreSQL (`grocer-synthetic-hosted-runtime`, `127.0.0.1:51828`):
+  - `python -m pytest tests/test_cart_write_probe.py tests/test_instamart_client.py tests/test_production.py -q` -> `24 passed in 1.22s`
+  - `python -m ruff check app/cart_write_probe.py app/instamart_client.py app/production.py tests/test_cart_write_probe.py` -> `All checks passed!`
+- Pending operator approval: commit, push to `origin/main`, deploy to Render, and call `POST /internal/cart-write-probe` once (read-only, zero cart writes) to record Swiggy's real redacted `update_cart`, `clear_cart`, and `search_products` schemas.

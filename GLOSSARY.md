@@ -43,3 +43,15 @@ _Avoid_: Fallback, small talk handler
 **Grounded Reply**:
 A shopping answer built strictly from current Swiggy data, never invented or rewritten by the language model.
 _Avoid_: AI summary, generated price
+
+**Cart Change**:
+Adding or removing one clear item in the Swiggy cart, verified by reading the cart before and after the change.
+_Avoid_: Order, checkout, blind update
+
+**Cart Clear**:
+Emptying every item from the Swiggy cart, allowed only after the Telegram owner taps a fresh confirmation button.
+_Avoid_: Reset, delete cart
+
+**Uncertain Write**:
+A cart change whose final state could not be confirmed with Swiggy, so it is never retried blindly or reported as done.
+_Avoid_: Failed write, success with warning

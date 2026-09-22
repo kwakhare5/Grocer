@@ -181,3 +181,8 @@ The real local journey reached a Telegram product reply with a name, pack size a
   - `python -m pytest -q` -> `185 passed in 14.76s`
   - `python -m ruff check app tests scripts/eval_groq.py` -> `All checks passed!`
 - Live Groq eval not yet run (`GROQ_API_KEY` not set in shell); Render deploy and live `@Grocerr_bot` check awaiting approval.
+- Live hosted Phase 3 proof (2026-12-23):
+  - Committed and pushed `579c45a` to `origin/main`; Render deploy `dep-dclsg88u01pc73f0aof0` -> `status: "live"`.
+  - Confirmed temporary probe removed: `POST https://grocer-backend-qwk4.onrender.com/internal/cart-probe` -> `HTTP 404`.
+  - Karan sent `"show my cart"` in `@Grocerr_bot` and received the verified Swiggy cart reply: item name/variant/quantity/line price, `Item Total`, `Handling Fee`, `Delivery Partner Fee: FREE`, and `To Pay`, with zero personal address fields shown.
+  - Remaining Phase 3 follow-up: run paced live `scripts/eval_groq.py` (`GROQ_API_KEY` needed in shell) and rotate `GROCER_WEBHOOK_SECRET`, Groq, Render, and Telegram keys.

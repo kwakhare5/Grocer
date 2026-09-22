@@ -16,6 +16,7 @@ REQUEST_TIMEOUT_SECONDS = 10
 
 _ALLOWED_INTENTS = frozenset({
     'search',
+    'cart_lookup',
     'clarify',
     'write_blocked',
     'not_yet_supported',
@@ -60,12 +61,14 @@ _SYSTEM_PROMPT = (
     'and common Indian/Hinglish grocery terms or minor typos normalized to clean English '
     '(e.g. doodh -> milk, dahi -> curd, atta -> atta, paneer -> paneer, amul taza -> Amul Taaza milk). '
     'Set query to the normalized product name and prompt to null.\n'
+    '- "cart_lookup": read request to view the current cart, items in the cart, or the bill/total '
+    '(e.g. "what\'s in my cart?", "show my bill", "mera cart dikhao"). Set query and prompt to null.\n'
     '- "clarify": vague shopping request (e.g. "something cold", "breakfast") '
     'or multi-item request (e.g. "milk and bread" — ask which single item to look up first). '
     'Set prompt to a short simple-English question and query to null.\n'
     '- "write_blocked": explicit request to add, remove, or change cart items, buy, order, '
     'checkout, cancel, reorder, or change address/account data. Set query and prompt to null.\n'
-    '- "not_yet_supported": read request for cart, bill, order history, delivery tracking, or support. '
+    '- "not_yet_supported": read request for order history, delivery tracking, or support. '
     'Set query and prompt to null.\n'
     '- "chat_help": greeting, thanks, or asking what Grocer can do. Set query and prompt to null.'
 )

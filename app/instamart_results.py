@@ -13,7 +13,9 @@ def parse_tool_result(result):
         raise SwiggyToolError('Swiggy tool failed')
     envelope = result.get('structuredContent')
     if (isinstance(envelope, dict) and 'success' not in envelope and 'error' not in envelope
-            and (isinstance(envelope.get('addresses'), list) or isinstance(envelope.get('products'), list))):
+            and (isinstance(envelope.get('addresses'), list)
+                 or isinstance(envelope.get('products'), list)
+                 or isinstance(envelope.get('items'), list))):
         return {'success': True, 'data': envelope}
     if not envelope:
         content = result.get('content')
@@ -107,3 +109,114 @@ def select_product(envelope):
     if incomplete:
         raise SwiggyToolError('Swiggy returned incomplete product information')
     return None
+
+
+_INVALID_BILL_STRINGS = frozenset({'null', 'none', 'nan', 'inf', '-inf', 'n/a', '-'})
+
+
+def _verified_bill_value(value):
+    if isinstance(value, bool) or value is None:
+        return None
+    if isinstance(value, (int, float)):
+        if not math.isfinite(value) or value < 0:
+            return None
+        return f'₹{value:g}'
+    if isinstance(value, str):
+        cleaned = value.strip()
+        if not cleaned or len(cleaned) > 64:
+            return None
+        if any(ord(ch) < 32 or ord(ch) == 127 for ch in cleaned):
+            return None
+        if cleaned.lower() in _INVALID_BILL_STRINGS:
+            return None
+        if cleaned.startswith('-') and any(ch.isdigit() for ch in cleaned):
+            return None
+        return cleaned
+    return None
+
+
+def _verified_item_price(value):
+    if isinstance(value, bool) or type(value) not in (int, float):
+        return None
+    if not math.isfinite(value) or value < 0:
+        return None
+    return f'₹{value:g}'
+
+
+def format_cart(envelope):
+    data = envelope.get('data') if isinstance(envelope, dict) and envelope.get('success') is True else None
+    items = data.get('items') if isinstance(data, dict) else None
+    if not isinstance(items, list):
+        raise SwiggyToolError('Swiggy returned invalid cart')
+    if not items:
+        return 'Your Swiggy cart is empty.'
+
+    lines = ['Your Swiggy cart:']
+    for item in items:
+        if not isinstance(item, dict):
+            raise SwiggyToolError('Swiggy returned incomplete cart information')
+        name = item.get('itemName')
+        quantity = item.get('quantity')
+        if not isinstance(name, str) or not name.strip() or isinstance(quantity, bool) or type(quantity) is not int or quantity < 1:
+            raise SwiggyToolError('Swiggy returned incomplete cart information')
+        variant = item.get('itemVariant')
+        label = name.strip()
+        if isinstance(variant, str) and variant.strip():
+            label = f'{label} ({variant.strip()})'
+        line = f'- {label} × {quantity}'
+        price_text = _verified_item_price(item.get('discountedFinalPrice'))
+        if price_text is not None:
+            line = f'{line} — {price_text}'
+        if item.get('isInStockAndAvailable') is False:
+            line = f'{line} (out of stock)'
+        lines.append(line)
+
+    bill = data.get('billBreakdown')
+    if not isinstance(bill, dict):
+        lines.append('')
+        lines.append('Bill breakdown: not returned by Swiggy.')
+        lines.append('Final total: not returned by Swiggy.')
+        return '\n'.join(lines)
+
+    lines.append('')
+    bill_lines = bill.get('lineItems')
+    missing_labels = []
+    shown_any_bill_line = False
+    if isinstance(bill_lines, list) and bill_lines:
+        for entry in bill_lines:
+            if not isinstance(entry, dict):
+                missing_labels.append('unnamed charge')
+                continue
+            raw_label = entry.get('label')
+            if not isinstance(raw_label, str) or not raw_label.strip():
+                missing_labels.append('unnamed charge')
+                continue
+            label = raw_label.strip()
+            value = _verified_bill_value(entry.get('value'))
+            if value is None:
+                missing_labels.append(label)
+                continue
+            note = entry.get('note')
+            bill_line = f'{label}: {value}'
+            if isinstance(note, str) and note.strip():
+                bill_line = f'{bill_line} ({note.strip()})'
+            lines.append(bill_line)
+            shown_any_bill_line = True
+    if not shown_any_bill_line and not missing_labels:
+        lines.append('Bill breakdown: not returned by Swiggy.')
+
+    to_pay = bill.get('toPay')
+    if isinstance(to_pay, dict):
+        pay_label = to_pay.get('label')
+        pay_label = pay_label.strip() if isinstance(pay_label, str) and pay_label.strip() else 'To Pay'
+        pay_value = _verified_bill_value(to_pay.get('value'))
+        if pay_value is not None:
+            lines.append(f'{pay_label}: {pay_value}')
+        else:
+            lines.append('Final total: not returned by Swiggy.')
+    else:
+        lines.append('Final total: not returned by Swiggy.')
+
+    if missing_labels:
+        lines.append('Unavailable bill lines: ' + ', '.join(missing_labels))
+    return '\n'.join(lines)

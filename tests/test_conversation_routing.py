@@ -119,9 +119,9 @@ def test_search_intent_returns_grounded_reply_with_normalized_query(local_test_d
         'not enabled yet',
     ),
     (
-        'show my cart',
+        'track my order',
         {'intent': 'not_yet_supported', 'query': None, 'prompt': None},
-        'cannot check your cart',
+        'cannot check your orders',
     ),
     (
         'hi',

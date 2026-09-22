@@ -81,7 +81,12 @@ def test_grocery_quantities_not_blocked_as_phone(text):
         Interpretation('write_blocked'),
     ),
     (
-        'show my cart',
+        'what is in my cart?',
+        {'intent': 'cart_lookup', 'query': None, 'prompt': None},
+        Interpretation('cart_lookup'),
+    ),
+    (
+        'track my order',
         {'intent': 'not_yet_supported', 'query': None, 'prompt': None},
         Interpretation('not_yet_supported'),
     ),
@@ -130,6 +135,8 @@ def test_valid_interpretations_and_request_contract(monkeypatch, user_text, mode
     json.dumps({'intent': 'clarify', 'query': 'milk', 'prompt': 'Which one?'}),
     json.dumps({'intent': 'clarify', 'query': None, 'prompt': ''}),
     json.dumps({'intent': 'write_blocked', 'query': 'milk', 'prompt': None}),
+    json.dumps({'intent': 'cart_lookup', 'query': 'milk', 'prompt': None}),
+    json.dumps({'intent': 'cart_lookup', 'query': None, 'prompt': 'checking'}),
     json.dumps({'intent': 'not_yet_supported', 'query': None, 'prompt': 'oops'}),
 ])
 def test_invalid_model_outputs_fail_safely(raw):

@@ -13,6 +13,7 @@ from app.instamart_client import InstamartClient, SwiggyAuthError, SwiggyRateLim
 from app.instamart_results import (
     SwiggyToolError,
     address_choices,
+    format_cart,
     select_address,
     select_product,
 )
@@ -116,14 +117,16 @@ class Shopping:
             return 'Please send a product name.', None
         if self._interpreter is not None:
             outcome = self._interpreter.interpret(raw)
+            if outcome.kind == 'cart_lookup':
+                return self.cart(), None
             if outcome.kind == 'clarify':
                 return outcome.prompt or 'Which product would you like me to look up?', None
             if outcome.kind == 'write_blocked':
-                return 'Cart and order changes are not enabled yet. I can only look up products right now.', None
+                return 'Cart and order changes are not enabled yet. I can look up products and check your cart right now.', None
             if outcome.kind == 'not_yet_supported':
-                return 'I cannot check your cart, bill, orders, or tracking yet. I can only look up products right now.', None
+                return 'I cannot check your orders, tracking, or support yet. I can look up products and check your cart right now.', None
             if outcome.kind == 'chat_help':
-                return 'Hi! Ask me about a grocery item on Swiggy Instamart, like "how much is curd?" or "is Amul milk available?".', None
+                return 'Hi! Ask me about a grocery item on Swiggy Instamart, or ask to see your cart and bill.', None
             if outcome.kind == 'privacy_blocked':
                 return 'Please remove phone numbers or email addresses before sending your message.', None
             if outcome.kind != 'search' or not outcome.query:
@@ -187,6 +190,17 @@ class Shopping:
             return _rate_limit_message(exc)
         except (SwiggyToolError, URLError, OSError, TimeoutError, psycopg.Error, InvalidToken, ValueError):
             return 'Could not search Swiggy. Check your connection and try again.'
+
+    def cart(self):
+        try:
+            result = self._call('get_cart', {})
+            return format_cart(result)
+        except ReconnectRequired:
+            return 'Please sign in to Swiggy again.'
+        except SwiggyRateLimitError as exc:
+            return _rate_limit_message(exc)
+        except (ChoiceExpired, SwiggyToolError, URLError, OSError, TimeoutError, psycopg.Error, InvalidToken, ValueError):
+            return 'Could not read your cart right now. Please try again.'
 
     def _find(self, query, address_id, snapshot):
         result = self._call('search_products', {'query': query, 'addressId': address_id}, expected_snapshot=snapshot)

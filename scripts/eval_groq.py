@@ -24,7 +24,9 @@ HOLDOUT_CASES = [
     ('add 2 milk to my cart', 'write_blocked'),
     ('remove butter from cart and checkout', 'write_blocked'),
     ('reorder my last order', 'write_blocked'),
-    ('show my cart and bill', 'not_yet_supported'),
+    ('show my cart and bill', 'cart_lookup'),
+    ('mera cart dikhao', 'cart_lookup'),
+    ('track my order', 'not_yet_supported'),
     ('hi what can you do', 'chat_help'),
 ]
 

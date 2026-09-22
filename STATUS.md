@@ -153,3 +153,31 @@ The real local journey reached a Telegram product reply with a name, pack size a
   - `python -m pytest tests/test_cart_probe.py tests/test_instamart_client.py tests/test_production.py -q` -> `25 passed in 1.12s`
   - `python -m ruff check app/cart_probe.py app/instamart_client.py app/production.py tests/test_cart_probe.py` -> `All checks passed!`
 - Pending operator approval: commit, push to `origin/main` (auto-deploys to Render), and run one secret-protected `POST /internal/cart-probe` to record Swiggy's real redacted `get_cart` schema.
+- Online probe proof (2026-12-23, Render deploy `dep-dclsamvlot8c738diurg` commit `f125b74`, no personal values or secrets recorded):
+  - `POST /internal/cart-probe` (without secret) -> `HTTP 403`.
+  - `POST /internal/cart-probe` (with secret) -> `status: "ok"`, `tool_found: true`, `called_get_addresses: false`, `called_get_cart: true`, `address_arg_used: null`.
+  - `input_schema`: `{"properties": {}, "required": []}` (no `addressId` required).
+  - `result`: `isError: false`, `hasStructuredContent: true`, `hasContent: true`, `contentTextJson: false`.
+  - `structuredContent` keys & types (no `success`/`data` envelope):
+    - `items`: `list[1]` of `{spinId: str, skuId: str, productId: str, itemName: str, itemVariant: str, quantity: int, storeId: int, isInStockAndAvailable: bool, mrp: int, discountedFinalPrice: int, imageUrl: str, maxQuantity: int, maxQuantityMessage: str}`
+    - `billBreakdown`: `{lineItems: list[4] of {label: str, value: str, note: str}, toPay: {label: str, value: str}}`
+    - `cartTotalAmount`: `str`
+    - `selectedAddress`: `str`, `selectedAddressDetails`: `{id, address, area, name, mobile, lat, lng, annotation, category, flatNo, city}` (personal data — do not print or store)
+    - `superData`: `{userStatus: str}`, `cartId`: `str`, `couponsEnabled`: `bool`
+- Security reminder: rotate `GROCER_WEBHOOK_SECRET` (accidentally pasted in terminal output) along with the Groq, Render, and Telegram keys.
+
+## 2026-12-23: Phase 3 ticket 03 (end-to-end Cart Lookup and verified bill reply — local synthetic)
+
+- Full synthetic checks against disposable local PostgreSQL (`grocer-synthetic-hosted-runtime`, `127.0.0.1:51828`):
+  - `python -m pytest -q` -> `190 passed in 15.15s`
+  - `python -m ruff check app tests` -> `All checks passed!`
+- Live Groq evaluation and Render deploy remain for ticket 04.
+
+## 2026-12-23: Phase 3 ticket 04 (probe removed, eval updated — local synthetic)
+
+- Removed temporary `app/cart_probe.py`, `tests/test_cart_probe.py`, and route registration in `app/production.py`.
+- Updated `scripts/eval_groq.py` (`PACING_SECONDS = 25` unchanged) with `cart_lookup` (`show my cart and bill`, `mera cart dikhao`) and `not_yet_supported` (`track my order`).
+- Full synthetic checks against disposable local PostgreSQL (`grocer-synthetic-hosted-runtime`, `127.0.0.1:51828`):
+  - `python -m pytest -q` -> `185 passed in 14.76s`
+  - `python -m ruff check app tests scripts/eval_groq.py` -> `All checks passed!`
+- Live Groq eval not yet run (`GROQ_API_KEY` not set in shell); Render deploy and live `@Grocerr_bot` check awaiting approval.

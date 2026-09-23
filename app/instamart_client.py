@@ -16,6 +16,7 @@ from app.telegram_polling import NoRedirect
 MIN_CALL_INTERVAL_SECONDS = 1.0
 MAX_RETRY_AFTER_SECONDS = 300
 _READ_ONLY_TOOLS = frozenset({'get_addresses', 'search_products', 'get_cart'})
+_CART_WRITE_TOOLS = frozenset({'update_cart', 'clear_cart'})
 
 _CALL_LOCK = threading.Lock()
 _LAST_CALL = 0.0
@@ -206,3 +207,33 @@ class InstamartClient:
 
     def call(self, name, arguments, *, before_dispatch=None):
         return parse_tool_result(self.raw_call(name, arguments, before_dispatch=before_dispatch))
+
+    def call_cart_write(self, name, arguments, *, before_dispatch=None, on_dispatch=None):
+        if name not in _CART_WRITE_TOOLS or not isinstance(arguments, dict):
+            raise ValueError('Only cart write tools are supported')
+        with _CALL_LOCK:
+            self._ensure_session(before_dispatch=before_dispatch)
+            if name not in self._tools:
+                raise SwiggyToolError('Swiggy cart write tool is unavailable')
+            if before_dispatch is not None:
+                before_dispatch()
+            if on_dispatch is not None:
+                on_dispatch()
+            result = self._request('tools/call', {'name': name, 'arguments': arguments}, 3)
+        if not isinstance(result, dict) or result.get('isError') is True:
+            raise SwiggyToolError('Swiggy cart write failed')
+        envelope = result.get('structuredContent')
+        if isinstance(envelope, dict) and envelope.get('success') is False:
+            raise SwiggyToolError('Swiggy cart write failed')
+        if not isinstance(envelope, dict):
+            content = result.get('content')
+            if isinstance(content, list) and content and isinstance(content[0], dict):
+                text = content[0].get('text')
+                if isinstance(text, str):
+                    try:
+                        parsed = json.loads(text)
+                    except ValueError:
+                        parsed = None
+                    if isinstance(parsed, dict) and parsed.get('success') is False:
+                        raise SwiggyToolError('Swiggy cart write failed')
+        return result

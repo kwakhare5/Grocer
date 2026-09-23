@@ -6,7 +6,6 @@ from urllib.parse import urlsplit
 
 from fastapi import FastAPI
 
-from app.cart_write_probe import register_cart_write_probe_route
 from app.confirmed_connections import ConfirmedConnections
 from app.conversation import GroqInterpreter
 from app.local_signin import create_local_app, exchange_code
@@ -71,7 +70,6 @@ def create_production_app(settings=None, *, token_exchange=exchange_code, outbou
                              outbound=outbound, disconnect_enabled=True, interpreter=interpreter)
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
     app.router.routes.extend(route for route in webhook.routes if getattr(route, 'path', None) == '/telegram/webhook')
-    register_cart_write_probe_route(app, secret, store)
     app.mount('/', website)
     return app
 

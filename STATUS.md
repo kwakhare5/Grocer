@@ -193,4 +193,47 @@ The real local journey reached a Telegram product reply with a name, pack size a
 - Synthetic checks against disposable local PostgreSQL (`grocer-synthetic-hosted-runtime`, `127.0.0.1:51828`):
   - `python -m pytest tests/test_cart_write_probe.py tests/test_instamart_client.py tests/test_production.py -q` -> `24 passed in 1.22s`
   - `python -m ruff check app/cart_write_probe.py app/instamart_client.py app/production.py tests/test_cart_write_probe.py` -> `All checks passed!`
-- Pending operator approval: commit, push to `origin/main`, deploy to Render, and call `POST /internal/cart-write-probe` once (read-only, zero cart writes) to record Swiggy's real redacted `update_cart`, `clear_cart`, and `search_products` schemas.
+- Online probe proof (2026-12-23, Render deploy `dep-dclvf4nlk1mc73c8ombg` commit `a984338`, zero cart writes, no personal values or secrets recorded):
+  - `POST /internal/cart-write-probe` (without secret) -> `HTTP 403`.
+  - `POST /internal/cart-write-probe` (first run with expired token) -> `status: "error"`, `error_type: "auth_required"`.
+  - `POST /internal/cart-write-probe` (after connection became active again) -> `status: "ok"`, `write_tools_called: false`, `called_search_products: true`.
+  - `advertised_cart_tools`: `["add_gift_pack_to_cart", "clear_cart", "get_cart", "update_cart"]`.
+  - `update_cart` `inputSchema`: `required: ["items"]`; `properties`: `selectedAddressId: string` (optional), `latitude: number` (optional), `longitude: number` (optional), `items: array` of `{spinId: string, skuId: string, quantity: integer}` with `required: ["spinId", "quantity"]`.
+  - `clear_cart` `inputSchema`: `properties: {}`, `required: []`.
+  - `search_products` `structuredContent` (direct, no `success`/`data` envelope; `isError: false`, `contentTextJson: false`): `query: str`, `nextOffset: str`, `products: list[20]`, `similarProducts: list[18]`.
+    - Each `products` item: `{displayName: str, brand: str, inStock: bool, isAvail: bool, productId: str, parentProductId: str, isPromoted: bool, badges: list[1], variations: list[3]}`.
+    - Each `variation`: `{spinId: str, skuId: str, quantityDescription: str, displayName: str, brandName: str, price: {mrp: int, offerPrice: int, unitLevelPrice: str}, isInStockAndAvailable: bool, variantInStock: bool, imageUrl: str, rating: {value: str, count: str}, sla: {value: str, unit: str}, vegClassifier: str, maxQuantity: int, maxQuantityMessage: str}`.
+  - Note: Probe route stays temporary and will be deleted in Ticket 05.
+
+## 2026-12-23: Phase 4 ticket 02 (safe add one item end-to-end — local synthetic)
+
+- Added separate `InstamartClient.call_cart_write()` (`update_cart`/`clear_cart` only; read-only helpers still reject writes, no automatic retries), `product_candidates()` (ignores `similarProducts`) and `cart_write_items()` in `app/instamart_results.py`, strict `cart_add` + `quantity` validation in `app/conversation.py`, read-before-write / read-after-write / `ca_` option buttons / **Uncertain Write** handling in `app/shopping.py`, and untruncated `ca_` callback routing in `app/telegram_webhook.py`.
+- Synthetic checks against disposable local PostgreSQL (`grocer-synthetic-hosted-runtime`, `127.0.0.1:51828`):
+  - `python -m pytest tests/test_cart_add.py tests/test_conversation.py tests/test_conversation_routing.py tests/test_cart_lookup.py tests/test_instamart_client.py tests/test_instamart_results.py tests/test_telegram_transport.py -q` -> `113 passed in 9.03s`
+  - `python -m ruff check app/instamart_client.py app/instamart_results.py app/conversation.py app/shopping.py app/telegram_webhook.py tests/test_cart_add.py tests/test_conversation.py tests/test_conversation_routing.py tests/test_cart_lookup.py tests/test_telegram_transport.py` -> `All checks passed!`
+- Zero real Swiggy writes executed; live add verification stays gated in Ticket 05.
+
+## 2026-12-23: Phase 4 ticket 03 (safe remove one item end-to-end — local synthetic)
+
+- Added `cart_remove` validation in `app/conversation.py`, `match_cart_items()` in `app/instamart_results.py`, cart-first removal (`remove()`, `_apply_remove()`, `cr_` buttons, `items: []` on last-item removal per Ticket 01 schema, **Uncertain Write** safety) in `app/shopping.py`, and untruncated `cr_` callback routing in `app/telegram_webhook.py`.
+- Synthetic checks against disposable local PostgreSQL (`grocer-synthetic-hosted-runtime`, `127.0.0.1:51828`):
+  - `python -m pytest tests/test_cart_remove.py tests/test_cart_add.py tests/test_conversation.py tests/test_conversation_routing.py tests/test_cart_lookup.py tests/test_instamart_results.py -q` -> `101 passed in 6.83s`
+  - `python -m ruff check app/conversation.py app/instamart_results.py app/shopping.py app/telegram_webhook.py tests/test_cart_remove.py` -> `All checks passed!`
+- Zero real Swiggy writes executed; live remove verification (including confirming Swiggy accepts `items: []` for last-item removal) stays gated in Ticket 05.
+
+## 2026-12-23: Phase 4 ticket 04 (clear cart with confirmation button — local synthetic)
+
+- Added `cart_clear` validation in `app/conversation.py`, `request_clear()` / `_apply_clear()` with `cc_` one-use 10-minute snapshot-bound confirmation button and **Uncertain Write** safety in `app/shopping.py`, untruncated `cc_` callback routing in `app/telegram_webhook.py`, and updated **Chat Help**, **Unsupported Read**, and **Blocked Write** copy.
+- Synthetic checks against disposable local PostgreSQL (`grocer-synthetic-hosted-runtime`, `127.0.0.1:51828`):
+  - `python -m pytest tests/test_cart_clear.py tests/test_cart_remove.py tests/test_cart_add.py tests/test_conversation.py tests/test_conversation_routing.py tests/test_cart_lookup.py -q` -> `95 passed in 7.54s`
+  - `python -m ruff check app/conversation.py app/shopping.py app/telegram_webhook.py tests/test_cart_clear.py tests/test_conversation.py tests/test_conversation_routing.py` -> `All checks passed!`
+- Zero real Swiggy writes executed; live clear verification stays gated in Ticket 05.
+
+## 2026-12-23: Phase 4 ticket 05 (probe removed, eval updated — local synthetic)
+
+- Removed temporary `app/cart_write_probe.py`, `tests/test_cart_write_probe.py`, and route registration in `app/production.py`.
+- Updated `scripts/eval_groq.py` (`PACING_SECONDS = 25` unchanged) with `cart_add`, `cart_remove`, `cart_clear`, `clarify` (multi-item, `add 0 milk`, bare `yes`), and `write_blocked` (`set milk to 2`, `place my order`, `remove butter from cart and checkout`, `reorder my last order`).
+- Full synthetic checks against disposable local PostgreSQL (`grocer-synthetic-hosted-runtime`, `127.0.0.1:51828`):
+  - `python -m pytest -q` -> `218 passed in 20.65s`
+  - `python -m ruff check app tests scripts/eval_groq.py` -> `All checks passed!`
+- Pending operator approval: commit/push/deploy to Render (also confirming `POST /internal/cart-write-probe` returns `HTTP 404`), paced live `scripts/eval_groq.py` (`GROQ_API_KEY` needed in shell), and separate live write approvals for **(1) add one item → (2) remove one item → (3) clear cart**.

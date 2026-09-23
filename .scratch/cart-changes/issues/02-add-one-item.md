@@ -4,13 +4,13 @@
 
 **Blocked by:** 01: Temporary read-only cart-write capability probe.
 
-**Status:** ready-for-agent
+**Status:** done (local synthetic proof; live write slice gated in Ticket 05)
 
-- [ ] Read-only Swiggy helpers continue rejecting all write tools; explicit write call path allowlists only `update_cart` (and later `clear_cart`), preserves 1.0s serial spacing, and never auto-retries on `429`, `-32000`, timeout, or server errors.
-- [ ] **Interpretation** validates `cart_add` with required `query`, optional positive integer `quantity` (`null` defaults to `1`), and rejects extra fields, non-positive/fractional quantities, and multi-item/checkout/order/account write requests.
-- [ ] Ambiguous add requests show up to 3 in-stock inline buttons (`ca_` prefix, 10-minute expiry, one-use, snapshot-bound, allowed sender only); tapping adds that exact variant and sends the full untruncated grounded cart reply as a normal message (bypassing the 200-char `a_` alert cap).
-- [ ] Read-before-write calls fresh `get_cart`, refuses to write if any existing item lacks required write identifiers or if `existing_qty + add_qty` exceeds returned `maxQuantity`, and preserves every existing cart line.
-- [ ] Out-of-stock/no-match searches and invalid quantities cause zero Swiggy writes.
-- [ ] Reuses existing address selection only if ticket 01 confirms `update_cart` accepts or requires an address ID; address/store mismatch stops honestly without auto-clearing the cart.
-- [ ] Failed write, timeout, malformed response, or failed post-write `get_cart` returns an honest **Uncertain Write** reply with zero blind retry and never reports success.
-- [ ] Synthetic tests (disposable local PostgreSQL + boundary fakes) and targeted Ruff pass.
+- [x] Read-only Swiggy helpers continue rejecting all write tools; explicit write call path allowlists only `update_cart` (and later `clear_cart`), preserves 1.0s serial spacing, and never auto-retries on `429`, `-32000`, timeout, or server errors.
+- [x] **Interpretation** validates `cart_add` with required `query`, optional positive integer `quantity` (`null` defaults to `1`), and rejects extra fields, non-positive/fractional quantities, and multi-item/checkout/order/account write requests.
+- [x] Ambiguous add requests show up to 3 in-stock inline buttons (`ca_` prefix, 10-minute expiry, one-use, snapshot-bound, allowed sender only); tapping adds that exact variant and sends the full untruncated grounded cart reply as a normal message (bypassing the 200-char `a_` alert cap).
+- [x] Read-before-write calls fresh `get_cart`, refuses to write if any existing item lacks required write identifiers or if `existing_qty + add_qty` exceeds returned `maxQuantity`, and preserves every existing cart line.
+- [x] Out-of-stock/no-match searches and invalid quantities cause zero Swiggy writes.
+- [x] Reuses existing address selection only if ticket 01 confirms `update_cart` accepts or requires an address ID; address/store mismatch stops honestly without auto-clearing the cart.
+- [x] Failed write, timeout, malformed response, or failed post-write `get_cart` returns an honest **Uncertain Write** reply with zero blind retry and never reports success.
+- [x] Synthetic tests (disposable local PostgreSQL + boundary fakes) and targeted Ruff pass.

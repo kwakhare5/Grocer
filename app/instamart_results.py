@@ -2,10 +2,22 @@
 
 import json
 import math
+import re
+from dataclasses import dataclass
 
 
 class SwiggyToolError(Exception):
     pass
+
+
+@dataclass(frozen=True)
+class CartCandidate:
+    spin_id: str
+    sku_id: str | None
+    name: str
+    pack: str
+    price: int | float
+    max_quantity: int | None = None
 
 
 def parse_tool_result(result):
@@ -109,6 +121,114 @@ def select_product(envelope):
     if incomplete:
         raise SwiggyToolError('Swiggy returned incomplete product information')
     return None
+
+
+def product_candidates(envelope, *, limit=3):
+    data = envelope.get('data') if isinstance(envelope, dict) and envelope.get('success') is True else None
+    products = data.get('products') if isinstance(data, dict) else None
+    if not isinstance(products, list):
+        raise SwiggyToolError('Swiggy returned invalid products')
+    seen = set()
+    candidates = []
+    for product in products:
+        if (not isinstance(product, dict) or type(product.get('inStock')) is not bool
+                or type(product.get('isAvail')) is not bool):
+            continue
+        if not product['inStock'] or not product['isAvail']:
+            continue
+        name = product.get('displayName')
+        variations = product.get('variations')
+        if not isinstance(name, str) or not name.strip() or not isinstance(variations, list):
+            continue
+        for variant in variations:
+            if not isinstance(variant, dict) or type(variant.get('isInStockAndAvailable')) is not bool:
+                continue
+            if not variant['isInStockAndAvailable']:
+                continue
+            spin_id = variant.get('spinId')
+            if not isinstance(spin_id, str) or not spin_id.strip() or spin_id.strip() in seen:
+                continue
+            raw_sku = variant.get('skuId')
+            if raw_sku is None or raw_sku == '':
+                sku_id = None
+            elif isinstance(raw_sku, str) and raw_sku.strip():
+                sku_id = raw_sku.strip()
+            else:
+                continue
+            pack, price = variant.get('quantityDescription'), variant.get('price')
+            amount = price.get('offerPrice') if isinstance(price, dict) else None
+            if (not isinstance(pack, str) or not pack.strip() or isinstance(amount, bool)
+                    or type(amount) not in (int, float) or not math.isfinite(amount) or amount < 0):
+                continue
+            raw_max = variant.get('maxQuantity')
+            max_quantity = raw_max if type(raw_max) is int and raw_max >= 1 else None
+            seen.add(spin_id.strip())
+            candidates.append(CartCandidate(
+                spin_id=spin_id.strip(),
+                sku_id=sku_id,
+                name=name.strip(),
+                pack=pack.strip(),
+                price=amount,
+                max_quantity=max_quantity,
+            ))
+            if len(candidates) >= limit:
+                return candidates
+    return candidates
+
+
+def cart_write_items(envelope):
+    data = envelope.get('data') if isinstance(envelope, dict) and envelope.get('success') is True else None
+    items = data.get('items') if isinstance(data, dict) else None
+    if not isinstance(items, list):
+        raise SwiggyToolError('Swiggy returned invalid cart')
+    result = []
+    for item in items:
+        if not isinstance(item, dict):
+            raise SwiggyToolError('Swiggy cart contains incomplete item information')
+        spin_id = item.get('spinId')
+        quantity = item.get('quantity')
+        if (not isinstance(spin_id, str) or not spin_id.strip()
+                or isinstance(quantity, bool) or type(quantity) is not int or quantity < 1):
+            raise SwiggyToolError('Swiggy cart contains incomplete item information')
+        raw_sku = item.get('skuId')
+        if raw_sku is None or raw_sku == '':
+            sku_id = None
+        elif isinstance(raw_sku, str) and raw_sku.strip():
+            sku_id = raw_sku.strip()
+        else:
+            raise SwiggyToolError('Swiggy cart contains incomplete item information')
+        raw_max = item.get('maxQuantity')
+        max_quantity = raw_max if type(raw_max) is int and raw_max >= 1 else None
+        raw_name = item.get('itemName')
+        raw_variant = item.get('itemVariant')
+        result.append({
+            'spinId': spin_id.strip(),
+            'skuId': sku_id,
+            'quantity': quantity,
+            'maxQuantity': max_quantity,
+            'itemName': raw_name.strip() if isinstance(raw_name, str) and raw_name.strip() else 'item',
+            'itemVariant': raw_variant.strip() if isinstance(raw_variant, str) and raw_variant.strip() else '',
+        })
+    return result
+
+
+def _tokens(text):
+    return re.findall(r'[a-z0-9]+', text.lower())
+
+
+def match_cart_items(items, query):
+    if not isinstance(query, str):
+        return []
+    query_tokens = _tokens(query)
+    if not query_tokens:
+        return []
+    matches = []
+    for item in items:
+        label = f"{item.get('itemName', '')} {item.get('itemVariant', '')}".lower()
+        item_tokens = set(_tokens(label))
+        if all(tok in item_tokens or tok in label for tok in query_tokens):
+            matches.append(item)
+    return matches
 
 
 _INVALID_BILL_STRINGS = frozenset({'null', 'none', 'nan', 'inf', '-inf', 'n/a', '-'})

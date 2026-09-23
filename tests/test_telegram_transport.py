@@ -170,7 +170,7 @@ def test_complete_synthetic_hosted_journey(local_test_dsn, monkeypatch):
     def open_synthetic(_self, request, timeout):
         if request.full_url == GROQ_URL:
             return io.BytesIO(json.dumps({'choices': [{'message': {'content': json.dumps(
-                {'intent': 'search', 'query': 'milk', 'prompt': None},
+                {'intent': 'search', 'query': 'milk', 'quantity': None, 'prompt': None},
             )}}]}).encode())
         provider._LAST_CALL = 0
         payload = json.loads(request.data)

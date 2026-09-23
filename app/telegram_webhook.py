@@ -131,9 +131,11 @@ def create_app(secret, pending=None, store=None, *, local_polling=False, hosted_
             return {'method': 'answerCallbackQuery', 'callback_query_id': query_id,
                     'text': text, 'show_alert': True}
 
-        address_callback = (inbox is not None and isinstance(callback.get('data'), str)
-                            and callback['data'].startswith('a_'))
-        if address_callback:
+        raw_data = callback.get('data')
+        cart_callback = isinstance(raw_data, str) and raw_data.startswith(('ca_', 'cr_', 'cc_'))
+        address_callback = (inbox is not None and isinstance(raw_data, str)
+                            and (raw_data.startswith('a_') or cart_callback))
+        if address_callback and inbox is not None:
             try:
                 await send({'method': 'answerCallbackQuery', 'callback_query_id': query_id})
             except HTTPError as exc:
@@ -142,6 +144,12 @@ def create_app(secret, pending=None, store=None, *, local_polling=False, hosted_
 
         def complete_confirmation():
             callback_data = callback.get('data')
+            if isinstance(callback_data, str) and callback_data.startswith(('ca_', 'cr_', 'cc_')):
+                text, keyboard = shopping.choose_cart_action(callback_data)
+                reply = {'method': 'sendMessage', 'chat_id': pending.allowed_user_id, 'text': text}
+                if keyboard is not None:
+                    reply['reply_markup'] = keyboard
+                return reply
             if isinstance(callback_data, str) and callback_data.startswith('a_'):
                 result = shopping.choose(callback_data)
                 if len(result) > 200:

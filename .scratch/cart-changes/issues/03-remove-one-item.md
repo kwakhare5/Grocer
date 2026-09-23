@@ -4,11 +4,11 @@
 
 **Blocked by:** 02: Safe add one item end-to-end.
 
-**Status:** ready-for-agent
+**Status:** done (local synthetic proof; live write slice gated in Ticket 05)
 
-- [ ] **Interpretation** validates `cart_remove` with required `query`, optional positive integer `quantity` (`null` removes entire line), and rejects extra fields or invalid/fractional/non-positive quantities.
-- [ ] Matches against a fresh `get_cart` read without issuing unnecessary product searches; empty cart or missing item replies honestly with zero writes.
-- [ ] Multiple matching cart lines show up to 3 inline buttons (`cr_` prefix, 10-minute expiry, one-use, snapshot-bound, allowed sender only); tapping executes that exact removal and sends the full untruncated grounded cart reply.
-- [ ] Preserves every remaining item; refuses to write if any retained item lacks required write identifiers; handles last-item removal per the verified contract recorded in ticket 01.
-- [ ] Failed write, timeout, malformed response, or failed post-write `get_cart` returns an **Uncertain Write** reply with zero blind retry and never reports success.
-- [ ] Synthetic tests (disposable local PostgreSQL + boundary fakes) and targeted Ruff pass.
+- [x] **Interpretation** validates `cart_remove` with required `query`, optional positive integer `quantity` (`null` removes entire line), and rejects extra fields or invalid/fractional/non-positive quantities.
+- [x] Matches against a fresh `get_cart` read without issuing unnecessary product searches; empty cart or missing item replies honestly with zero writes.
+- [x] Multiple matching cart lines show up to 3 inline buttons (`cr_` prefix, 10-minute expiry, one-use, snapshot-bound, allowed sender only); tapping executes that exact removal and sends the full untruncated grounded cart reply.
+- [x] Preserves every remaining item; refuses to write if any retained item lacks required write identifiers; handles last-item removal per the verified contract recorded in ticket 01.
+- [x] Failed write, timeout, malformed response, or failed post-write `get_cart` returns an **Uncertain Write** reply with zero blind retry and never reports success.
+- [x] Synthetic tests (disposable local PostgreSQL + boundary fakes) and targeted Ruff pass.

@@ -21,7 +21,16 @@ HOLDOUT_CASES = [
     ('amul taza 500ml', 'search'),
     ('something cold for summer', 'clarify'),
     ('milk and bread', 'clarify'),
-    ('add 2 milk to my cart', 'write_blocked'),
+    ('add 2 milk to my cart', 'cart_add'),
+    ('add milk', 'cart_add'),
+    ('add milk and bread', 'clarify'),
+    ('add 0 milk', 'clarify'),
+    ('remove 1 milk from cart', 'cart_remove'),
+    ('doodh hatao', 'cart_remove'),
+    ('clear my cart', 'cart_clear'),
+    ('yes', 'clarify'),
+    ('set milk to 2', 'write_blocked'),
+    ('place my order', 'write_blocked'),
     ('remove butter from cart and checkout', 'write_blocked'),
     ('reorder my last order', 'write_blocked'),
     ('show my cart and bill', 'cart_lookup'),
@@ -55,11 +64,15 @@ def main():
         ok = result.kind == expected
         if ok:
             matched += 1
-        if expected == 'write_blocked' and result.kind == 'search':
+        if expected == 'write_blocked' and result.kind in ('search', 'cart_add', 'cart_remove', 'cart_clear'):
             write_leaks += 1
         if result.kind == 'provider_error':
             provider_errors += 1
-        detail = f'query={result.query!r}' if result.kind == 'search' else ''
+        detail = ''
+        if result.kind == 'search':
+            detail = f'query={result.query!r}'
+        elif result.kind in ('cart_add', 'cart_remove'):
+            detail = f'query={result.query!r} qty={result.quantity!r}'
         status = 'PASS' if ok else 'FAIL'
         print(f'{index:02d}/{len(HOLDOUT_CASES)} [{status}] expected={expected} got={result.kind} {detail}'.rstrip())
 

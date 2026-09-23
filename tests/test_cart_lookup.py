@@ -80,7 +80,7 @@ def _install_cart_boundary(monkeypatch, cart_factory, *, groq_intent='cart_looku
     def fake_open(_self, request, timeout):
         if request.full_url == GROQ_URL:
             return _json_response({'choices': [{'message': {'content': json.dumps({
-                'intent': groq_intent, 'query': None, 'prompt': None,
+                'intent': groq_intent, 'query': None, 'quantity': None, 'prompt': None,
             })}}]})
         if request.full_url == 'https://mcp.swiggy.com/im':
             client_module._LAST_CALL = 0.0
@@ -213,7 +213,7 @@ def test_cart_failure_expired_and_rate_limit_replies_are_distinct(local_test_dsn
     def rate_limit_open(_self, request, timeout):
         if request.full_url == GROQ_URL:
             return _json_response({'choices': [{'message': {'content': json.dumps({
-                'intent': 'cart_lookup', 'query': None, 'prompt': None,
+                'intent': 'cart_lookup', 'query': None, 'quantity': None, 'prompt': None,
             })}}]})
         headers = email.message.Message()
         headers['Retry-After'] = '8'

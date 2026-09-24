@@ -212,6 +212,13 @@ def cart_write_items(envelope):
     return result
 
 
+def cart_item_arg(spin_id, quantity, sku_id=None):
+    entry = {'spinId': spin_id, 'quantity': quantity}
+    if sku_id is not None:
+        entry['skuId'] = sku_id
+    return entry
+
+
 def _tokens(text):
     return re.findall(r'[a-z0-9]+', text.lower())
 

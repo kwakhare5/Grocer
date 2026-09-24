@@ -14,6 +14,7 @@ from app.instamart_client import InstamartClient, SwiggyAuthError, SwiggyRateLim
 from app.instamart_results import (
     SwiggyToolError,
     address_choices,
+    cart_item_arg,
     cart_write_items,
     format_cart,
     match_cart_items,
@@ -344,6 +345,52 @@ class Shopping:
             return 'Could not prepare options right now. Nothing was added.', None
         return 'Which item should I add to your cart?', {'inline_keyboard': buttons}
 
+    def _dispatch_and_reread(
+        self,
+        tool_name,
+        args,
+        snapshot,
+        *,
+        unchanged,
+        uncertain,
+        reread_failed,
+        format_cart_reply,
+    ):
+        dispatched = False
+
+        def mark_dispatched():
+            nonlocal dispatched
+            dispatched = True
+
+        try:
+            self._write_call(tool_name, args, expected_snapshot=snapshot, on_dispatch=mark_dispatched)
+        except ChoiceExpired:
+            if not dispatched:
+                return f'Connection changed. {unchanged} — please try again.'
+            return uncertain
+        except ReconnectRequired:
+            if not dispatched:
+                return f'Please sign in to Swiggy again. {unchanged}.'
+            return 'Please sign in to Swiggy again, then check your cart before trying again.'
+        except SwiggyRateLimitError as exc:
+            if not dispatched:
+                return _rate_limit_message(exc)
+            return _rate_limit_message(exc) + ' Check your cart before trying again.'
+        except (SwiggyAuthError, HTTPError) as exc:
+            if isinstance(exc, HTTPError) and exc.code not in (401, 403):
+                return uncertain
+            return 'Please sign in to Swiggy again, then check your cart before trying again.'
+        except (SwiggyToolError, URLError, OSError, TimeoutError, psycopg.Error, InvalidToken, ValueError):
+            return uncertain
+
+        try:
+            after_env = self._call('get_cart', {}, expected_snapshot=snapshot)
+            cart_text = format_cart(after_env)
+        except (ChoiceExpired, ReconnectRequired, SwiggyRateLimitError, SwiggyToolError,
+                URLError, OSError, TimeoutError, psycopg.Error, InvalidToken, ValueError):
+            return reread_failed
+        return format_cart_reply(cart_text)
+
     def _apply_add(self, candidate, qty, address_id, snapshot):
         if type(qty) is not int or not (1 <= qty <= MAX_QUANTITY):
             return f'Please choose a whole quantity between 1 and {MAX_QUANTITY}.'
@@ -362,72 +409,42 @@ class Shopping:
         payload_items = []
         found = False
         for item in existing:
-            entry = {'spinId': item['spinId'], 'quantity': item['quantity']}
-            if item['skuId'] is not None:
-                entry['skuId'] = item['skuId']
+            item_qty = item['quantity']
             if item['spinId'] == candidate.spin_id:
                 found = True
-                new_qty = item['quantity'] + qty
+                new_qty = item_qty + qty
                 max_q = candidate.max_quantity or item['maxQuantity']
                 if max_q is not None and new_qty > max_q:
                     return (
                         f'Cannot add {qty} more — Swiggy allows at most {max_q} '
                         f'of {candidate.name} ({candidate.pack}). Nothing was changed.'
                     )
-                entry['quantity'] = new_qty
-            payload_items.append(entry)
+                item_qty = new_qty
+            payload_items.append(cart_item_arg(item['spinId'], item_qty, item['skuId']))
         if not found:
             if candidate.max_quantity is not None and qty > candidate.max_quantity:
                 return (
                     f'Cannot add {qty} — Swiggy allows at most {candidate.max_quantity} '
                     f'of {candidate.name} ({candidate.pack}). Nothing was changed.'
                 )
-            new_entry = {'spinId': candidate.spin_id, 'quantity': qty}
-            if candidate.sku_id is not None:
-                new_entry['skuId'] = candidate.sku_id
-            payload_items.append(new_entry)
+            payload_items.append(cart_item_arg(candidate.spin_id, qty, candidate.sku_id))
 
         args = {'items': payload_items}
         if isinstance(address_id, str) and address_id:
             args['selectedAddressId'] = address_id
 
-        dispatched = False
-
-        def mark_dispatched():
-            nonlocal dispatched
-            dispatched = True
-
-        try:
-            self._write_call('update_cart', args, expected_snapshot=snapshot, on_dispatch=mark_dispatched)
-        except ChoiceExpired:
-            if not dispatched:
-                return 'Connection changed. Nothing was added — please try again.'
-            return 'I could not confirm that cart update with Swiggy. Please check your cart before trying again.'
-        except ReconnectRequired:
-            if not dispatched:
-                return 'Please sign in to Swiggy again. Nothing was added.'
-            return 'Please sign in to Swiggy again, then check your cart before trying again.'
-        except SwiggyRateLimitError as exc:
-            if not dispatched:
-                return _rate_limit_message(exc)
-            return _rate_limit_message(exc) + ' Check your cart before trying again.'
-        except (SwiggyAuthError, HTTPError) as exc:
-            if isinstance(exc, HTTPError) and exc.code not in (401, 403):
-                return 'I could not confirm that cart update with Swiggy. Please check your cart before trying again.'
-            return 'Please sign in to Swiggy again, then check your cart before trying again.'
-        except (SwiggyToolError, URLError, OSError, TimeoutError, psycopg.Error, InvalidToken, ValueError):
-            return 'I could not confirm that cart update with Swiggy. Please check your cart before trying again.'
-
-        try:
-            after_env = self._call('get_cart', {}, expected_snapshot=snapshot)
-            cart_text = format_cart(after_env)
-        except (ChoiceExpired, ReconnectRequired, SwiggyRateLimitError, SwiggyToolError,
-                URLError, OSError, TimeoutError, psycopg.Error, InvalidToken, ValueError):
-            return (
+        return self._dispatch_and_reread(
+            'update_cart',
+            args,
+            snapshot,
+            unchanged='Nothing was added',
+            uncertain='I could not confirm that cart update with Swiggy. Please check your cart before trying again.',
+            reread_failed=(
                 'I sent the update to Swiggy, but could not re-read your cart to confirm it. '
                 'Please check your cart before trying again.'
-            )
-        return f'Added {candidate.name} ({candidate.pack}) × {qty}.\n\n{cart_text}'
+            ),
+            format_cart_reply=lambda cart_text: f'Added {candidate.name} ({candidate.pack}) × {qty}.\n\n{cart_text}',
+        )
 
     def remove(self, query, qty=None):
         if qty is not None and (type(qty) is not int or not (1 <= qty <= MAX_QUANTITY)):
@@ -494,57 +511,25 @@ class Shopping:
                     removed_qty = item['quantity']
                     continue
                 removed_qty = qty
-                new_qty = item['quantity'] - qty
-                entry = {'spinId': item['spinId'], 'quantity': new_qty}
-                if item['skuId'] is not None:
-                    entry['skuId'] = item['skuId']
-                payload_items.append(entry)
+                payload_items.append(cart_item_arg(item['spinId'], item['quantity'] - qty, item['skuId']))
             else:
-                entry = {'spinId': item['spinId'], 'quantity': item['quantity']}
-                if item['skuId'] is not None:
-                    entry['skuId'] = item['skuId']
-                payload_items.append(entry)
+                payload_items.append(cart_item_arg(item['spinId'], item['quantity'], item['skuId']))
 
         if removed_label is None:
             return 'That item is no longer in your cart. Nothing was changed.'
 
-        dispatched = False
-
-        def mark_dispatched():
-            nonlocal dispatched
-            dispatched = True
-
-        try:
-            self._write_call('update_cart', {'items': payload_items}, expected_snapshot=snapshot, on_dispatch=mark_dispatched)
-        except ChoiceExpired:
-            if not dispatched:
-                return 'Connection changed. Nothing was removed — please try again.'
-            return 'I could not confirm that cart update with Swiggy. Please check your cart before trying again.'
-        except ReconnectRequired:
-            if not dispatched:
-                return 'Please sign in to Swiggy again. Nothing was removed.'
-            return 'Please sign in to Swiggy again, then check your cart before trying again.'
-        except SwiggyRateLimitError as exc:
-            if not dispatched:
-                return _rate_limit_message(exc)
-            return _rate_limit_message(exc) + ' Check your cart before trying again.'
-        except (SwiggyAuthError, HTTPError) as exc:
-            if isinstance(exc, HTTPError) and exc.code not in (401, 403):
-                return 'I could not confirm that cart update with Swiggy. Please check your cart before trying again.'
-            return 'Please sign in to Swiggy again, then check your cart before trying again.'
-        except (SwiggyToolError, URLError, OSError, TimeoutError, psycopg.Error, InvalidToken, ValueError):
-            return 'I could not confirm that cart update with Swiggy. Please check your cart before trying again.'
-
-        try:
-            after_env = self._call('get_cart', {}, expected_snapshot=snapshot)
-            cart_text = format_cart(after_env)
-        except (ChoiceExpired, ReconnectRequired, SwiggyRateLimitError, SwiggyToolError,
-                URLError, OSError, TimeoutError, psycopg.Error, InvalidToken, ValueError):
-            return (
+        return self._dispatch_and_reread(
+            'update_cart',
+            {'items': payload_items},
+            snapshot,
+            unchanged='Nothing was removed',
+            uncertain='I could not confirm that cart update with Swiggy. Please check your cart before trying again.',
+            reread_failed=(
                 'I sent the update to Swiggy, but could not re-read your cart to confirm it. '
                 'Please check your cart before trying again.'
-            )
-        return f'Removed {removed_label} × {removed_qty}.\n\n{cart_text}'
+            ),
+            format_cart_reply=lambda cart_text: f'Removed {removed_label} × {removed_qty}.\n\n{cart_text}',
+        )
 
     def request_clear(self):
         try:
@@ -579,45 +564,23 @@ class Shopping:
         )
 
     def _apply_clear(self, snapshot):
-        dispatched = False
+        def format_clear(cart_text):
+            if cart_text == 'Your Swiggy cart is empty.':
+                return f'Cart cleared.\n\n{cart_text}'
+            return f'I asked Swiggy to clear your cart, but it is not empty yet:\n\n{cart_text}'
 
-        def mark_dispatched():
-            nonlocal dispatched
-            dispatched = True
-
-        try:
-            self._write_call('clear_cart', {}, expected_snapshot=snapshot, on_dispatch=mark_dispatched)
-        except ChoiceExpired:
-            if not dispatched:
-                return 'Connection changed. Your cart was not cleared — please try again.'
-            return 'I could not confirm clearing your cart with Swiggy. Please check your cart before trying again.'
-        except ReconnectRequired:
-            if not dispatched:
-                return 'Please sign in to Swiggy again. Your cart was not cleared.'
-            return 'Please sign in to Swiggy again, then check your cart before trying again.'
-        except SwiggyRateLimitError as exc:
-            if not dispatched:
-                return _rate_limit_message(exc)
-            return _rate_limit_message(exc) + ' Check your cart before trying again.'
-        except (SwiggyAuthError, HTTPError) as exc:
-            if isinstance(exc, HTTPError) and exc.code not in (401, 403):
-                return 'I could not confirm clearing your cart with Swiggy. Please check your cart before trying again.'
-            return 'Please sign in to Swiggy again, then check your cart before trying again.'
-        except (SwiggyToolError, URLError, OSError, TimeoutError, psycopg.Error, InvalidToken, ValueError):
-            return 'I could not confirm clearing your cart with Swiggy. Please check your cart before trying again.'
-
-        try:
-            after_env = self._call('get_cart', {}, expected_snapshot=snapshot)
-            cart_text = format_cart(after_env)
-        except (ChoiceExpired, ReconnectRequired, SwiggyRateLimitError, SwiggyToolError,
-                URLError, OSError, TimeoutError, psycopg.Error, InvalidToken, ValueError):
-            return (
+        return self._dispatch_and_reread(
+            'clear_cart',
+            {},
+            snapshot,
+            unchanged='Your cart was not cleared',
+            uncertain='I could not confirm clearing your cart with Swiggy. Please check your cart before trying again.',
+            reread_failed=(
                 'I sent the clear request to Swiggy, but could not re-read your cart to confirm it. '
                 'Please check your cart before trying again.'
-            )
-        if cart_text == 'Your Swiggy cart is empty.':
-            return f'Cart cleared.\n\n{cart_text}'
-        return f'I asked Swiggy to clear your cart, but it is not empty yet:\n\n{cart_text}'
+            ),
+            format_cart_reply=format_clear,
+        )
 
     def _find(self, query, address_id, snapshot):
         result = self._call('search_products', {'query': query, 'addressId': address_id}, expected_snapshot=snapshot)

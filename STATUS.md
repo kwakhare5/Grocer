@@ -237,3 +237,14 @@ The real local journey reached a Telegram product reply with a name, pack size a
   - `python -m pytest -q` -> `218 passed in 20.65s`
   - `python -m ruff check app tests scripts/eval_groq.py` -> `All checks passed!`
 - Pending operator approval: commit/push/deploy to Render (also confirming `POST /internal/cart-write-probe` returns `HTTP 404`), paced live `scripts/eval_groq.py` (`GROQ_API_KEY` needed in shell), and separate live write approvals for **(1) add one item → (2) remove one item → (3) clear cart**.
+- Live Phase 4 deploy & cleanup proof (2026-12-23):
+  - Committed and pushed `f83a67b` to `origin/main`; Render deploy `dep-dclvn59ksfps7398sqjg` (`srv-dagm3fijnfac73e5iod0`) -> `status: "live"`.
+  - Confirmed temporary probes removed: `POST https://grocer-backend-qwk4.onrender.com/internal/cart-write-probe` -> `HTTP 404`; `POST https://grocer-backend-qwk4.onrender.com/internal/cart-probe` -> `HTTP 404`.
+  - Live paced Groq holdout evaluation (`python -u scripts/eval_groq.py`, key loaded from git-ignored `.env.local` and never printed, 25s spacing, 10m1s total):
+    - `privacy_check: PASS (got=privacy_blocked)`
+    - `SUMMARY: matched=25/25 (100.0%) write_leaks=0 provider_errors=0 privacy_ok=True`
+  - DRY cleanup committed locally at `a30c7b1` (not yet pushed/deployed; net `-211` lines: shared `_dispatch_and_reread()`, pure `cart_item_arg()`, and `tests/cart_fakes.py`):
+    - `python -m pytest -q` -> `218 passed in 20.42s`
+    - `python -m ruff check app tests scripts/eval_groq.py` -> `All checks passed!`
+  - Telegram live cart-change checks: Karan reported `"done"` after being given the add, remove, and clear test messages (verbatim bot replies and last-item `items: []` confirmation were not pasted in chat).
+  - Security reminder: rotate `GROQ_API_KEY` (shared in chat), `GROCER_WEBHOOK_SECRET`, Render API key, and `GROCER_TELEGRAM_TOKEN`.

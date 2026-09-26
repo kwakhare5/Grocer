@@ -3,17 +3,212 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Grocer</title>
+  <title>Grocer — Swiggy Instamart on Telegram</title>
+  <link rel="icon" type="image/svg+xml" href="/static/logo.svg">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Lora:wght@400;500&display=swap">
   <link rel="stylesheet" href="/static/style.css">
   <script src="/static/connect.js" defer></script>
 </head>
 <body>
+  <header class="site-header">
+    <a class="wordmark" href="/">
+      <img class="wordmark-mark" src="/static/logo.svg" alt="" width="24" height="24">
+      <span>Grocer</span>
+    </a>
+    <nav class="site-nav" aria-label="Primary">
+      <a href="#features">Features</a>
+      <a href="#privacy">Privacy</a>
+      <a class="nav-cta" href="https://t.me/Grocerr_bot">Open bot</a>
+    </nav>
+  </header>
+
   <main>
-    <p class="brand">Grocer</p>
-    <h1>Groceries, through Telegram.</h1>
-    <p>Connect your Swiggy account to get started.</p>
-    <button id="connect" type="button" data-connect-url="https://grocer-backend-qwk4.onrender.com/connect/start">Connect Swiggy</button>
-    <p id="status" role="status" aria-live="polite"></p>
+    <section class="hero">
+      <h1 class="hero-title">
+        Meet Grocer, your grocery assistant.
+      </h1>
+      <p class="hero-sub">
+        Search Instamart in plain English or Hinglish, check your verified cart and bill, and update items safely — right inside Telegram.
+      </p>
+      <div class="hero-actions">
+        <button id="connect" class="btn-primary" type="button" data-connect-url="https://grocer-backend-qwk4.onrender.com/connect/start">
+          Connect Swiggy
+        </button>
+        <a class="btn-outline" href="#features">See how it works</a>
+      </div>
+      <p id="status" class="status" role="status" aria-live="polite"></p>
+
+      <div class="phone-stage">
+        <figure class="phone-wrap" aria-label="Example Telegram conversation with Grocer">
+          <div class="bezel">
+            <div class="screen">
+              <div class="ios-statusbar" aria-hidden="true">
+                <span class="status-time">9:41</span>
+                <span class="status-icons">
+                  <svg class="icon-signal" viewBox="0 0 19 12" aria-hidden="true">
+                    <rect x="0.5" y="7.5" width="3" height="4" rx="0.9"/>
+                    <rect x="5" y="5.5" width="3" height="6" rx="0.9"/>
+                    <rect x="9.5" y="3" width="3" height="8.5" rx="0.9"/>
+                    <rect x="14" y="0.5" width="3" height="11" rx="0.9"/>
+                  </svg>
+                  <svg class="icon-battery" viewBox="0 0 27 13" aria-hidden="true">
+                    <rect x="0.75" y="1" width="22.5" height="11" rx="3" fill="none" stroke="currentColor" stroke-opacity="0.4" stroke-width="1.2"/>
+                    <rect x="2.6" y="2.85" width="16.2" height="7.3" rx="1.6"/>
+                    <path d="M24.6 4.7v3.6a1.7 1.7 0 0 0 0-3.6Z" fill-opacity="0.45"/>
+                  </svg>
+                </span>
+              </div>
+
+              <div class="tg-header" aria-hidden="true">
+                <span class="tg-back">&lsaquo;</span>
+                <div class="tg-peer">
+                  <img class="tg-avatar" src="/static/logo.svg" alt="">
+                  <span class="tg-peer-meta">
+                    <span class="tg-name">Grocerr_bot</span>
+                    <span class="tg-role">bot · example chat</span>
+                  </span>
+                </div>
+                <span class="tg-dot" aria-hidden="true"></span>
+              </div>
+
+              <div class="chat-viewport" aria-hidden="true">
+                <div class="chat-track">
+                  <div class="chat-group">
+                    <p class="chat-day">Example demo</p>
+
+                    <div class="msg msg-out">doodh kitne ka hai?</div>
+                    <div class="msg msg-in">Amul Taaza Toned Milk — 1 L — ₹54</div>
+
+                    <div class="msg msg-out">add milk</div>
+                    <div class="msg msg-in">
+                      <p>Which item should I add to your cart?</p>
+                      <div class="tg-kbd">
+                        <span class="tg-btn">Amul Taaza (500 ml) — ₹28</span>
+                        <span class="tg-btn">Amul Taaza (1 L) — ₹54</span>
+                        <span class="tg-btn">Amul Gold (1 L) — ₹72</span>
+                      </div>
+                    </div>
+
+                    <div class="msg msg-out">show my cart</div>
+                    <div class="msg msg-in">
+                      <p class="msg-lead">Your Swiggy cart:</p>
+                      <p>• Amul Taaza (1 L) × 1 — ₹54</p>
+                      <p class="bill-gap">Item Total: ₹54</p>
+                      <p>Handling Fee: ₹9</p>
+                      <p>Delivery Partner Fee: FREE</p>
+                      <p class="bill-total">To Pay: ₹63</p>
+                    </div>
+
+                    <div class="msg msg-out">clear my cart</div>
+                    <div class="msg msg-in">
+                      <p>Clear all 1 item from your Swiggy cart?</p>
+                      <div class="tg-kbd">
+                        <span class="tg-btn tg-btn-warn">Clear cart</span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="tg-composer" aria-hidden="true">
+                <span class="tg-plus">+</span>
+                <span class="tg-input">Message</span>
+              </div>
+            </div>
+
+            <img class="iphone-frame" src="/static/iPhone.png" alt="">
+          </div>
+          <figcaption class="phone-caption">Example chat preview — real prices and bills always come live from Swiggy.</figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section id="features" class="features">
+      <hr class="divider">
+
+      <article class="feature-row">
+        <div class="feature-copy">
+          <h2>Shop in plain English or Hinglish.</h2>
+          <p>Ask for milk, curd, or bread the way you normally text. Grocer checks Swiggy Instamart live and replies with the real pack size and current price.</p>
+          <ul class="feature-list">
+            <li>Normalizes typos and everyday terms like <em>doodh</em> or <em>dahi</em></li>
+            <li>Never invents products, discounts, or pack sizes</li>
+            <li>Uses your default saved Swiggy address or asks you to pick</li>
+          </ul>
+        </div>
+        <div class="feature-card">
+          <div class="card-bubble card-bubble-out">amul taza 500ml?</div>
+          <div class="card-bubble card-bubble-in">Amul Taaza Toned Milk — 500 ml — ₹28</div>
+        </div>
+      </article>
+
+      <hr class="divider">
+
+      <article class="feature-row feature-row-reverse">
+        <div class="feature-copy">
+          <h2>See the real bill, never a guess.</h2>
+          <p>Ask for your cart anytime and read every fee Swiggy actually returns — item total, handling, delivery, and final amount to pay.</p>
+          <ul class="feature-list">
+            <li>Missing or unavailable fees are flagged honestly</li>
+            <li>Never displays ₹0 or fake partial sums</li>
+            <li>Always reads Swiggy live with no stale cart cache</li>
+          </ul>
+        </div>
+        <div class="feature-card">
+          <div class="card-bill">
+            <div class="card-bill-row"><span>Item Total</span><span>₹54</span></div>
+            <div class="card-bill-row"><span>Handling Fee</span><span>₹9</span></div>
+            <div class="card-bill-row"><span>Delivery Partner Fee</span><span>FREE</span></div>
+            <div class="card-bill-row card-bill-total"><span>To Pay</span><span>₹63</span></div>
+          </div>
+        </div>
+      </article>
+
+      <hr class="divider">
+
+      <article class="feature-row">
+        <div class="feature-copy">
+          <h2>Cart changes you control.</h2>
+          <p>Add or remove one item straight from chat. When multiple brands or sizes match, tap a button instead of letting the bot guess.</p>
+          <ul class="feature-list">
+            <li>Reads your cart before and after every update</li>
+            <li>Clearing the whole cart requires a button tap</li>
+            <li>Never retries uncertain updates blindly</li>
+          </ul>
+        </div>
+        <div class="feature-card">
+          <div class="card-bubble card-bubble-in">Clear all 1 item from your Swiggy cart?</div>
+          <div class="card-pill-btn">Clear cart</div>
+        </div>
+      </article>
+    </section>
+
+    <section id="privacy" class="privacy">
+      <hr class="divider">
+      <div class="privacy-inner">
+        <h2>Private by design. Checkout stays locked.</h2>
+        <p>
+          Your Swiggy connection is linked only after you tap confirm in Telegram and stored encrypted. Temporarily held addresses and order snapshots are removed within 24 hours, and you can disconnect anytime with <code>/disconnect</code>. Live ordering stays turned off during the pilot.
+        </p>
+        <div class="privacy-actions">
+          <a class="btn-primary" href="https://t.me/Grocerr_bot">Open @Grocerr_bot</a>
+        </div>
+      </div>
+    </section>
   </main>
+
+  <footer class="site-footer">
+    <div class="footer-brand">
+      <span class="wordmark">Grocer</span>
+      <span class="footer-status"><span class="status-dot" aria-hidden="true"></span>Pilot live · Checkout locked off</span>
+    </div>
+    <div class="footer-links">
+      <a href="#features">Features</a>
+      <a href="#privacy">Privacy</a>
+      <a href="https://t.me/Grocerr_bot">Telegram</a>
+    </div>
+  </footer>
 </body>
 </html>

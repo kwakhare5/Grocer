@@ -100,33 +100,33 @@ code {
 
 /* Hero */
 .hero {
-  max-width: 980px;
+  max-width: 960px;
   margin: 0 auto;
-  padding: 4.25rem 1.5rem 1.5rem;
+  padding: 2.75rem 1.5rem 1rem;
   text-align: center;
   overflow: hidden;
 }
 
 .hero-title {
   margin: 0 auto;
-  max-width: 18ch;
+  max-width: 19ch;
   font-family: var(--font-serif);
   font-weight: 500;
-  font-size: clamp(2.5rem, 5.6vw, 4.2rem);
-  line-height: 1.08;
+  font-size: clamp(2.1rem, 4.2vw, 3.25rem);
+  line-height: 1.1;
   letter-spacing: -0.025em;
 }
 
 .hero-sub {
-  margin: 1.35rem auto 0;
+  margin: 1rem auto 0;
   max-width: 48ch;
   color: var(--muted);
-  font-size: clamp(1rem, 1.5vw, 1.08rem);
-  line-height: 1.6;
+  font-size: clamp(0.96rem, 1.3vw, 1.04rem);
+  line-height: 1.58;
 }
 
 .hero-actions {
-  margin-top: 2rem;
+  margin-top: 1.5rem;
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
@@ -190,7 +190,7 @@ code {
 /* iPhone mockup — exact 402×874 screen / 450×920 bezel ratio */
 .phone-stage {
   position: relative;
-  margin: 2.5rem auto 0;
+  margin: 1.75rem auto 0;
   display: flex;
   justify-content: center;
   padding-top: 0;
@@ -198,7 +198,7 @@ code {
 
 .phone-wrap {
   margin: 0;
-  width: min(84vw, 376px);
+  width: min(80vw, 330px);
 }
 
 .bezel {
@@ -488,13 +488,13 @@ code {
   border: 0;
   height: 1px;
   background: var(--line);
-  margin: 4.75rem 0;
+  margin: 3.25rem 0;
 }
 
 .feature-row {
   display: grid;
   grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
-  gap: 4rem;
+  gap: 3rem;
   align-items: center;
 }
 
@@ -537,8 +537,8 @@ code {
 
 .feature-card {
   border-radius: 1.25rem;
-  padding: 2.25rem 2rem;
-  min-height: 220px;
+  padding: 2rem 1.75rem;
+  min-height: 195px;
   background: var(--card-bg);
   border: 1px solid var(--card-border);
   display: flex;

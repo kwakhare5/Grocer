@@ -48,9 +48,9 @@ code {
 
 /* Header */
 .site-header {
-  max-width: 1120px;
+  max-width: 1040px;
   margin: 0 auto;
-  padding: 1.25rem 1.5rem;
+  padding: 1.15rem 1.5rem;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -86,7 +86,11 @@ code {
 }
 
 .nav-cta {
-  padding: 0.48rem 1rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 36px;
+  padding: 0 0.95rem;
   border: 1px solid var(--line);
   border-radius: 999px;
   color: var(--ink);
@@ -109,11 +113,11 @@ code {
 
 .hero-title {
   margin: 0 auto;
-  max-width: 19ch;
+  max-width: none;
   font-family: var(--font-serif);
   font-weight: 500;
   font-size: clamp(2.1rem, 4.2vw, 3.25rem);
-  line-height: 1.1;
+  line-height: 1.12;
   letter-spacing: -0.025em;
 }
 
@@ -139,11 +143,13 @@ code {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  min-height: 44px;
   border-radius: 999px;
-  padding: 0.82rem 1.45rem;
+  padding: 0 1.35rem;
   font: inherit;
-  font-size: 0.96rem;
+  font-size: 0.92rem;
   font-weight: 500;
+  line-height: 1;
   cursor: pointer;
   transition: transform 0.15s ease, opacity 0.15s ease, border-color 0.15s ease;
 }
@@ -181,9 +187,9 @@ code {
 }
 
 .status {
-  min-height: 1.4em;
-  margin: 0.85rem 0 0;
-  font-size: 0.9rem;
+  min-height: 1.25em;
+  margin: 0.65rem 0 0;
+  font-size: 0.88rem;
   color: var(--muted);
 }
 

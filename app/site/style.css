@@ -1,15 +1,17 @@
 :root {
-  --paper: #f9fbfd;
-  --surface: #edf3fa;
+  --paper: #f8fafd;
+  --surface: #edf2f8;
   --ink: #162436;
-  --cta: #0088ff;
+  --cta: #0062cc;
+  --cta-hover: #004fa3;
   --muted: #4b5c70;
-  --line: rgba(22, 36, 54, 0.11);
-  --card-bg: #eaf3ff;
-  --card-border: #d4e6ff;
-  --tg-blue: #0088ff;
+  --line: rgba(22, 36, 54, 0.10);
+  --card-bg: #e9f2fc;
+  --card-border: #cfe0f5;
+  --tg-blue: #0062cc;
   --tg-in: #ffffff;
   --tg-bg: #eef4fa;
+  --status-ok: #2b9a66;
   --font-serif: "Lora", Georgia, "Times New Roman", serif;
   --font-sans: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 }
@@ -161,7 +163,8 @@ code {
 }
 
 .btn-primary:hover {
-  opacity: 0.9;
+  background: var(--cta-hover);
+  border-color: var(--cta-hover);
 }
 
 .btn-primary:disabled {
@@ -289,7 +292,7 @@ code {
   background: rgba(255, 255, 255, 0.78);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
-  border: 1px solid rgba(8, 21, 46, 0.06);
+  border: 1px solid rgba(22, 36, 54, 0.06);
 }
 
 .tg-back {
@@ -336,7 +339,7 @@ code {
   width: 2.2cqw;
   height: 2.2cqw;
   border-radius: 50%;
-  background: #239b56;
+  background: var(--status-ok);
   margin-right: 1cqw;
 }
 
@@ -376,7 +379,7 @@ code {
   margin: 0 0 1cqw;
   padding: 1cqw 3cqw;
   border-radius: 999px;
-  background: rgba(8, 21, 46, 0.07);
+  background: rgba(22, 36, 54, 0.07);
   color: var(--muted);
   font-size: 2.7cqw;
   font-weight: 500;
@@ -388,7 +391,7 @@ code {
   border-radius: 4.2cqw;
   font-size: 3.35cqw;
   line-height: 1.38;
-  box-shadow: 0 1px 2px rgba(8, 21, 46, 0.06);
+  box-shadow: 0 1px 2px rgba(22, 36, 54, 0.06);
 }
 
 .msg p {
@@ -434,15 +437,15 @@ code {
   display: block;
   padding: 1.8cqw 2.4cqw;
   border-radius: 2.2cqw;
-  background: rgba(0, 136, 255, 0.1);
-  color: #0066c4;
+  background: rgba(0, 98, 204, 0.10);
+  color: #004a99;
   font-size: 2.95cqw;
   font-weight: 500;
   text-align: center;
 }
 
 .tg-btn-warn {
-  background: rgba(8, 21, 46, 0.09);
+  background: rgba(22, 36, 54, 0.08);
   color: var(--ink);
 }
 
@@ -471,7 +474,7 @@ code {
   padding: 2cqw 3.8cqw;
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.88);
-  color: #8c96a8;
+  color: #6c7c8e;
   font-size: 3.3cqw;
 }
 
@@ -652,7 +655,7 @@ code {
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: #239b56;
+  background: var(--status-ok);
 }
 
 .footer-links {

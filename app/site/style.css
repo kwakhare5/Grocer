@@ -2,13 +2,13 @@
   --paper: #f8fafd;
   --surface: #edf2f8;
   --ink: #162436;
-  --cta: #0062cc;
-  --cta-hover: #004fa3;
+  --cta: #007ae5;
+  --cta-hover: #0068c4;
   --muted: #4b5c70;
   --line: rgba(22, 36, 54, 0.10);
   --card-bg: #e9f2fc;
   --card-border: #cfe0f5;
-  --tg-blue: #0062cc;
+  --tg-blue: #007ae5;
   --tg-in: #ffffff;
   --tg-bg: #eef4fa;
   --status-ok: #2b9a66;
@@ -437,8 +437,8 @@ code {
   display: block;
   padding: 1.8cqw 2.4cqw;
   border-radius: 2.2cqw;
-  background: rgba(0, 98, 204, 0.10);
-  color: #004a99;
+  background: rgba(0, 122, 229, 0.10);
+  color: #005fb3;
   font-size: 2.95cqw;
   font-weight: 500;
   text-align: center;

@@ -248,3 +248,4 @@ The real local journey reached a Telegram product reply with a name, pack size a
     - `python -m ruff check app tests scripts/eval_groq.py` -> `All checks passed!`
   - Telegram live cart-change checks: Karan reported `"done"` after being given the add, remove, and clear test messages (verbatim bot replies and last-item `items: []` confirmation were not pasted in chat).
   - Security reminder: rotate `GROQ_API_KEY` (shared in chat), `GROCER_WEBHOOK_SECRET`, Render API key, and `GROCER_TELEGRAM_TOKEN`.
+- Live Phase 1 follow-up (2026-12-24): Karan confirmed live `/disconnect` and live token refresh / 401 recovery are working in `@Grocerr_bot` (verbatim bot replies were not pasted in chat).

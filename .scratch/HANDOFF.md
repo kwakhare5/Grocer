@@ -18,8 +18,7 @@
 
 ## Open follow-ups (not claimed done)
 - **Security follow-up:** Rotate `GROQ_API_KEY`, `GROCER_WEBHOOK_SECRET`, Render API key, and `GROCER_TELEGRAM_TOKEN` (previously shared in chat/terminal).
-- Pending Phase 1 live checks: live `/disconnect`, live token refresh / 401 recovery.
-- Telegram live cart-change replies: Karan reported `"done"` (verbatim bot replies and last-item `items: []` response were not pasted in chat).
+- Phases 1–4 are all marked `[x]` done in `BUILD-TICKETS.md`.
 
 ## Next step
 - Start **Phase 5: More shopping** (`phases/05-more-shopping.md`) with `/grill-with-docs`.

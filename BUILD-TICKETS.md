@@ -8,7 +8,7 @@ Implementation documents are in `phases/`. Phase 1 captures the agreed flow; lat
 
 Follow the linked checklists; later phases are drafts until grilled and approved.
 
-- [ ] [Phase 1: First journey](phases/01-first-journey.md)
+- [x] [Phase 1: First journey](phases/01-first-journey.md)
 - [x] [Phase 2: Natural conversation](phases/02-natural-conversation.md)
 - [x] [Phase 3: Cart and bill](phases/03-cart-and-bill.md)
 - [x] [Phase 4: Cart changes](phases/04-cart-changes.md)

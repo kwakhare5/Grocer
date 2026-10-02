@@ -1,14 +1,14 @@
 # Phase 2: Natural conversation
 
-**Draft: grill and approve this phase before building.** Depends on the first real journey.
+**Done (2026-12-23):** Local synthetic suite (`160 passed`), Ruff, live paced Groq holdout eval (`14/14`, `write_leaks=0`), and Render deploy (`6bdfbe4`) confirmed in `@Grocerr_bot` are recorded in `STATUS.md`.
 
 ## Ordered checklist
 
-- [ ] **Scope and evaluation:** Agree supported read-only requests, representative holdout examples and pass criteria, including questions that must not become writes. Local proof: cases distinguish asking about quantity from changing it.
-- [ ] **Interpret one request:** Send a synthetic shopping request to the Groq adapter and receive a structured interpretation. Local proof: valid interpretation and provider failure produce distinct outcomes; no action is invoked by the model.
-- [ ] **Validate and ground:** Validate the result in Python against allowed read capabilities and real search data. Local proof: invalid, ambiguous and write-like outputs cannot reach a write path; ask for clarification where needed.
-- [ ] **Respond through the journey:** Connect the validated read to the existing search and format a truthful answer. Local proof: supported, unsupported and failed requests have honest responses.
-- [ ] **Online slice:** After required deployment and messaging approvals, prove one everyday request end to end. Record live versus synthetic results and evaluation costs separately.
+- [x] **Scope and evaluation:** Supported read-only requests and holdout eval agreed; questions about quantity map to `search` while write-like requests stay blocked (`scripts/eval_groq.py`).
+- [x] **Interpret one request:** Groq adapter (`app/conversation.py`) returns strict validated `Interpretation` JSON; provider failures return `provider_error`.
+- [x] **Validate and ground:** Python validates intents, rejects tool/extra fields, blocks personal phone/email contacts before calling Groq, and grounds replies in Swiggy data.
+- [x] **Respond through the journey:** Connected to search with distinct replies for supported, unsupported, blocked, and failed requests.
+- [x] **Online slice:** Deployed `6bdfbe4` to Render (`dep-dclr0uks728c73fv51ug`), passed live Groq eval `14/14 (100.0%)`, and confirmed live in `@Grocerr_bot`.
 
 ## Open for grilling
 

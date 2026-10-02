@@ -1,15 +1,15 @@
 # Phase 4: Cart changes
 
-**Draft: grill and approve this phase before building.** Depends on read-only cart and bill.
+**Done (2026-12-23):** Local synthetic suite (`218 passed`), Ruff, live Swiggy schema probe (removed, `HTTP 404`), paced live Groq eval (`25/25`, `write_leaks=0`), and Render deploy (`b129225`) are recorded in `STATUS.md`. Live checkout remains locked off (`LIVE_CHECKOUT_ENABLED=false`).
 
 ## Ordered checklist
 
-- [ ] **Verify write capabilities:** Identify actual Swiggy product identifiers, quantities and write/error behavior. Agree real-write approval and scope before any account mutation.
-- [ ] **Resolve one item:** Ground a clear request in a real available product and quantity. Local proof: ambiguity, unavailable products and question-only requests never cause writes.
-- [ ] **Add one item:** Implement one explicit add and re-read the cart. Local proof: result displays verified updated cart; failure or uncertain outcome is not reported as success or blindly retried.
-- [ ] **Remove one item:** Implement one clear removal and re-read. Local proof: missing item, invalid quantity and uncertain outcome are handled honestly.
-- [ ] **Clear cart:** Implement clear as its own behavior after agreeing its confirmation. Local proof: no accidental clear and updated cart is read back.
-- [ ] **Online slices:** Obtain separate authorization for each real-account write scope and hosted messaging; prove add, remove and clear incrementally, recording evidence.
+- [x] **Verify write capabilities:** Verified live `update_cart`, `clear_cart`, and `search_products` redacted schemas via temporary read-only probe (then removed; `POST /internal/cart-write-probe` returns `HTTP 404`).
+- [x] **Resolve one item:** Ground clear requests in real in-stock products (`similarProducts` ignored); ambiguity (`ca_` buttons, up to 3), unavailable items, invalid quantities, and `maxQuantity` never cause writes.
+- [x] **Add one item:** Explicit add with read-before/after `get_cart`, preserving existing items, untruncated bill reply, and **Uncertain Write** safety with zero blind retries.
+- [x] **Remove one item:** Cart-first single-item removal (`cr_` buttons when ambiguous), preserving remaining items, `items: []` on last item, and **Uncertain Write** safety.
+- [x] **Clear cart:** Mandatory fresh one-use `cc_` confirmation button (text `"yes"` never clears), re-read verification, and **Uncertain Write** safety.
+- [x] **Online slices:** Deployed to Render (`f83a67b`, cleanup `b129225`), live Groq eval `25/25 (100.0%)`, and Karan reported completing Telegram add/remove/clear checks (verbatim bot replies not pasted in chat).
 
 ## Open for grilling
 

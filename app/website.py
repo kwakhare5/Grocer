@@ -18,6 +18,14 @@ def create_website(*, connect_enabled=False):
     def home():
         return FileResponse(SITE / 'index.html', headers=HEADERS)
 
+    @site.get('/privacy')
+    def privacy():
+        return FileResponse(SITE / 'privacy.html', headers=HEADERS)
+
+    @site.get('/terms')
+    def terms():
+        return FileResponse(SITE / 'terms.html', headers=HEADERS)
+
     @site.post('/connect')
     def connect():
         if not connect_enabled:

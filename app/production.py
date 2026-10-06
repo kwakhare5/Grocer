@@ -10,6 +10,7 @@ from app.confirmed_connections import ConfirmedConnections
 from app.conversation import GroqInterpreter
 from app.local_signin import create_local_app, exchange_code
 from app.pending_connection import PendingConnections
+from app.phase5_probe import register_phase5_probe_route
 from app.telegram_inbox import TelegramInbox
 from app.telegram_polling import telegram_call
 from app.telegram_webhook import create_app as create_webhook
@@ -70,6 +71,7 @@ def create_production_app(settings=None, *, token_exchange=exchange_code, outbou
                              outbound=outbound, disconnect_enabled=True, interpreter=interpreter)
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
     app.router.routes.extend(route for route in webhook.routes if getattr(route, 'path', None) == '/telegram/webhook')
+    register_phase5_probe_route(app, secret, store)
     app.mount('/', website)
     return app
 

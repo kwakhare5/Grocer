@@ -45,7 +45,7 @@ A shopping answer built strictly from current Swiggy data, never invented or rew
 _Avoid_: AI summary, generated price
 
 **Cart Change**:
-Adding or removing one clear item in the Swiggy cart, verified by reading the cart before and after the change.
+Adding or removing one or a few clear items in the Swiggy cart, verified by reading the cart before and after each change.
 _Avoid_: Order, checkout, blind update
 
 **Cart Clear**:

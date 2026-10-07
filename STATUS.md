@@ -249,3 +249,22 @@ The real local journey reached a Telegram product reply with a name, pack size a
   - Telegram live cart-change checks: Karan reported `"done"` after being given the add, remove, and clear test messages (verbatim bot replies and last-item `items: []` confirmation were not pasted in chat).
   - Security reminder: rotate `GROQ_API_KEY` (shared in chat), `GROCER_WEBHOOK_SECRET`, Render API key, and `GROCER_TELEGRAM_TOKEN`.
 - Live Phase 1 follow-up (2026-12-24): Karan confirmed live `/disconnect` and live token refresh / 401 recovery are working in `@Grocerr_bot` (verbatim bot replies were not pasted in chat).
+
+## 2026-12-24: Phase 5 ticket 01 (temporary read-only capability probe)
+
+- Added temporary `POST /internal/phase5-probe` (`app/phase5_probe.py`), registered only when hosted mode is on in `app/production.py`, and synthetic tests in `tests/test_phase5_probe.py`.
+- Local synthetic checks against disposable local PostgreSQL (`grocer-synthetic-hosted-runtime`, `127.0.0.1:56988`):
+  - `python -m ruff check app/phase5_probe.py app/production.py tests/test_phase5_probe.py` -> `All checks passed!`
+  - `python -m pytest tests/test_phase5_probe.py tests/test_instamart_client.py tests/test_production.py -q` -> `25 passed in 1.11s`
+- Online probe proof (Render deploy `dep-dcm9siv40ujc73a73jf0`, commit `e6798fa`, zero `tools/call`, zero writes, no secrets or personal data printed):
+  - `POST /internal/phase5-probe` (without secret) -> `HTTP 403`.
+  - `POST /internal/phase5-probe` (with secret) -> `status: "ok"`, `tools_called: false`, `tool_count: 17`.
+  - All 17 advertised Swiggy Instamart MCP tools:
+    - **Catalog & cart read:** `search_products`, `your_go_to_items` (required: `addressId`; optional: `offset`), `get_cart`
+    - **Cart write:** `update_cart`, `clear_cart`, `add_gift_pack_to_cart` (required: `intent`; optional: `selectedAddressId`, `latitude`, `longitude`, `people`, `budget`)
+    - **Addresses:** `get_addresses` (optional: `page`, `pageSize`, `explicitAddressId`, `selectedAddressId`, `latitude`, `longitude`), `create_address`, `delete_address`
+    - **Orders & tracking (read):** `get_orders` (optional: `count`, `orderType`, `activeOnly`, `cursor`), `track_order` (required: `orderId`, `lat`, `lng`), `get_delivery_status` (required: `orderId`, `addressId`)
+    - **Checkout & payments (locked until Phase 7):** `get_payment_options`, `checkout`, `check_payment_status`, `confirm_order`
+    - **Tool error feedback:** `report_error` (required: `tool`, `errorMessage`; optional: `domain`, `flowDescription`, `toolContext`, `userNotes`)
+  - Confirmed **not advertised** by Swiggy MCP: customer support / refunds / order cancellation, native reorder, address edit/update.
+  - Note: Temporary probe route stays deployed until Ticket 04 deletes it.

@@ -4,13 +4,13 @@
 
 **Blocked by:** None (can start immediately; `update_cart` and `search_products` schemas are already verified in `STATUS.md`).
 
-**Status:** ready-for-agent
+**Status:** done (local synthetic proof; live multi-item check gated in Ticket 04)
 
-- [ ] **Interpretation** supports 1–3 items for `cart_add` (defaulting omitted per-item quantities to `1`), keeps single-item Phase 4 behavior working, routes 4+ items to **Clarification** asking to split, rejects invalid/fractional/zero/negative per-item quantities, and refuses mixed intents (`add + remove`, `add + clear`, `add + checkout`) with zero writes.
-- [ ] In-memory cart-choice storage expires tokens independently after 10 minutes without overwriting still-valid buttons from other items in the same message; tapping one unclear item's button leaves other unclear items' buttons valid and re-reads the live cart before updating so both edits stick.
-- [ ] Read-before-write calls fresh `get_cart` once and refuses the entire batch if any existing cart item lacks required write identifiers.
-- [ ] Clear in-stock matches are summed when two items resolve to the same `spinId`, validated against `maxQuantity`, and sent in **one** batched `update_cart` call preserving all existing cart items.
-- [ ] Partial results apply clear items right away, show clearly labeled `ca_` buttons (up to 3 options per unclear item, `callback_data` within 64 bytes) for ambiguous items, and note unavailable/out-of-stock items honestly.
-- [ ] Reply includes a concise grounded per-item status summary plus the full untruncated verified cart and bill from a fresh post-write `get_cart`.
-- [ ] Failed write, timeout, malformed response, or failed post-write `get_cart` returns an **Uncertain Write** reply with zero blind retries and omits follow-up write buttons.
-- [ ] Existing single-item add/remove/clear tests and new multi-item synthetic tests (disposable PostgreSQL + boundary fakes) plus targeted Ruff pass locally.
+- [x] **Interpretation** supports 1–3 items for `cart_add` (defaulting omitted per-item quantities to `1`), keeps single-item Phase 4 behavior working, routes 4+ items to **Clarification** asking to split, rejects invalid/fractional/zero/negative per-item quantities, and refuses mixed intents (`add + remove`, `add + clear`, `add + checkout`) with zero writes.
+- [x] In-memory cart-choice storage expires tokens independently after 10 minutes without overwriting still-valid buttons from other items in the same message; tapping one unclear item's button leaves other unclear items' buttons valid and re-reads the live cart before updating so both edits stick.
+- [x] Read-before-write calls fresh `get_cart` once and refuses the entire batch if any existing cart item lacks required write identifiers.
+- [x] Clear in-stock matches are summed when two items resolve to the same `spinId`, validated against `maxQuantity`, and sent in **one** batched `update_cart` call preserving all existing cart items.
+- [x] Partial results apply clear items right away, show clearly labeled `ca_` buttons (up to 3 options per unclear item, `callback_data` within 64 bytes) for ambiguous items, and note unavailable/out-of-stock items honestly.
+- [x] Reply includes a concise grounded per-item status summary plus the full untruncated verified cart and bill from a fresh post-write `get_cart`.
+- [x] Failed write, timeout, malformed response, or failed post-write `get_cart` returns an **Uncertain Write** reply with zero blind retries and omits follow-up write buttons.
+- [x] Existing single-item add/remove/clear tests and new multi-item synthetic tests (disposable PostgreSQL + boundary fakes) plus targeted Ruff pass locally.

@@ -130,7 +130,7 @@ def test_unambiguous_add_preserves_existing_items_and_increments_quantity(local_
     updated_milk = dict(existing_milk, quantity=2, discountedFinalPrice=140)
     calls = install_cart_boundary(
         monkeypatch,
-        groq_obj={'intent': 'cart_add', 'query': 'Amul Taaza 1L', 'quantity': None, 'prompt': None},
+        groq_obj={'intent': 'cart_add', 'query': 'Amul Taaza 1L', 'quantity': None, 'prompt': None, 'items': None},
         products=[_product('spin-milk', 'sku-milk', 'Amul Taaza', '1 L', 70, max_qty=6)],
         cart_sequence=[
             _cart_payload([existing_bread, existing_milk]),
@@ -177,7 +177,7 @@ def test_ambiguous_add_shows_up_to_three_buttons_and_tap_sends_full_reply(local_
     }
     calls = install_cart_boundary(
         monkeypatch,
-        groq_obj={'intent': 'cart_add', 'query': 'milk', 'quantity': 2, 'prompt': None},
+        groq_obj={'intent': 'cart_add', 'query': 'milk', 'quantity': 2, 'prompt': None, 'items': None},
         products=[
             _product('spin-1', 'sku-1', 'Amul Taaza', '500 ml', 28),
             _product('spin-2', 'sku-2', 'Amul Gold', '1 L', 72),
@@ -219,7 +219,7 @@ def test_ambiguous_add_shows_up_to_three_buttons_and_tap_sends_full_reply(local_
 def test_ambiguous_address_on_add_prompts_before_search(local_test_dsn, monkeypatch):
     calls = install_cart_boundary(
         monkeypatch,
-        groq_obj={'intent': 'cart_add', 'query': 'curd', 'quantity': 1, 'prompt': None},
+        groq_obj={'intent': 'cart_add', 'query': 'curd', 'quantity': 1, 'prompt': None, 'items': None},
         addresses={
             'addresses': [
                 {'id': 'addr-home', 'addressLine': 'Home'},
@@ -254,7 +254,7 @@ def test_ambiguous_address_on_add_prompts_before_search(local_test_dsn, monkeypa
 def test_refuses_write_on_no_match_similar_only_max_qty_or_incomplete_existing_cart(local_test_dsn, monkeypatch):
     calls = install_cart_boundary(
         monkeypatch,
-        groq_obj={'intent': 'cart_add', 'query': 'rare milk', 'quantity': 1, 'prompt': None},
+        groq_obj={'intent': 'cart_add', 'query': 'rare milk', 'quantity': 1, 'prompt': None, 'items': None},
         products=[],
         similar_products=[_product('spin-sim', 'sku-sim', 'Other Milk', '1 L', 60)],
     )
@@ -265,7 +265,7 @@ def test_refuses_write_on_no_match_similar_only_max_qty_or_incomplete_existing_c
 
     calls = install_cart_boundary(
         monkeypatch,
-        groq_obj={'intent': 'cart_add', 'query': 'milk', 'quantity': 3, 'prompt': None},
+        groq_obj={'intent': 'cart_add', 'query': 'milk', 'quantity': 3, 'prompt': None, 'items': None},
         products=[_product('spin-m', 'sku-m', 'Amul Milk', '1 L', 70, max_qty=4)],
         cart_sequence=[_cart_payload([{
             'spinId': 'spin-m', 'skuId': 'sku-m',
@@ -279,7 +279,7 @@ def test_refuses_write_on_no_match_similar_only_max_qty_or_incomplete_existing_c
 
     calls = install_cart_boundary(
         monkeypatch,
-        groq_obj={'intent': 'cart_add', 'query': 'milk', 'quantity': 1, 'prompt': None},
+        groq_obj={'intent': 'cart_add', 'query': 'milk', 'quantity': 1, 'prompt': None, 'items': None},
         products=[_product('spin-m', 'sku-m', 'Amul Milk', '1 L', 70)],
         cart_sequence=[_cart_payload([{'itemName': 'Mystery Item', 'quantity': 1}])],
     )
@@ -291,7 +291,7 @@ def test_refuses_write_on_no_match_similar_only_max_qty_or_incomplete_existing_c
 def test_uncertain_write_on_error_or_failed_reread_never_retries(local_test_dsn, monkeypatch):
     calls = install_cart_boundary(
         monkeypatch,
-        groq_obj={'intent': 'cart_add', 'query': 'milk', 'quantity': 1, 'prompt': None},
+        groq_obj={'intent': 'cart_add', 'query': 'milk', 'quantity': 1, 'prompt': None, 'items': None},
         products=[_product('spin-m', 'sku-m', 'Amul Milk', '1 L', 70)],
         cart_sequence=[_cart_payload([])],
         on_update=lambda _args, rid: swiggy_result({'isError': True}, rid),
@@ -303,7 +303,7 @@ def test_uncertain_write_on_error_or_failed_reread_never_retries(local_test_dsn,
 
     calls = install_cart_boundary(
         monkeypatch,
-        groq_obj={'intent': 'cart_add', 'query': 'milk', 'quantity': 1, 'prompt': None},
+        groq_obj={'intent': 'cart_add', 'query': 'milk', 'quantity': 1, 'prompt': None, 'items': None},
         products=[_product('spin-m', 'sku-m', 'Amul Milk', '1 L', 70)],
         cart_sequence=[_cart_payload([]), TimeoutError('slow cart read')],
     )
@@ -313,7 +313,7 @@ def test_uncertain_write_on_error_or_failed_reread_never_retries(local_test_dsn,
 
     calls = install_cart_boundary(
         monkeypatch,
-        groq_obj={'intent': 'cart_add', 'query': 'milk', 'quantity': 1, 'prompt': None},
+        groq_obj={'intent': 'cart_add', 'query': 'milk', 'quantity': 1, 'prompt': None, 'items': None},
         products=[_product('spin-m', 'sku-m', 'Amul Milk', '1 L', 70)],
         cart_sequence=[_cart_payload([])],
         on_update=lambda _args, rid: swiggy_result({'structuredContent': {'success': False}}, rid),

@@ -9,7 +9,7 @@ from urllib.error import HTTPError, URLError
 import psycopg
 from cryptography.fernet import InvalidToken
 
-from app.conversation import MAX_QUANTITY
+from app.conversation import MAX_MULTI_ITEMS, MAX_QUANTITY
 from app.instamart_client import InstamartClient, SwiggyAuthError, SwiggyRateLimitError
 from app.instamart_results import (
     SwiggyToolError,
@@ -48,7 +48,7 @@ class Shopping:
         self._choices = {}
         self._timer = None
         self._cart_choices = {}
-        self._cart_timer = None
+        self._cart_timers = {}
         self._refresh_lock = threading.Lock()
 
     def _clear(self, generation):
@@ -57,24 +57,28 @@ class Shopping:
                 self._choices = {}
                 self._timer = None
 
-    def _clear_cart_choices(self, generation):
+    def _clear_cart_group(self, group_id, generation):
         with self._lock:
-            if self._cart_timer is generation:
-                self._cart_choices = {}
-                self._cart_timer = None
+            if self._cart_timers.get(group_id) is generation:
+                self._cart_timers.pop(group_id, None)
+                self._cart_choices = {
+                    key: entry for key, entry in self._cart_choices.items() if entry[0] != group_id
+                }
 
     def _store_cart_choices(self, entries):
+        group_id = secrets.token_urlsafe(8)
         with self._lock:
-            if self._cart_timer is not None:
-                self._cart_timer.cancel()
-            self._cart_choices = dict(entries)
-            timer = threading.Timer(600, lambda: self._clear_cart_choices(timer))
+            timer = threading.Timer(600, lambda: self._clear_cart_group(group_id, timer))
             timer.daemon = True
-            self._cart_timer = timer
+            self._cart_timers[group_id] = timer
+            for key, payload in entries.items():
+                self._cart_choices[key] = (group_id, payload)
             try:
                 timer.start()
             except (OSError, RuntimeError):
-                self._cart_choices = {}
+                self._cart_timers.pop(group_id, None)
+                for key in entries:
+                    self._cart_choices.pop(key, None)
                 raise
 
     def _connection(self, expected_snapshot=None):
@@ -161,6 +165,8 @@ class Shopping:
             if outcome.kind == 'cart_lookup':
                 return self.cart(), None
             if outcome.kind == 'cart_add':
+                if outcome.items is not None:
+                    return self.add_many(outcome.items)
                 return self.add(outcome.query, outcome.quantity or 1)
             if outcome.kind == 'cart_remove':
                 return self.remove(outcome.query, outcome.quantity)
@@ -289,21 +295,182 @@ class Shopping:
         except (SwiggyToolError, URLError, OSError, TimeoutError, psycopg.Error, InvalidToken, ValueError, RuntimeError):
             return 'Could not check your addresses right now. Nothing was added.', None
 
+    def add_many(self, items):
+        if not items or len(items) > MAX_MULTI_ITEMS:
+            return f'Please send up to {MAX_MULTI_ITEMS} items at a time.', None
+        normalized = []
+        for query, raw_qty in items:
+            qty = 1 if raw_qty is None else raw_qty
+            if type(qty) is not int or not (1 <= qty <= MAX_QUANTITY):
+                return f'Please choose a whole quantity between 1 and {MAX_QUANTITY}.', None
+            normalized.append((query, qty))
+        try:
+            snapshot, addresses = self._call('get_addresses', {}, with_snapshot=True)
+            choices = address_choices(addresses)
+            if not choices:
+                return 'Add a delivery address in Swiggy first.', None
+            selected = select_address(addresses)
+            if selected:
+                return self._resolve_and_add_many(normalized, selected, snapshot)
+            entries = {}
+            buttons = []
+            expiry = time.monotonic() + 600
+            for address_id, label in choices:
+                key = 'ca_' + secrets.token_urlsafe(16)
+                entries[key] = ('add_many_address', expiry, tuple(normalized), address_id, snapshot)
+                buttons.append([{'text': label[:60], 'callback_data': key}])
+            self._store_cart_choices(entries)
+            return 'Choose a delivery address before adding to your cart:', {'inline_keyboard': buttons}
+        except ChoiceExpired:
+            return 'Connection changed. Nothing was added — please try again.', None
+        except ReconnectRequired:
+            return 'Please sign in to Swiggy again. Nothing was added.', None
+        except SwiggyRateLimitError as exc:
+            return _rate_limit_message(exc), None
+        except (SwiggyToolError, URLError, OSError, TimeoutError, psycopg.Error, InvalidToken, ValueError, RuntimeError):
+            return 'Could not check your addresses right now. Nothing was added.', None
+
+    def _resolve_and_add_many(self, normalized_items, address_id, snapshot):
+        try:
+            cart_env = self._call('get_cart', {}, expected_snapshot=snapshot)
+            existing = cart_write_items(cart_env)
+        except ChoiceExpired:
+            return 'Connection changed. Nothing was added — please try again.', None
+        except ReconnectRequired:
+            return 'Please sign in to Swiggy again. Nothing was added.', None
+        except SwiggyRateLimitError as exc:
+            return _rate_limit_message(exc), None
+        except (SwiggyToolError, URLError, OSError, TimeoutError, psycopg.Error, InvalidToken, ValueError):
+            return 'Could not read your cart safely before adding. Nothing was changed.', None
+
+        ready_by_spin = {}
+        ambiguous = []
+        skipped_lines = []
+        for query, qty in normalized_items:
+            try:
+                result = self._call('search_products', {'query': query, 'addressId': address_id}, expected_snapshot=snapshot)
+                candidates = product_candidates(result, limit=3)
+            except ChoiceExpired:
+                return 'Connection changed. Nothing was added — please try again.', None
+            except ReconnectRequired:
+                return 'Please sign in to Swiggy again. Nothing was added.', None
+            except SwiggyRateLimitError as exc:
+                return _rate_limit_message(exc), None
+            except (SwiggyToolError, URLError, OSError, TimeoutError, psycopg.Error, InvalidToken, ValueError):
+                skipped_lines.append(f'- Could not search for "{query}".')
+                continue
+            if not candidates:
+                skipped_lines.append(f'- No available match for "{query}".')
+                continue
+            if len(candidates) == 1:
+                cand = candidates[0]
+                if cand.spin_id in ready_by_spin:
+                    prev_cand, prev_qty = ready_by_spin[cand.spin_id]
+                    ready_by_spin[cand.spin_id] = (prev_cand, prev_qty + qty)
+                else:
+                    ready_by_spin[cand.spin_id] = (cand, qty)
+                continue
+            ambiguous.append((query, qty, candidates))
+
+        existing_by_spin = {item['spinId']: item for item in existing}
+        checked_ready = {}
+        added_lines = []
+        for spin_id, (cand, add_qty) in ready_by_spin.items():
+            existing_item = existing_by_spin.get(spin_id)
+            existing_qty = existing_item['quantity'] if existing_item is not None else 0
+            max_q = cand.max_quantity or (existing_item['maxQuantity'] if existing_item is not None else None)
+            if max_q is not None and existing_qty + add_qty > max_q:
+                skipped_lines.append(
+                    f'- Cannot add {add_qty} of {cand.name} ({cand.pack}) — Swiggy allows at most {max_q}.'
+                )
+                continue
+            checked_ready[spin_id] = (cand, add_qty)
+            added_lines.append(f'- Added {cand.name} ({cand.pack}) × {add_qty}.')
+
+        summary_lines = added_lines + skipped_lines
+        if ambiguous:
+            for query, _qty, _candidates in ambiguous:
+                summary_lines.append(f'- Please pick which "{query}" to add below.')
+
+        if checked_ready:
+            payload_items = []
+            handled = set()
+            for item in existing:
+                item_qty = item['quantity']
+                if item['spinId'] in checked_ready:
+                    item_qty += checked_ready[item['spinId']][1]
+                    handled.add(item['spinId'])
+                payload_items.append(cart_item_arg(item['spinId'], item_qty, item['skuId']))
+            for spin_id, (cand, add_qty) in checked_ready.items():
+                if spin_id not in handled:
+                    payload_items.append(cart_item_arg(cand.spin_id, add_qty, cand.sku_id))
+            args = {'items': payload_items}
+            if isinstance(address_id, str) and address_id:
+                args['selectedAddressId'] = address_id
+            succeeded = [False]
+
+            def format_multi(cart_text):
+                succeeded[0] = True
+                return '\n'.join(summary_lines) + '\n\n' + cart_text
+
+            reply_text = self._dispatch_and_reread(
+                'update_cart',
+                args,
+                snapshot,
+                unchanged='Nothing was added',
+                uncertain='I could not confirm that cart update with Swiggy. Please check your cart before trying again.',
+                reread_failed=(
+                    'I sent the update to Swiggy, but could not re-read your cart to confirm it. '
+                    'Please check your cart before trying again.'
+                ),
+                format_cart_reply=format_multi,
+            )
+            if not succeeded[0]:
+                return reply_text, None
+        else:
+            cart_text = format_cart(cart_env)
+            reply_text = ('\n'.join(summary_lines) + '\n\n' + cart_text) if summary_lines else cart_text
+
+        if not ambiguous:
+            return reply_text, None
+
+        buttons = []
+        expiry = time.monotonic() + 600
+        try:
+            for query, qty, candidates in ambiguous:
+                entries = {}
+                prefix = query[:18].strip()
+                for candidate in candidates:
+                    key = 'ca_' + secrets.token_urlsafe(16)
+                    entries[key] = ('add_item', expiry, candidate, qty, address_id, snapshot)
+                    label = f'{prefix}: {candidate.name} ({candidate.pack}) — ₹{candidate.price:g}'
+                    buttons.append([{'text': label[:60], 'callback_data': key}])
+                self._store_cart_choices(entries)
+        except (OSError, RuntimeError):
+            return reply_text + '\n\nCould not prepare selection buttons right now.', None
+        return reply_text, {'inline_keyboard': buttons}
+
     def choose_cart_action(self, key):
         with self._lock:
-            choice = self._cart_choices.get(key)
-            if choice is None:
+            stored = self._cart_choices.get(key)
+            if stored is None:
                 return 'That choice expired. Nothing was changed — please try again.', None
-            self._cart_choices = {}
-            if self._cart_timer is not None:
-                self._cart_timer.cancel()
-                self._cart_timer = None
+            group_id, choice = stored
+            self._cart_choices = {
+                k: v for k, v in self._cart_choices.items() if v[0] != group_id
+            }
+            timer = self._cart_timers.pop(group_id, None)
+            if timer is not None:
+                timer.cancel()
         if time.monotonic() >= choice[1]:
             return 'That choice expired. Nothing was changed — please try again.', None
         kind = choice[0]
         if kind == 'add_address':
             _, _, query, qty, address_id, snapshot = choice
             return self._resolve_and_add(query, qty, address_id, snapshot)
+        if kind == 'add_many_address':
+            _, _, items, address_id, snapshot = choice
+            return self._resolve_and_add_many(items, address_id, snapshot)
         if kind == 'add_item':
             _, _, candidate, qty, address_id, snapshot = choice
             return self._apply_add(candidate, qty, address_id, snapshot), None

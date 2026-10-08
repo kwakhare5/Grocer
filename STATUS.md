@@ -268,3 +268,13 @@ The real local journey reached a Telegram product reply with a name, pack size a
     - **Tool error feedback:** `report_error` (required: `tool`, `errorMessage`; optional: `domain`, `flowDescription`, `toolContext`, `userNotes`)
   - Confirmed **not advertised** by Swiggy MCP: customer support / refunds / order cancellation, native reorder, address edit/update.
   - Note: Temporary probe route stays deployed until Ticket 04 deletes it.
+
+## 2026-12-24: Phase 5 ticket 02 (multi-item cart add, up to 3 items — local synthetic)
+
+- Extended `app/conversation.py` strict JSON schema with nullable `items` (`MAX_MULTI_ITEMS = 3`) for `cart_add`/`cart_remove`; 4+ items route to **Clarification**, single-element `items` normalizes cleanly, invalid quantities and mixed intents fail safely.
+- Upgraded `app/shopping.py` cart-choice storage to per-group independent 10-minute expiry (`_cart_timers`), so tapping one ambiguous item's `ca_` button leaves other ambiguous items' buttons usable.
+- Added `add_many()` / `_resolve_and_add_many()` combining all clear in-stock matches into **one** batched `update_cart` call preserving existing cart items, summing duplicate `spinId`s before `maxQuantity` checks, omitting follow-up buttons on **Uncertain Write**, and returning full untruncated cart + bill.
+- Synthetic checks against disposable local PostgreSQL (`grocer-synthetic-hosted-runtime`, `127.0.0.1:56988`):
+  - `python -m ruff check app/conversation.py app/shopping.py tests/test_cart_add_multi.py tests/test_conversation.py tests/test_cart_add.py tests/test_cart_remove.py tests/test_cart_clear.py tests/test_conversation_routing.py tests/test_cart_lookup.py` -> `All checks passed!`
+  - Targeted pytest (`test_cart_add_multi`, `test_cart_add`, `test_cart_remove`, `test_cart_clear`, `test_conversation`, `test_conversation_routing`, `test_cart_lookup`, `test_telegram_transport`) -> `119 passed` + 1 fixed fixture re-run (`tests/test_cart_lookup.py` -> `13 passed in 1.09s`); all 120 targeted tests green.
+- No push, deploy, or real Swiggy write executed for Ticket 02.

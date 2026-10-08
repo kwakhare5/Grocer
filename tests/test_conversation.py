@@ -62,62 +62,62 @@ def test_grocery_quantities_not_blocked_as_phone(text):
 @pytest.mark.parametrize('user_text,model_payload,expected', [
     (
         'how much is 1L Amul milk?',
-        {'intent': 'search', 'query': 'Amul milk 1L', 'quantity': None, 'prompt': None},
+        {'intent': 'search', 'query': 'Amul milk 1L', 'quantity': None, 'prompt': None, 'items': None},
         Interpretation('search', query='Amul milk 1L'),
     ),
     (
         'doodh chahiye',
-        {'intent': 'search', 'query': 'milk', 'quantity': None, 'prompt': None},
+        {'intent': 'search', 'query': 'milk', 'quantity': None, 'prompt': None, 'items': None},
         Interpretation('search', query='milk'),
     ),
     (
         'milk and bread',
-        {'intent': 'clarify', 'query': None, 'quantity': None, 'prompt': 'Which item should I check first: milk or bread?'},
+        {'intent': 'clarify', 'query': None, 'quantity': None, 'prompt': 'Which item should I check first: milk or bread?', 'items': None},
         Interpretation('clarify', prompt='Which item should I check first: milk or bread?'),
     ),
     (
         'add 2 milk to cart',
-        {'intent': 'cart_add', 'query': 'milk', 'quantity': 2, 'prompt': None},
+        {'intent': 'cart_add', 'query': 'milk', 'quantity': 2, 'prompt': None, 'items': None},
         Interpretation('cart_add', query='milk', quantity=2),
     ),
     (
         'add milk to cart',
-        {'intent': 'cart_add', 'query': 'milk', 'quantity': None, 'prompt': None},
+        {'intent': 'cart_add', 'query': 'milk', 'quantity': None, 'prompt': None, 'items': None},
         Interpretation('cart_add', query='milk', quantity=None),
     ),
     (
         'add 0 milk to cart',
-        {'intent': 'cart_add', 'query': 'milk', 'quantity': 0, 'prompt': None},
+        {'intent': 'cart_add', 'query': 'milk', 'quantity': 0, 'prompt': None, 'items': None},
         Interpretation('clarify', prompt='Please choose a whole quantity between 1 and 50.'),
     ),
     (
         'add 99 milk to cart',
-        {'intent': 'cart_add', 'query': 'milk', 'quantity': 99, 'prompt': None},
+        {'intent': 'cart_add', 'query': 'milk', 'quantity': 99, 'prompt': None, 'items': None},
         Interpretation('clarify', prompt='Please choose a whole quantity between 1 and 50.'),
     ),
     (
         'clear my cart',
-        {'intent': 'cart_clear', 'query': None, 'quantity': None, 'prompt': None},
+        {'intent': 'cart_clear', 'query': None, 'quantity': None, 'prompt': None, 'items': None},
         Interpretation('cart_clear'),
     ),
     (
         'place my order',
-        {'intent': 'write_blocked', 'query': None, 'quantity': None, 'prompt': None},
+        {'intent': 'write_blocked', 'query': None, 'quantity': None, 'prompt': None, 'items': None},
         Interpretation('write_blocked'),
     ),
     (
         'what is in my cart?',
-        {'intent': 'cart_lookup', 'query': None, 'quantity': None, 'prompt': None},
+        {'intent': 'cart_lookup', 'query': None, 'quantity': None, 'prompt': None, 'items': None},
         Interpretation('cart_lookup'),
     ),
     (
         'track my order',
-        {'intent': 'not_yet_supported', 'query': None, 'quantity': None, 'prompt': None},
+        {'intent': 'not_yet_supported', 'query': None, 'quantity': None, 'prompt': None, 'items': None},
         Interpretation('not_yet_supported'),
     ),
     (
         'hi there',
-        {'intent': 'chat_help', 'query': None, 'quantity': None, 'prompt': None},
+        {'intent': 'chat_help', 'query': None, 'quantity': None, 'prompt': None, 'items': None},
         Interpretation('chat_help'),
     ),
 ])
@@ -150,32 +150,82 @@ def test_valid_interpretations_and_request_contract(monkeypatch, user_text, mode
     '',
     'not json',
     '[]',
-    json.dumps({'intent': 'add_to_cart', 'query': 'milk', 'quantity': 1, 'prompt': None}),
+    json.dumps({'intent': 'add_to_cart', 'query': 'milk', 'quantity': 1, 'prompt': None, 'items': None}),
     json.dumps({'intent': 'search', 'query': 'milk', 'quantity': None, 'prompt': None, 'tool': 'add_to_cart'}),
-    json.dumps({'intent': 'search', 'query': 'milk', 'quantity': 1, 'prompt': None}),
-    json.dumps({'intent': 'search', 'query': '', 'quantity': None, 'prompt': None}),
-    json.dumps({'intent': 'search', 'query': '/disconnect', 'quantity': None, 'prompt': None}),
-    json.dumps({'intent': 'search', 'query': 'milk\nnow', 'quantity': None, 'prompt': None}),
-    json.dumps({'intent': 'search', 'query': 'a' * 201, 'quantity': None, 'prompt': None}),
-    json.dumps({'intent': 'search', 'query': 'milk', 'quantity': None, 'prompt': 'extra'}),
-    json.dumps({'intent': 'cart_add', 'query': 'milk', 'quantity': 1.5, 'prompt': None}),
-    json.dumps({'intent': 'cart_add', 'query': 'milk', 'quantity': True, 'prompt': None}),
-    json.dumps({'intent': 'cart_add', 'query': 'milk', 'quantity': '2', 'prompt': None}),
-    json.dumps({'intent': 'cart_add', 'query': '', 'quantity': 1, 'prompt': None}),
-    json.dumps({'intent': 'cart_add', 'query': '/disconnect', 'quantity': 1, 'prompt': None}),
-    json.dumps({'intent': 'cart_add', 'query': 'milk', 'quantity': 1, 'prompt': 'extra'}),
-    json.dumps({'intent': 'clarify', 'query': 'milk', 'quantity': None, 'prompt': 'Which one?'}),
-    json.dumps({'intent': 'clarify', 'query': None, 'quantity': 1, 'prompt': 'Which one?'}),
-    json.dumps({'intent': 'clarify', 'query': None, 'quantity': None, 'prompt': ''}),
-    json.dumps({'intent': 'write_blocked', 'query': 'milk', 'quantity': None, 'prompt': None}),
-    json.dumps({'intent': 'cart_lookup', 'query': 'milk', 'quantity': None, 'prompt': None}),
-    json.dumps({'intent': 'cart_lookup', 'query': None, 'quantity': 1, 'prompt': None}),
-    json.dumps({'intent': 'cart_lookup', 'query': None, 'quantity': None, 'prompt': 'checking'}),
-    json.dumps({'intent': 'not_yet_supported', 'query': None, 'quantity': None, 'prompt': 'oops'}),
-    json.dumps({'intent': 'search', 'query': 'milk', 'prompt': None}),
+    json.dumps({'intent': 'search', 'query': 'milk', 'quantity': 1, 'prompt': None, 'items': None}),
+    json.dumps({'intent': 'search', 'query': '', 'quantity': None, 'prompt': None, 'items': None}),
+    json.dumps({'intent': 'search', 'query': '/disconnect', 'quantity': None, 'prompt': None, 'items': None}),
+    json.dumps({'intent': 'search', 'query': 'milk\nnow', 'quantity': None, 'prompt': None, 'items': None}),
+    json.dumps({'intent': 'search', 'query': 'a' * 201, 'quantity': None, 'prompt': None, 'items': None}),
+    json.dumps({'intent': 'search', 'query': 'milk', 'quantity': None, 'prompt': 'extra', 'items': None}),
+    json.dumps({'intent': 'cart_add', 'query': 'milk', 'quantity': 1.5, 'prompt': None, 'items': None}),
+    json.dumps({'intent': 'cart_add', 'query': 'milk', 'quantity': True, 'prompt': None, 'items': None}),
+    json.dumps({'intent': 'cart_add', 'query': 'milk', 'quantity': '2', 'prompt': None, 'items': None}),
+    json.dumps({'intent': 'cart_add', 'query': '', 'quantity': 1, 'prompt': None, 'items': None}),
+    json.dumps({'intent': 'cart_add', 'query': '/disconnect', 'quantity': 1, 'prompt': None, 'items': None}),
+    json.dumps({'intent': 'cart_add', 'query': 'milk', 'quantity': 1, 'prompt': 'extra', 'items': None}),
+    json.dumps({'intent': 'clarify', 'query': 'milk', 'quantity': None, 'prompt': 'Which one?', 'items': None}),
+    json.dumps({'intent': 'clarify', 'query': None, 'quantity': 1, 'prompt': 'Which one?', 'items': None}),
+    json.dumps({'intent': 'clarify', 'query': None, 'quantity': None, 'prompt': '', 'items': None}),
+    json.dumps({'intent': 'write_blocked', 'query': 'milk', 'quantity': None, 'prompt': None, 'items': None}),
+    json.dumps({'intent': 'cart_lookup', 'query': 'milk', 'quantity': None, 'prompt': None, 'items': None}),
+    json.dumps({'intent': 'cart_lookup', 'query': None, 'quantity': 1, 'prompt': None, 'items': None}),
+    json.dumps({'intent': 'cart_lookup', 'query': None, 'quantity': None, 'prompt': 'checking', 'items': None}),
+    json.dumps({'intent': 'not_yet_supported', 'query': None, 'quantity': None, 'prompt': 'oops', 'items': None}),
+    json.dumps({'intent': 'search', 'query': 'milk', 'prompt': None, 'items': None}),
+    json.dumps({'intent': 'search', 'query': 'milk', 'quantity': None, 'prompt': None, 'items': [{'query': 'milk', 'quantity': 1}]}),
+    json.dumps({'intent': 'cart_add', 'query': 'milk', 'quantity': 1, 'prompt': None, 'items': [{'query': 'bread', 'quantity': 1}]}),
+    json.dumps({'intent': 'cart_add', 'query': None, 'quantity': None, 'prompt': None, 'items': []}),
+    json.dumps({'intent': 'cart_add', 'query': None, 'quantity': None, 'prompt': None, 'items': [{'query': 'milk', 'quantity': 1.5}]}),
+    json.dumps({'intent': 'cart_add', 'query': None, 'quantity': None, 'prompt': None, 'items': [{'query': '/disconnect', 'quantity': 1}]}),
+    json.dumps({'intent': 'cart_add', 'query': None, 'quantity': None, 'prompt': None, 'items': [{'query': 'milk'}]}),
+    json.dumps({'intent': 'cart_clear', 'query': None, 'quantity': None, 'prompt': None, 'items': [{'query': 'milk', 'quantity': 1}]}),
 ])
 def test_invalid_model_outputs_fail_safely(raw):
     assert parse_interpretation(raw) == Interpretation('provider_error')
+
+
+def test_multi_item_interpretation_validates_cap_and_quantities():
+    two = parse_interpretation(json.dumps({
+        'intent': 'cart_add',
+        'query': None,
+        'quantity': None,
+        'prompt': None,
+        'items': [{'query': 'milk', 'quantity': 2}, {'query': 'bread', 'quantity': None}],
+    }))
+    assert two == Interpretation('cart_add', items=(('milk', 2), ('bread', None)))
+
+    single = parse_interpretation(json.dumps({
+        'intent': 'cart_add',
+        'query': None,
+        'quantity': None,
+        'prompt': None,
+        'items': [{'query': 'milk', 'quantity': 1}],
+    }))
+    assert single == Interpretation('cart_add', query='milk', quantity=1)
+
+    four = parse_interpretation(json.dumps({
+        'intent': 'cart_add',
+        'query': None,
+        'quantity': None,
+        'prompt': None,
+        'items': [
+            {'query': 'milk', 'quantity': 1},
+            {'query': 'bread', 'quantity': 1},
+            {'query': 'eggs', 'quantity': 1},
+            {'query': 'curd', 'quantity': 1},
+        ],
+    }))
+    assert four == Interpretation('clarify', prompt='Please send up to 3 items at a time.')
+
+    bad_qty = parse_interpretation(json.dumps({
+        'intent': 'cart_add',
+        'query': None,
+        'quantity': None,
+        'prompt': None,
+        'items': [{'query': 'milk', 'quantity': 0}, {'query': 'bread', 'quantity': 1}],
+    }))
+    assert bad_qty == Interpretation('clarify', prompt='Please choose a whole quantity between 1 and 50.')
 
 
 @pytest.mark.parametrize('exc', [

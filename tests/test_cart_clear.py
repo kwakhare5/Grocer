@@ -13,23 +13,23 @@ from tests.cart_fakes import (
 
 def test_parse_cart_clear_rejects_extra_fields():
     assert parse_interpretation(json.dumps({
-        'intent': 'cart_clear', 'query': None, 'quantity': None, 'prompt': None,
+        'intent': 'cart_clear', 'query': None, 'quantity': None, 'prompt': None, 'items': None,
     })) == Interpretation('cart_clear')
     assert parse_interpretation(json.dumps({
-        'intent': 'cart_clear', 'query': 'milk', 'quantity': None, 'prompt': None,
+        'intent': 'cart_clear', 'query': 'milk', 'quantity': None, 'prompt': None, 'items': None,
     })) == Interpretation('provider_error')
     assert parse_interpretation(json.dumps({
-        'intent': 'cart_clear', 'query': None, 'quantity': 1, 'prompt': None,
+        'intent': 'cart_clear', 'query': None, 'quantity': 1, 'prompt': None, 'items': None,
     })) == Interpretation('provider_error')
     assert parse_interpretation(json.dumps({
-        'intent': 'cart_clear', 'query': None, 'quantity': None, 'prompt': 'sure?',
+        'intent': 'cart_clear', 'query': None, 'quantity': None, 'prompt': 'sure?', 'items': None,
     })) == Interpretation('provider_error')
 
 
 def test_clear_empty_cart_writes_nothing_and_shows_no_button(local_test_dsn, monkeypatch):
     calls = install_cart_boundary(
         monkeypatch,
-        groq_obj={'intent': 'cart_clear', 'query': None, 'quantity': None, 'prompt': None},
+        groq_obj={'intent': 'cart_clear', 'query': None, 'quantity': None, 'prompt': None, 'items': None},
         cart_sequence=[{'items': []}],
         tools=['get_cart', 'update_cart', 'clear_cart'],
     )
@@ -47,7 +47,7 @@ def test_clear_requires_fresh_button_tap_and_rejects_wrong_user_replay_and_stale
     ]}
     calls = install_cart_boundary(
         monkeypatch,
-        groq_obj={'intent': 'cart_clear', 'query': None, 'quantity': None, 'prompt': None},
+        groq_obj={'intent': 'cart_clear', 'query': None, 'quantity': None, 'prompt': None, 'items': None},
         cart_sequence=[non_empty, {'items': []}],
         tools=['get_cart', 'update_cart', 'clear_cart'],
     )
@@ -76,7 +76,7 @@ def test_clear_requires_fresh_button_tap_and_rejects_wrong_user_replay_and_stale
 
     calls = install_cart_boundary(
         monkeypatch,
-        groq_obj={'intent': 'cart_clear', 'query': None, 'quantity': None, 'prompt': None},
+        groq_obj={'intent': 'cart_clear', 'query': None, 'quantity': None, 'prompt': None, 'items': None},
         cart_sequence=[non_empty],
         tools=['get_cart', 'update_cart', 'clear_cart'],
     )
@@ -92,7 +92,7 @@ def test_clear_uncertain_write_and_non_empty_reread_are_honest(local_test_dsn, m
     non_empty = {'items': [make_cart_item('spin-1', 'sku-spin-1', 'Amul Milk', '1 L', 1, 70)]}
     calls = install_cart_boundary(
         monkeypatch,
-        groq_obj={'intent': 'cart_clear', 'query': None, 'quantity': None, 'prompt': None},
+        groq_obj={'intent': 'cart_clear', 'query': None, 'quantity': None, 'prompt': None, 'items': None},
         cart_sequence=[non_empty, non_empty],
         tools=['get_cart', 'update_cart', 'clear_cart'],
     )
@@ -105,7 +105,7 @@ def test_clear_uncertain_write_and_non_empty_reread_are_honest(local_test_dsn, m
 
     calls = install_cart_boundary(
         monkeypatch,
-        groq_obj={'intent': 'cart_clear', 'query': None, 'quantity': None, 'prompt': None},
+        groq_obj={'intent': 'cart_clear', 'query': None, 'quantity': None, 'prompt': None, 'items': None},
         cart_sequence=[non_empty, TimeoutError('slow cart read')],
         tools=['get_cart', 'update_cart', 'clear_cart'],
     )
@@ -119,7 +119,7 @@ def test_clear_uncertain_write_and_non_empty_reread_are_honest(local_test_dsn, m
 def test_text_yes_never_calls_clear_cart(local_test_dsn, monkeypatch):
     calls = install_cart_boundary(
         monkeypatch,
-        groq_obj={'intent': 'clarify', 'query': None, 'quantity': None, 'prompt': 'What would you like me to do?'},
+        groq_obj={'intent': 'clarify', 'query': None, 'quantity': None, 'prompt': 'What would you like me to do?', 'items': None},
         cart_sequence=[{'items': [make_cart_item('spin-1', 'sku-spin-1', 'Amul Milk', '1 L', 1, 70)]}],
         tools=['get_cart', 'update_cart', 'clear_cart'],
     )

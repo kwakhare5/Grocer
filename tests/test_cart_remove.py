@@ -24,19 +24,19 @@ def _cart(items, *, to_pay='₹100'):
 
 def test_parse_cart_remove_validation():
     assert parse_interpretation(json.dumps({
-        'intent': 'cart_remove', 'query': 'milk', 'quantity': None, 'prompt': None,
+        'intent': 'cart_remove', 'query': 'milk', 'quantity': None, 'prompt': None, 'items': None,
     })) == Interpretation('cart_remove', query='milk', quantity=None)
     assert parse_interpretation(json.dumps({
-        'intent': 'cart_remove', 'query': 'milk', 'quantity': 2, 'prompt': None,
+        'intent': 'cart_remove', 'query': 'milk', 'quantity': 2, 'prompt': None, 'items': None,
     })) == Interpretation('cart_remove', query='milk', quantity=2)
     assert parse_interpretation(json.dumps({
-        'intent': 'cart_remove', 'query': 'milk', 'quantity': 0, 'prompt': None,
+        'intent': 'cart_remove', 'query': 'milk', 'quantity': 0, 'prompt': None, 'items': None,
     })).kind == 'clarify'
     assert parse_interpretation(json.dumps({
-        'intent': 'cart_remove', 'query': 'milk', 'quantity': 1.5, 'prompt': None,
+        'intent': 'cart_remove', 'query': 'milk', 'quantity': 1.5, 'prompt': None, 'items': None,
     })) == Interpretation('provider_error')
     assert parse_interpretation(json.dumps({
-        'intent': 'cart_remove', 'query': 'milk', 'quantity': True, 'prompt': None,
+        'intent': 'cart_remove', 'query': 'milk', 'quantity': True, 'prompt': None, 'items': None,
     })) == Interpretation('provider_error')
 
 
@@ -46,7 +46,7 @@ def test_remove_partial_and_full_line_preserve_other_items(local_test_dsn, monke
     milk2 = make_cart_item('spin-milk', 'sku-milk', 'Amul Taaza Milk', '1 L', 2, 140)
     calls = install_cart_boundary(
         monkeypatch,
-        groq_obj={'intent': 'cart_remove', 'query': 'milk', 'quantity': 1, 'prompt': None},
+        groq_obj={'intent': 'cart_remove', 'query': 'milk', 'quantity': 1, 'prompt': None, 'items': None},
         cart_sequence=[_cart([bread, milk3]), _cart([bread, milk2], to_pay='₹185')],
         forbid_search=True,
     )
@@ -63,7 +63,7 @@ def test_remove_partial_and_full_line_preserve_other_items(local_test_dsn, monke
 
     calls = install_cart_boundary(
         monkeypatch,
-        groq_obj={'intent': 'cart_remove', 'query': 'milk', 'quantity': 5, 'prompt': None},
+        groq_obj={'intent': 'cart_remove', 'query': 'milk', 'quantity': 5, 'prompt': None, 'items': None},
         cart_sequence=[_cart([bread, milk2]), _cart([bread], to_pay='₹45')],
         forbid_search=True,
     )
@@ -78,7 +78,7 @@ def test_remove_last_item_sends_empty_items_and_rereads_empty_cart(local_test_ds
     milk = make_cart_item('spin-milk', 'sku-milk', 'Amul Taaza Milk', '1 L', 1, 70)
     calls = install_cart_boundary(
         monkeypatch,
-        groq_obj={'intent': 'cart_remove', 'query': 'milk', 'quantity': None, 'prompt': None},
+        groq_obj={'intent': 'cart_remove', 'query': 'milk', 'quantity': None, 'prompt': None, 'items': None},
         cart_sequence=[_cart([milk]), _cart([])],
         forbid_search=True,
     )
@@ -91,7 +91,7 @@ def test_remove_last_item_sends_empty_items_and_rereads_empty_cart(local_test_ds
 def test_remove_missing_item_or_empty_cart_writes_nothing(local_test_dsn, monkeypatch):
     calls = install_cart_boundary(
         monkeypatch,
-        groq_obj={'intent': 'cart_remove', 'query': 'butter', 'quantity': None, 'prompt': None},
+        groq_obj={'intent': 'cart_remove', 'query': 'butter', 'quantity': None, 'prompt': None, 'items': None},
         cart_sequence=[_cart([])],
         forbid_search=True,
     )
@@ -102,7 +102,7 @@ def test_remove_missing_item_or_empty_cart_writes_nothing(local_test_dsn, monkey
 
     calls = install_cart_boundary(
         monkeypatch,
-        groq_obj={'intent': 'cart_remove', 'query': 'butter', 'quantity': None, 'prompt': None},
+        groq_obj={'intent': 'cart_remove', 'query': 'butter', 'quantity': None, 'prompt': None, 'items': None},
         cart_sequence=[_cart([make_cart_item('spin-bread', 'sku-bread', 'Brown Bread', '400 g', 1, 45)])],
         forbid_search=True,
     )
@@ -118,7 +118,7 @@ def test_remove_ambiguous_items_shows_cr_buttons_and_rechecks_cart(local_test_ds
     m4 = make_cart_item('spin-m4', 'sku-m4', 'Mother Dairy Milk', '1 L', 1, 60)
     calls = install_cart_boundary(
         monkeypatch,
-        groq_obj={'intent': 'cart_remove', 'query': 'milk', 'quantity': None, 'prompt': None},
+        groq_obj={'intent': 'cart_remove', 'query': 'milk', 'quantity': None, 'prompt': None, 'items': None},
         cart_sequence=[_cart([m1, m2, m3, m4]), _cart([m1, m2, m3, m4]), _cart([m1, m3, m4], to_pay='₹113')],
         forbid_search=True,
     )
@@ -153,7 +153,7 @@ def test_remove_uncertain_write_and_incomplete_other_item(local_test_dsn, monkey
     milk = make_cart_item('spin-milk', 'sku-milk', 'Amul Taaza Milk', '1 L', 1, 70)
     calls = install_cart_boundary(
         monkeypatch,
-        groq_obj={'intent': 'cart_remove', 'query': 'milk', 'quantity': None, 'prompt': None},
+        groq_obj={'intent': 'cart_remove', 'query': 'milk', 'quantity': None, 'prompt': None, 'items': None},
         cart_sequence=[_cart([milk, {'itemName': 'Bad Item', 'quantity': 1}])],
         forbid_search=True,
     )
@@ -164,7 +164,7 @@ def test_remove_uncertain_write_and_incomplete_other_item(local_test_dsn, monkey
 
     calls = install_cart_boundary(
         monkeypatch,
-        groq_obj={'intent': 'cart_remove', 'query': 'milk', 'quantity': None, 'prompt': None},
+        groq_obj={'intent': 'cart_remove', 'query': 'milk', 'quantity': None, 'prompt': None, 'items': None},
         cart_sequence=[_cart([milk]), TimeoutError('post-write timeout')],
         forbid_search=True,
     )

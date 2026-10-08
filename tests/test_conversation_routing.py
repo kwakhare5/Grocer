@@ -93,7 +93,7 @@ def test_search_intent_returns_grounded_reply_with_normalized_query(local_test_d
 
     def groq(_request):
         return _json_response({'choices': [{'message': {'content': json.dumps({
-            'intent': 'search', 'query': 'Amul milk', 'quantity': None, 'prompt': None,
+            'intent': 'search', 'query': 'Amul milk', 'quantity': None, 'prompt': None, 'items': None,
         })}}]})
 
     _install_http_boundary(monkeypatch, groq_handler=groq, swiggy_calls=swiggy_calls)
@@ -110,22 +110,22 @@ def test_search_intent_returns_grounded_reply_with_normalized_query(local_test_d
 @pytest.mark.parametrize('text,model_obj,expected_substring', [
     (
         'milk and bread',
-        {'intent': 'clarify', 'query': None, 'quantity': None, 'prompt': 'Which item first: milk or bread?'},
+        {'intent': 'clarify', 'query': None, 'quantity': None, 'prompt': 'Which item first: milk or bread?', 'items': None},
         'Which item first: milk or bread?',
     ),
     (
         'checkout now',
-        {'intent': 'write_blocked', 'query': None, 'quantity': None, 'prompt': None},
+        {'intent': 'write_blocked', 'query': None, 'quantity': None, 'prompt': None, 'items': None},
         'not enabled yet',
     ),
     (
         'track my order',
-        {'intent': 'not_yet_supported', 'query': None, 'quantity': None, 'prompt': None},
+        {'intent': 'not_yet_supported', 'query': None, 'quantity': None, 'prompt': None, 'items': None},
         'cannot check your orders',
     ),
     (
         'hi',
-        {'intent': 'chat_help', 'query': None, 'quantity': None, 'prompt': None},
+        {'intent': 'chat_help', 'query': None, 'quantity': None, 'prompt': None, 'items': None},
         'clear your cart',
     ),
 ])

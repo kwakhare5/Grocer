@@ -278,3 +278,11 @@ The real local journey reached a Telegram product reply with a name, pack size a
   - `python -m ruff check app/conversation.py app/shopping.py tests/test_cart_add_multi.py tests/test_conversation.py tests/test_cart_add.py tests/test_cart_remove.py tests/test_cart_clear.py tests/test_conversation_routing.py tests/test_cart_lookup.py` -> `All checks passed!`
   - Targeted pytest (`test_cart_add_multi`, `test_cart_add`, `test_cart_remove`, `test_cart_clear`, `test_conversation`, `test_conversation_routing`, `test_cart_lookup`, `test_telegram_transport`) -> `119 passed` + 1 fixed fixture re-run (`tests/test_cart_lookup.py` -> `13 passed in 1.09s`); all 120 targeted tests green.
 - No push, deploy, or real Swiggy write executed for Ticket 02.
+
+## 2026-12-24: Phase 5 ticket 03 (multi-item cart remove, up to 3 items — local synthetic)
+
+- Added `remove_many()` in `app/shopping.py` (routing `cart_remove` with `items` up to 3): reads fresh `get_cart` once, matches directly against cart lines, sums duplicate `spinId` targets (`None` wins as whole-line removal), dispatches **one** batched `update_cart` call (`items: []` when emptied), preserves unaffected items, shows independently usable `cr_` button groups for ambiguous lines, omits follow-up buttons on **Uncertain Write**, and returns full untruncated cart + bill.
+- Synthetic checks against disposable local PostgreSQL (`grocer-synthetic-hosted-runtime`, `127.0.0.1:56988`):
+  - `python -m ruff check app/shopping.py tests/test_cart_remove_multi.py` -> `All checks passed!`
+  - `python -m pytest tests/test_cart_remove_multi.py tests/test_cart_remove.py tests/test_cart_add_multi.py tests/test_cart_add.py -q` -> `27 passed in 10.24s`
+- No push, deploy, or real Swiggy write executed for Ticket 03.

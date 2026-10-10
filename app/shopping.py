@@ -169,6 +169,8 @@ class Shopping:
                     return self.add_many(outcome.items)
                 return self.add(outcome.query, outcome.quantity or 1)
             if outcome.kind == 'cart_remove':
+                if outcome.items is not None:
+                    return self.remove_many(outcome.items)
                 return self.remove(outcome.query, outcome.quantity)
             if outcome.kind == 'cart_clear':
                 return self.request_clear()
@@ -650,6 +652,116 @@ class Shopping:
         except (OSError, RuntimeError):
             return 'Could not prepare options right now. Nothing was removed.', None
         return 'Which item should I remove from your cart?', {'inline_keyboard': buttons}
+
+    def remove_many(self, items):
+        if not items or len(items) > MAX_MULTI_ITEMS:
+            return f'Please send up to {MAX_MULTI_ITEMS} items at a time.', None
+        for _query, qty in items:
+            if qty is not None and (type(qty) is not int or not (1 <= qty <= MAX_QUANTITY)):
+                return f'Please choose a whole quantity between 1 and {MAX_QUANTITY}.', None
+        try:
+            snapshot, cart_env = self._call('get_cart', {}, with_snapshot=True)
+            existing = cart_write_items(cart_env)
+        except ChoiceExpired:
+            return 'Connection changed. Nothing was removed — please try again.', None
+        except ReconnectRequired:
+            return 'Please sign in to Swiggy again. Nothing was removed.', None
+        except SwiggyRateLimitError as exc:
+            return _rate_limit_message(exc), None
+        except (SwiggyToolError, URLError, OSError, TimeoutError, psycopg.Error, InvalidToken, ValueError):
+            return 'Could not read your cart safely before removing. Nothing was changed.', None
+
+        if not existing:
+            return 'Your Swiggy cart is empty. Nothing was removed.', None
+
+        remove_by_spin = {}
+        ambiguous = []
+        skipped_lines = []
+        for query, qty in items:
+            matches = match_cart_items(existing, query)
+            if not matches:
+                skipped_lines.append(f'- Could not find "{query}" in your cart.')
+                continue
+            if len(matches) == 1:
+                spin_id = matches[0]['spinId']
+                if spin_id not in remove_by_spin:
+                    remove_by_spin[spin_id] = qty
+                elif remove_by_spin[spin_id] is None or qty is None:
+                    remove_by_spin[spin_id] = None
+                else:
+                    remove_by_spin[spin_id] += qty
+                continue
+            ambiguous.append((query, qty, matches[:3]))
+
+        payload_items = []
+        removed_lines = []
+        for item in existing:
+            spin_id = item['spinId']
+            if spin_id not in remove_by_spin:
+                payload_items.append(cart_item_arg(spin_id, item['quantity'], item['skuId']))
+                continue
+            req_qty = remove_by_spin[spin_id]
+            variant = item['itemVariant']
+            label = f"{item['itemName']} ({variant})" if variant else item['itemName']
+            if req_qty is None or req_qty >= item['quantity']:
+                removed_qty = item['quantity']
+            else:
+                removed_qty = req_qty
+                payload_items.append(cart_item_arg(spin_id, item['quantity'] - req_qty, item['skuId']))
+            removed_lines.append(f'- Removed {label} × {removed_qty}.')
+
+        summary_lines = removed_lines + skipped_lines
+        if ambiguous:
+            for query, _qty, _matches in ambiguous:
+                summary_lines.append(f'- Please pick which "{query}" to remove below.')
+
+        if remove_by_spin:
+            succeeded = [False]
+
+            def format_multi(cart_text):
+                succeeded[0] = True
+                return '\n'.join(summary_lines) + '\n\n' + cart_text
+
+            reply_text = self._dispatch_and_reread(
+                'update_cart',
+                {'items': payload_items},
+                snapshot,
+                unchanged='Nothing was removed',
+                uncertain='I could not confirm that cart update with Swiggy. Please check your cart before trying again.',
+                reread_failed=(
+                    'I sent the update to Swiggy, but could not re-read your cart to confirm it. '
+                    'Please check your cart before trying again.'
+                ),
+                format_cart_reply=format_multi,
+            )
+            if not succeeded[0]:
+                return reply_text, None
+        else:
+            cart_text = format_cart(cart_env)
+            reply_text = ('\n'.join(summary_lines) + '\n\n' + cart_text) if summary_lines else cart_text
+
+        if not ambiguous:
+            return reply_text, None
+
+        buttons = []
+        expiry = time.monotonic() + 600
+        try:
+            for query, qty, matches in ambiguous:
+                entries = {}
+                prefix = query[:18].strip()
+                for item in matches:
+                    key = 'cr_' + secrets.token_urlsafe(16)
+                    entries[key] = ('remove_item', expiry, item['spinId'], qty, snapshot)
+                    variant = item['itemVariant']
+                    item_label = (
+                        f"{item['itemName']} ({variant}) × {item['quantity']}"
+                        if variant else f"{item['itemName']} × {item['quantity']}"
+                    )
+                    buttons.append([{'text': f'{prefix}: {item_label}'[:60], 'callback_data': key}])
+                self._store_cart_choices(entries)
+        except (OSError, RuntimeError):
+            return reply_text + '\n\nCould not prepare selection buttons right now.', None
+        return reply_text, {'inline_keyboard': buttons}
 
     def _apply_remove(self, target_spin_id, qty, snapshot, *, existing=None):
         if qty is not None and (type(qty) is not int or not (1 <= qty <= MAX_QUANTITY)):

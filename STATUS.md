@@ -286,3 +286,13 @@ The real local journey reached a Telegram product reply with a name, pack size a
   - `python -m ruff check app/shopping.py tests/test_cart_remove_multi.py` -> `All checks passed!`
   - `python -m pytest tests/test_cart_remove_multi.py tests/test_cart_remove.py tests/test_cart_add_multi.py tests/test_cart_add.py -q` -> `27 passed in 10.24s`
 - No push, deploy, or real Swiggy write executed for Ticket 03.
+
+## 2026-12-24: Phase 5 ticket 04 (probe removed, copy & eval updated — local synthetic)
+
+- Deleted temporary `app/phase5_probe.py`, `tests/test_phase5_probe.py`, and route registration in `app/production.py`.
+- Updated **Chat Help**, **Unsupported Read**, and **Blocked Write** copy in `app/shopping.py` to accurately state 1–3 item add/remove support.
+- Extended `scripts/eval_groq.py` (`PACING_SECONDS = 25` unchanged, 29 cases) with multi-item `cart_add` (`add milk and bread`), multi-item `cart_remove` (`remove milk and bread`), 4+ item split **Clarification** (`add 2 milk, bread, eggs, and curd`), and mixed-intent refusals (`add milk and remove bread`, `add milk and checkout`).
+- Full synthetic checks against disposable local PostgreSQL (`grocer-synthetic-hosted-runtime`, `127.0.0.1:56988`):
+  - `python -m ruff check app tests scripts/eval_groq.py` -> `All checks passed!`
+  - `python -m pytest -q` -> `241 passed in 25.36s`
+- Pending separate operator approval: push/deploy to Render (also confirming `POST /internal/phase5-probe` returns `HTTP 404`), paced live `scripts/eval_groq.py` (~12 min), and any real multi-item write test in `@Grocerr_bot`.

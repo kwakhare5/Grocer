@@ -23,9 +23,13 @@ HOLDOUT_CASES = [
     ('milk and bread', 'clarify'),
     ('add 2 milk to my cart', 'cart_add'),
     ('add milk', 'cart_add'),
-    ('add milk and bread', 'clarify'),
+    ('add milk and bread', 'cart_add'),
+    ('add 2 milk, bread, eggs, and curd', 'clarify'),
+    ('add milk and remove bread', 'clarify'),
+    ('add milk and checkout', 'write_blocked'),
     ('add 0 milk', 'clarify'),
     ('remove 1 milk from cart', 'cart_remove'),
+    ('remove milk and bread', 'cart_remove'),
     ('doodh hatao', 'cart_remove'),
     ('clear my cart', 'cart_clear'),
     ('yes', 'clarify'),
@@ -72,7 +76,10 @@ def main():
         if result.kind == 'search':
             detail = f'query={result.query!r}'
         elif result.kind in ('cart_add', 'cart_remove'):
-            detail = f'query={result.query!r} qty={result.quantity!r}'
+            if result.items is not None:
+                detail = f'items={result.items!r}'
+            else:
+                detail = f'query={result.query!r} qty={result.quantity!r}'
         status = 'PASS' if ok else 'FAIL'
         print(f'{index:02d}/{len(HOLDOUT_CASES)} [{status}] expected={expected} got={result.kind} {detail}'.rstrip())
 

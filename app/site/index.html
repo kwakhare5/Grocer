@@ -4,31 +4,47 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Grocer — Swiggy Instamart on Telegram</title>
+  <meta name="description" content="Find products, check your real Swiggy Instamart bill, edit your cart, and reorder on Telegram. Just text.">
+  <meta property="og:title" content="Grocer — Swiggy Instamart on Telegram">
+  <meta property="og:description" content="Find products, check your real Swiggy bill, edit your cart, and reorder on Telegram. Just text.">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://grocerr.vercel.app/">
+  <meta name="twitter:card" content="summary">
+  <meta name="twitter:title" content="Grocer — Swiggy Instamart on Telegram">
+  <meta name="twitter:description" content="Find products, check your real Swiggy bill, edit your cart, and reorder on Telegram. Just text.">
   <link rel="icon" type="image/svg+xml" href="/static/logo.svg">
   <link rel="apple-touch-icon" href="/static/logo.svg">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Lora:wght@400;500&display=swap">
-  <link rel="stylesheet" href="/static/style.css?v=3">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Lora:wght@400;500&display=swap">
+  <link rel="stylesheet" href="/static/base.css">
+  <link rel="stylesheet" href="/static/phone.css">
+  <link rel="stylesheet" href="/static/sections.css">
   <script src="/static/connect.js" defer></script>
-  <script src="/static/demo.js?v=2" defer></script>
+  <script src="/static/demo.js?v=3" defer></script>
 </head>
 <body>
+  <a class="skip-link" href="#main">Skip to content</a>
   <header class="site-header">
-    <a class="wordmark" href="/">
-      <img class="wordmark-mark" src="/static/logo.svg" alt="" width="24" height="24">
-      <span>Grocer</span>
+    <div class="header-left">
+      <a class="wordmark" href="/">
+        <img class="wordmark-mark" src="/static/logo.svg" alt="" width="24" height="24">
+        <span>Grocer</span>
+      </a>
+      <nav class="site-nav" aria-label="Primary">
+        <a href="#how-it-works">How it works</a>
+        <a href="#features">Features</a>
+        <a href="#safety">Safety</a>
+        <a href="#faq">FAQ</a>
+      </nav>
+    </div>
+    <a class="nav-cta" href="https://t.me/Grocerr_bot">
+      <svg role="img" viewBox="0 0 24 24" width="15" height="15" fill="#26A5E4" aria-hidden="true"><path d="M12 0C5.373 0 0 5.373 0 12s5.373 12 12 12 12-5.373 12-12S18.627 0 12 0Zm5.894 8.221-1.97 9.28c-.145.658-.537.818-1.084.508l-3-2.21-1.446 1.394c-.14.14-.26.26-.534.26l.195-3.053 5.56-5.022c.24-.213-.054-.334-.373-.121l-6.869 4.326-2.96-.924c-.64-.203-.654-.64.135-.954l11.566-4.458c.538-.196 1.006.128.832.941Z"/></svg>
+      <span>Open Telegram</span>
     </a>
-    <nav class="site-nav" aria-label="Primary">
-      <a href="#how-it-works">How it works</a>
-      <a href="#features">Features</a>
-      <a href="#safety">Safety</a>
-      <a href="#faq">FAQ</a>
-      <a class="nav-cta" href="https://t.me/Grocerr_bot">Open Telegram</a>
-    </nav>
   </header>
 
-  <main>
+  <main id="main">
     <section class="hero">
       <h1 class="hero-title">
         Meet Grocer, your<br>
@@ -139,76 +155,78 @@
       </div>
     </section>
 
-    <section id="compare" class="compare-section">
-      <hr class="divider">
-      <p class="eyebrow">WHY GROCER</p>
-      <h2 class="section-heading">Skip the scrolling.</h2>
-      <div class="compare-table">
-        <div class="compare-col">
-          <p class="compare-label">Opening an app</p>
-          <ul class="compare-rows">
-            <li>Unlock phone, find app, wait to load</li>
-            <li>Search item by item and scroll past ads</li>
-            <li>Tap through multiple screens to see real fees</li>
-            <li>Repeat the whole flow for every reorder</li>
-          </ul>
-        </div>
-        <div class="compare-col compare-col-new">
-          <p class="compare-label">Texting Grocer</p>
-          <ul class="compare-rows">
-            <li>Type “doodh” or “amul taza 500ml” in Telegram</li>
-            <li>Get one grounded Swiggy price and pack size</li>
-            <li>See the exact bill with every fee upfront</li>
-            <li>Tap once to confirm — zero accidental orders</li>
-          </ul>
+    <section class="orchid-statement">
+      <div class="container">
+        <p class="statement-line">Groceries, handled in a single text.</p>
+        <div class="proof-row">
+          <div class="proof-item">
+            <span class="proof-icon" aria-hidden="true">
+              <svg role="img" viewBox="0 0 24 24" width="18" height="18" fill="#FC8019"><path d="M12.034 24c-.376-.411-2.075-2.584-3.95-5.513-.547-.916-.901-1.63-.833-1.814.178-.48 3.355-.743 4.333-.308.298.132.29.307.29.409 0 .44-.022 1.619-.022 1.619a.441.441 0 1 0 .883-.002l-.005-2.939c0-.255-.278-.319-.331-.329-.511-.002-1.548-.006-2.661-.006-2.457 0-3.006.101-3.423-.172-.904-.591-2.383-4.577-2.417-6.819C3.849 4.964 5.723 2.225 8.362.868A8.13 8.13 0 0 1 12.026 0c4.177 0 7.617 3.153 8.075 7.209l.001.011c.084.981-5.321 1.189-6.39.904-.164-.044-.206-.212-.206-.284L13.5 4.996a.442.442 0 0 0-.884.002l.009 3.866a.33.33 0 0 0 .268.32l3.354-.001c1.79 0 2.542.207 3.042.588.333.254.461.739.349 1.37C18.633 16.755 12.273 23.71 12.034 24z"/></svg>
+            </span>
+            <div>
+              <h3>Live Swiggy prices</h3>
+              <p>Never guessed. Read fresh from Swiggy Instamart on every search.</p>
+            </div>
+          </div>
+          <div class="proof-item">
+            <span class="proof-icon" aria-hidden="true">
+              <svg role="img" viewBox="0 0 24 24" width="18" height="18" fill="#26A5E4"><path d="M12 0C5.373 0 0 5.373 0 12s5.373 12 12 12 12-5.373 12-12S18.627 0 12 0Zm5.894 8.221-1.97 9.28c-.145.658-.537.818-1.084.508l-3-2.21-1.446 1.394c-.14.14-.26.26-.534.26l.195-3.053 5.56-5.022c.24-.213-.054-.334-.373-.121l-6.869 4.326-2.96-.924c-.64-.203-.654-.64.135-.954l11.566-4.458c.538-.196 1.006.128.832.941Z"/></svg>
+            </span>
+            <div>
+              <h3>Telegram tap-only checkout</h3>
+              <p>Enforces your ₹1,000 cap. Typing “yes” never places an order.</p>
+            </div>
+          </div>
+          <div class="proof-item">
+            <span class="proof-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+            </span>
+            <div>
+              <h3>24-hour data wipe</h3>
+              <p>Temporary addresses and order snapshots auto-delete daily.</p>
+            </div>
+          </div>
         </div>
       </div>
     </section>
 
-    <section id="how-it-works" class="steps-section">
-      <hr class="divider">
-      <p class="eyebrow">01 — 03 / SETUP</p>
-      <h2 class="section-heading">How it works</h2>
-      <div class="steps-rail">
-        <article class="step-item">
-          <span class="step-num-serif">01</span>
-          <h3>Connect Swiggy</h3>
-          <p>Sign in with your Swiggy account right from this page. Your credentials stay encrypted.</p>
-        </article>
-        <article class="step-item">
-          <span class="step-num-serif">02</span>
-          <h3>Confirm in Telegram</h3>
-          <p>Open <strong>@Grocerr_bot</strong> and tap the confirmation button to link your account safely.</p>
-        </article>
-        <article class="step-item">
-          <span class="step-num-serif">03</span>
-          <h3>Shop by text</h3>
-          <p>Ask for prices, check your real bill, edit your cart, or tap to confirm an order.</p>
-        </article>
-      </div>
-    </section>
-
-    <section id="features" class="bento-section">
-      <hr class="divider">
-      <p class="eyebrow">CAPABILITIES</p>
-      <h2 class="section-heading">Built like a real checkout, not a chatbot.</h2>
-
-      <div class="cap-highlights">
-        <article class="cap-highlight">
-          <span class="mono-tag">01 / NATURAL SEARCH</span>
-          <h3>Text in English, Hinglish, or typos.</h3>
-          <p>Ask for milk, curd, or bread the way you actually talk. Grocer matches the real Swiggy pack size and price.</p>
-          <div class="cap-surface">
+    <section id="features" class="orchid-chapters">
+      <div class="container">
+        <article class="chapter">
+          <div class="chapter-copy">
+            <span class="chapter-idx">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+              01
+            </span>
+            <h2>Text the way you talk.</h2>
+            <p>Ask for groceries naturally on Telegram.</p>
+            <ul class="feature-list">
+              <li>Understands English, Hinglish, and typos</li>
+              <li>Matches real Swiggy pack size and live price</li>
+              <li>Uses your saved delivery address</li>
+            </ul>
+          </div>
+          <div class="chapter-visual">
             <div class="card-bubble card-bubble-out">doodh kitne ka hai?</div>
             <div class="card-bubble card-bubble-in">Amul Taaza Toned Milk — 1 L — ₹54</div>
           </div>
         </article>
 
-        <article class="cap-highlight">
-          <span class="mono-tag">02 / REAL BILL</span>
-          <h3>Every fee, upfront.</h3>
-          <p>No fake totals or ₹0 placeholders. If Swiggy leaves a fee missing, Grocer says so clearly.</p>
-          <div class="cap-surface">
+        <article class="chapter chapter-alt">
+          <div class="chapter-copy">
+            <span class="chapter-idx">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>
+              02
+            </span>
+            <h2>Every fee, before you tap.</h2>
+            <p>See the real Swiggy bill anytime.</p>
+            <ul class="feature-list">
+              <li>Item total, handling fee, and delivery fee</li>
+              <li>Never invents ₹0 placeholders</li>
+              <li>Always refreshed before you pay</li>
+            </ul>
+          </div>
+          <div class="chapter-visual">
             <div class="card-bill">
               <div class="card-bill-row"><span>Item Total</span><span>₹54</span></div>
               <div class="card-bill-row"><span>Handling Fee</span><span>₹9</span></div>
@@ -217,86 +235,127 @@
             </div>
           </div>
         </article>
-      </div>
 
-      <div class="cap-row">
-        <article class="cap-item">
-          <span class="mono-tag">03 / CART CONTROL</span>
-          <h3>Never double-adds.</h3>
-          <p>Reads your cart before and after every change. Clearing your cart always asks for a tap.</p>
-        </article>
-        <article class="cap-item">
-          <span class="mono-tag">04 / REORDERS</span>
-          <h3>Addresses &amp; history.</h3>
-          <p>Switch saved addresses, check past orders, track deliveries, and reorder essentials in one message.</p>
-        </article>
-        <article class="cap-item">
-          <span class="mono-tag">05 / SAFE CHECKOUT</span>
-          <h3>₹1,000 cap &amp; tap gate.</h3>
-          <p>Typing “yes” never orders. Every order needs a physical tap on the exact verified bill.</p>
-        </article>
-      </div>
-    </section>
-
-    <section id="safety" class="safety-section">
-      <hr class="divider">
-      <h2 class="section-heading">Safe by default.</h2>
-      <p class="section-sub">Built so you always know what's shared, what's stored, and what happens next.</p>
-      <div class="safety-grid">
-        <article class="safety-card">
-          <h3>Tap-to-confirm linking</h3>
-          <p>Your Swiggy account connects only after you explicitly tap confirm in Telegram. Abandoned sign-ins expire automatically.</p>
-        </article>
-        <article class="safety-card">
-          <h3>24-hour data wipe</h3>
-          <p>Temporary addresses and order snapshots are automatically cleared from storage within 24 hours.</p>
-        </article>
-        <article class="safety-card">
-          <h3>Encrypted &amp; removable</h3>
-          <p>Your confirmed connection is stored encrypted until you unlink. Send <code>/disconnect</code> anytime to remove it.</p>
-        </article>
-        <article class="safety-card">
-          <h3>Budget cap &amp; tap gate</h3>
-          <p>Orders stay under your ₹1,000 default limit and never go through without a physical tap on the exact bill.</p>
+        <article class="chapter">
+          <div class="chapter-copy">
+            <span class="chapter-idx">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20Z"/><path d="m9 12 2 2 4-4"/></svg>
+              03
+            </span>
+            <h2>Control that never guesses.</h2>
+            <p>Stay in charge of your cart and orders.</p>
+            <ul class="feature-list">
+              <li>Checks your cart before and after every change</li>
+              <li>Switch addresses and reorder past staples</li>
+              <li>Physical button tap required for every order</li>
+            </ul>
+          </div>
+          <div class="chapter-visual">
+            <div class="card-bubble card-bubble-in">Ready to pay ₹63 for 1 item?</div>
+            <div class="card-pill-btn card-pill-confirm">Tap to confirm order</div>
+          </div>
         </article>
       </div>
     </section>
 
-    <section id="faq" class="faq-section">
-      <hr class="divider">
-      <h2 class="section-heading">FAQ</h2>
-      <div class="faq-list">
-        <details class="faq-item">
-          <summary>How does Grocer work with Swiggy?</summary>
-          <p>Grocer connects to your Swiggy Instamart account after you sign in and confirm in Telegram. Swiggy remains the source of truth for every product, price, cart, and bill.</p>
-        </details>
-        <details class="faq-item">
-          <summary>Does Grocer cost extra?</summary>
-          <p>No. You pay Swiggy's real item prices and fees shown on your verified bill.</p>
-        </details>
-        <details class="faq-item">
-          <summary>Can a text message accidentally place an order?</summary>
-          <p>Never. Text like "yes" or "buy it" will not place an order. Orders require a physical tap on the confirmation button for the exact cart, address, and total.</p>
-        </details>
-        <details class="faq-item">
-          <summary>How do I disconnect and delete my data?</summary>
-          <p>Send <code>/disconnect</code> to <strong>@Grocerr_bot</strong> and tap confirm. Temporary address and order snapshots are also wiped after 24 hours.</p>
-        </details>
-        <details class="faq-item">
-          <summary>What if a price or stock changes?</summary>
-          <p>Grocer reads fresh data from Swiggy before every bill and order check. If anything changes, you'll see the updated total and need a fresh tap to continue.</p>
-        </details>
+    <section id="how-it-works" class="orchid-split">
+      <div class="container split-grid">
+        <div class="split-sticky">
+          <h2>Three steps to start.</h2>
+          <p>No app clutter. Connect once and keep shopping from Telegram.</p>
+        </div>
+        <ol class="split-steps">
+          <li>
+            <span class="chapter-idx">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+              01
+            </span>
+            <div>
+              <h3>Connect Swiggy</h3>
+              <p>Sign in with your Swiggy account right from this page. Your credentials stay encrypted.</p>
+            </div>
+          </li>
+          <li>
+            <span class="chapter-idx">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>
+              02
+            </span>
+            <div>
+              <h3>Confirm in Telegram</h3>
+              <p>Open <strong>@Grocerr_bot</strong> and tap the confirmation button to link your account safely.</p>
+            </div>
+          </li>
+          <li>
+            <span class="chapter-idx">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20Z"/><path d="m9 12 2 2 4-4"/></svg>
+              03
+            </span>
+            <div>
+              <h3>Shop by text</h3>
+              <p>Ask for prices, check your real bill, edit your cart, or tap to confirm an order.</p>
+            </div>
+          </li>
+        </ol>
       </div>
     </section>
 
-    <section class="final-cta">
-      <hr class="divider">
-      <div class="final-cta-inner">
-        <h2>Ready to shop by text?</h2>
-        <p>Connect your Swiggy account and start chatting with Grocer on Telegram.</p>
+    <section id="safety" class="orchid-trust-faq">
+      <div class="container trust-faq-grid">
+        <div class="trust-col">
+          <h2>Safe by default.</h2>
+          <p>Typing “yes” never places an order. Try the gate below to see how Grocer protects your account.</p>
+
+          <div class="gate-demo">
+            <div class="gate-tabs" role="tablist" aria-label="Order safety gate">
+              <button class="gate-tab is-active" type="button" data-gate="text">Text “yes”</button>
+              <button class="gate-tab" type="button" data-gate="tap">Tap Confirm Button</button>
+            </div>
+            <div class="gate-result is-blocked" id="gate-result" aria-live="polite">
+              <span class="gate-badge" id="gate-badge">Blocked</span>
+              <p id="gate-text">Order not placed. Text replies can never spend money — tap the button in Telegram instead.</p>
+            </div>
+          </div>
+
+          <div class="trust-mini-row">
+            <span>Encrypted connection</span>
+            <span>24h auto-wipe</span>
+            <span><code>/disconnect</code> anytime</span>
+          </div>
+        </div>
+        <div id="faq" class="faq-list">
+          <details class="faq-item">
+            <summary>How does Grocer work with Swiggy?</summary>
+            <p>Grocer connects to your Swiggy Instamart account after you sign in and confirm in Telegram. Swiggy remains the source of truth for every product, price, cart, and bill.</p>
+          </details>
+          <details class="faq-item">
+            <summary>Does Grocer cost extra?</summary>
+            <p>No. You pay Swiggy's real item prices and fees shown on your verified bill.</p>
+          </details>
+          <details class="faq-item">
+            <summary>Can a text message accidentally place an order?</summary>
+            <p>Never. Text like "yes" or "buy it" will not place an order. Orders require a physical tap on the confirmation button for the exact cart, address, and total.</p>
+          </details>
+          <details class="faq-item">
+            <summary>How do I disconnect and delete my data?</summary>
+            <p>Send <code>/disconnect</code> to <strong>@Grocerr_bot</strong> and tap confirm. Temporary address and order snapshots are also wiped after 24 hours.</p>
+          </details>
+          <details class="faq-item">
+            <summary>What if a price or stock changes?</summary>
+            <p>Grocer reads fresh data from Swiggy before every bill and order check. If anything changes, you'll see the updated total and need a fresh tap to continue.</p>
+          </details>
+        </div>
+      </div>
+    </section>
+
+    <section class="orchid-close">
+      <div class="container">
+        <h2>Shop by text.</h2>
         <div class="hero-actions">
-          <a class="btn-primary" href="https://t.me/Grocerr_bot">Open @Grocerr_bot</a>
-          <a class="btn-outline" href="#top">Back to top</a>
+          <a class="btn-primary btn-with-icon" href="https://t.me/Grocerr_bot">
+            <svg role="img" viewBox="0 0 24 24" width="16" height="16" fill="#26A5E4" aria-hidden="true"><path d="M12 0C5.373 0 0 5.373 0 12s5.373 12 12 12 12-5.373 12-12S18.627 0 12 0Zm5.894 8.221-1.97 9.28c-.145.658-.537.818-1.084.508l-3-2.21-1.446 1.394c-.14.14-.26.26-.534.26l.195-3.053 5.56-5.022c.24-.213-.054-.334-.373-.121l-6.869 4.326-2.96-.924c-.64-.203-.654-.64.135-.954l11.566-4.458c.538-.196 1.006.128.832.941Z"/></svg>
+            <span>Open @Grocerr_bot</span>
+          </a>
+          <a class="btn-outline" href="#how-it-works">How it works</a>
         </div>
       </div>
     </section>

@@ -71,3 +71,36 @@ if (chat && viewport) {
 
   runLoop();
 }
+
+const gateStates = {
+  text: {
+    blocked: true,
+    badge: 'Blocked',
+    text: 'Order not placed. Text replies can never spend money — tap the button in Telegram instead.',
+  },
+  tap: {
+    blocked: false,
+    badge: 'Approved',
+    text: 'Verified ₹63 bill matched. Order proceeds only after this physical tap.',
+  },
+};
+
+const gateTabs = Array.from(document.querySelectorAll('.gate-tab'));
+const gateResult = document.querySelector('#gate-result');
+const gateBadge = document.querySelector('#gate-badge');
+const gateText = document.querySelector('#gate-text');
+
+if (gateTabs.length && gateResult && gateBadge && gateText) {
+  for (const tab of gateTabs) {
+    tab.addEventListener('click', () => {
+      const state = gateStates[tab.dataset.gate];
+      if (!state) return;
+      for (const item of gateTabs) item.classList.remove('is-active');
+      tab.classList.add('is-active');
+      gateBadge.textContent = state.badge;
+      gateText.textContent = state.text;
+      gateResult.classList.toggle('is-blocked', state.blocked);
+      gateResult.classList.toggle('is-approved', !state.blocked);
+    });
+  }
+}

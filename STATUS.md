@@ -296,3 +296,13 @@ The real local journey reached a Telegram product reply with a name, pack size a
   - `python -m ruff check app tests scripts/eval_groq.py` -> `All checks passed!`
   - `python -m pytest -q` -> `241 passed in 25.36s`
 - Pending separate operator approval: push/deploy to Render (also confirming `POST /internal/phase5-probe` returns `HTTP 404`), paced live `scripts/eval_groq.py` (~12 min), and any real multi-item write test in `@Grocerr_bot`.
+- Live Phase 5 Part 1 deploy, probe removal, and paced Groq eval proof (2026-12-24):
+  - Pushed `ac9b9c4` to `origin/main`; Render deploy `dep-dcma6cflot8c73938s90` (`srv-dagm3fijnfac73e5iod0`) -> `status: "live"`.
+  - Confirmed temporary probe removed: `POST https://grocer-backend-qwk4.onrender.com/internal/phase5-probe` -> `HTTP 404`.
+  - Live paced Groq holdout evaluation (`python -u scripts/eval_groq.py`, key loaded from git-ignored `.env.local` and never printed, 25s spacing, 11m41s total):
+    - `privacy_check: PASS (got=privacy_blocked)`
+    - `12/29 [PASS] expected=cart_add got=cart_add items=(('milk', None), ('bread', None))`
+    - `18/29 [PASS] expected=cart_remove got=cart_remove items=(('milk', None), ('bread', None))`
+    - `SUMMARY: matched=29/29 (100.0%) write_leaks=0 provider_errors=0 privacy_ok=True`
+  - Remaining optional check: Karan's live multi-item add/remove test in `@Grocerr_bot`.
+  - Phase 5 Part 2 (from Ticket 01's 17-tool probe): saved addresses (`get_addresses`), past orders (`get_orders`), delivery tracking (`track_order` / `get_delivery_status`), frequent items (`your_go_to_items`), and reorder-via-search (support/refunds/cancel/edit-address remain unsupported by Swiggy MCP).

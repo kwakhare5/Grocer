@@ -7,20 +7,27 @@
   <link rel="icon" type="image/svg+xml" href="/static/logo.svg">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Lora:wght@400;500&display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600&family=EB+Garamond:ital,wght@0,400..600;1,400..600&display=swap">
   <link rel="stylesheet" href="/static/base.css">
 </head>
 <body>
   <header class="site-header">
-    <a class="wordmark" href="/">
-      <img class="wordmark-mark" src="/static/logo.svg" alt="" width="24" height="24">
-      <span>Grocer</span>
-    </a>
-    <nav class="site-nav" aria-label="Primary">
-      <a href="/">Home</a>
-      <a href="/terms">Terms</a>
-      <a class="nav-cta" href="https://t.me/Grocerr_bot">Open Telegram</a>
-    </nav>
+    <div class="header-inner">
+      <div class="header-left">
+        <a class="wordmark" href="/">
+          <img class="wordmark-mark" src="/static/logo.svg" alt="" width="22" height="22">
+          <span>Grocer</span>
+        </a>
+        <nav class="site-nav" aria-label="Primary">
+          <a href="/">Home</a>
+          <a href="/terms">Terms</a>
+        </nav>
+      </div>
+      <div class="header-actions">
+        <a class="nav-cta" href="https://t.me/Grocerr_bot">Open Telegram</a>
+        <a class="nav-cta-primary" href="/">Back home</a>
+      </div>
+    </div>
   </header>
 
   <main class="legal-page">
@@ -52,17 +59,35 @@
   </main>
 
   <footer class="site-footer">
-    <div class="footer-brand">
-      <span class="wordmark">
-        <img class="wordmark-mark" src="/static/logo.svg" alt="" width="20" height="20">
-        <span>Grocer</span>
-      </span>
-      <span class="footer-status"><span class="status-dot" aria-hidden="true"></span>Powered by Swiggy Instamart · On Telegram</span>
-    </div>
-    <div class="footer-links">
-      <a href="/privacy">Privacy</a>
-      <a href="/terms">Terms</a>
-      <a href="https://t.me/Grocerr_bot">Telegram</a>
+    <div class="footer-grid">
+      <div class="footer-brand">
+        <a class="wordmark" href="/">
+          <img class="wordmark-mark" src="/static/logo.svg" alt="" width="22" height="22">
+          <span>Grocer</span>
+        </a>
+        <span class="footer-status"><span class="status-dot" aria-hidden="true"></span>Powered by Swiggy Instamart · On Telegram</span>
+      </div>
+      <div class="footer-col">
+        <h3>Product</h3>
+        <ul>
+          <li><a href="/">Home</a></li>
+          <li><a href="/#features">Features</a></li>
+          <li><a href="/#safety">Safety</a></li>
+        </ul>
+      </div>
+      <div class="footer-col">
+        <h3>Trust</h3>
+        <ul>
+          <li><a href="/privacy">Privacy Policy</a></li>
+          <li><a href="/terms">Terms of Service</a></li>
+        </ul>
+      </div>
+      <div class="footer-col">
+        <h3>Connect</h3>
+        <ul>
+          <li><a href="https://t.me/Grocerr_bot">@Grocerr_bot</a></li>
+        </ul>
+      </div>
     </div>
   </footer>
 </body>

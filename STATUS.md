@@ -306,3 +306,22 @@ The real local journey reached a Telegram product reply with a name, pack size a
     - `SUMMARY: matched=29/29 (100.0%) write_leaks=0 provider_errors=0 privacy_ok=True`
   - Remaining optional check: Karan's live multi-item add/remove test in `@Grocerr_bot`.
   - Phase 5 Part 2 (from Ticket 01's 17-tool probe): saved addresses (`get_addresses`), past orders (`get_orders`), delivery tracking (`track_order` / `get_delivery_status`), frequent items (`your_go_to_items`), and reorder-via-search (support/refunds/cancel/edit-address remain unsupported by Swiggy MCP).
+
+## 2026-12-24: Phase 5 Part 2 ticket 01 (temporary read-only reply-shape probe)
+
+- Added temporary `POST /internal/part2-probe` (`app/part2_probe.py`), `raw_probe_read()` on `InstamartClient` (leaving `raw_call()` locked to `get_addresses`, `search_products`, `get_cart`), route registration in `app/production.py`, and synthetic tests in `tests/test_part2_probe.py`.
+- Local synthetic checks against disposable local PostgreSQL (`grocer-synthetic-hosted-runtime`, `127.0.0.1:55081`):
+  - `python -m ruff check app/instamart_client.py app/part2_probe.py app/production.py tests/test_part2_probe.py` -> `All checks passed!`
+  - `python -m pytest tests/test_part2_probe.py tests/test_instamart_client.py tests/test_production.py -q` -> `25 passed in 2.81s`
+- Online probe proof (Render deploy `dep-dcmfviv40ujc73arcfm0`, commit `5d8dc8c`, zero writes, zero `report_error`, no secrets or personal data printed):
+  - `POST /internal/part2-probe` (without secret) -> `HTTP 403`.
+  - `POST /internal/part2-probe` (with secret) -> `status: "ok"`, `writes_called: false`, `report_error_called: false`.
+  - `get_addresses` (`isError: false`, direct `structuredContent`, `addressCount: 3`, **`hasLatLng: false`**):
+    - `addresses`: `list[3]` of `{id: str, addressLine: str, phoneNumber: str, addressCategory: str, addressTag: str}` (`phoneNumber` is PII — never display or send to Groq).
+    - `total: int`, `pagination: {page, pageSize, total, totalPages, hasMore}`, `resolution: {resolutionSource, needsUserClarification, candidateAddressIds, defaultAddressId, scoreUsed}`, `imWidgetV2Eligible: bool`.
+  - `get_orders` recent (`count: 3`, `isError: false`, direct `structuredContent`): `{orders: list[0], hasMore: bool}` (`recentOrderCount: 0`).
+  - `get_orders` active (`activeOnly: true, count: 1`, `isError: false`, direct `structuredContent`): `{orders: list[0], hasMore: bool}` (`activeOrderCount: 0`).
+  - `get_delivery_status`: skipped (`missing_order_or_address_id` — no orders returned).
+  - `track_order`: skipped (`missing_order_or_lat_lng` — `get_addresses` does not return `lat`/`lng`).
+  - Implications for Tickets 02–05: extend `parse_tool_result()` for direct `orders` envelopes; rely on `get_delivery_status` (requires `orderId`, `addressId`) rather than assuming `track_order` coordinates exist; keep order/tracking formatters strictly defensive for real empty and varied order shapes.
+  - Note: Temporary probe route stays deployed until Ticket 07 deletes it.

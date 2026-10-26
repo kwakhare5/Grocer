@@ -132,7 +132,7 @@ def create_app(secret, pending=None, store=None, *, local_polling=False, hosted_
                     'text': text, 'show_alert': True}
 
         raw_data = callback.get('data')
-        cart_callback = isinstance(raw_data, str) and raw_data.startswith(('ca_', 'cr_', 'cc_'))
+        cart_callback = isinstance(raw_data, str) and raw_data.startswith(('ca_', 'cr_', 'cc_', 'sa_'))
         address_callback = (inbox is not None and isinstance(raw_data, str)
                             and (raw_data.startswith('a_') or cart_callback))
         if address_callback and inbox is not None:
@@ -144,7 +144,7 @@ def create_app(secret, pending=None, store=None, *, local_polling=False, hosted_
 
         def complete_confirmation():
             callback_data = callback.get('data')
-            if isinstance(callback_data, str) and callback_data.startswith(('ca_', 'cr_', 'cc_')):
+            if isinstance(callback_data, str) and callback_data.startswith(('ca_', 'cr_', 'cc_', 'sa_')):
                 text, keyboard = shopping.choose_cart_action(callback_data)
                 reply = {'method': 'sendMessage', 'chat_id': pending.allowed_user_id, 'text': text}
                 if keyboard is not None:
@@ -168,6 +168,8 @@ def create_app(secret, pending=None, store=None, *, local_polling=False, hosted_
                         deleted = store.delete_if_current(pending.allowed_user_id, snapshot)
                     except psycopg.Error:
                         return answer('Could not confirm disconnection. Please try again.')
+                    if deleted:
+                        shopping.clear_active_address()
                     return answer('Swiggy disconnected.' if deleted else 'Connection changed. Please try again.')
                 confirmation = pending.confirm_with_sequence(update)
                 if confirmation is None:
@@ -178,6 +180,7 @@ def create_app(secret, pending=None, store=None, *, local_polling=False, hosted_
                 except psycopg.Error:
                     return answer('Could not confirm. Please sign in again.')
                 pending.mark_confirmed(sequence)
+                shopping.clear_active_address()
             return answer('Swiggy connected.')
 
         return await asyncio.to_thread(complete_confirmation)

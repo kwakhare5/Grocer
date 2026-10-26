@@ -325,3 +325,13 @@ The real local journey reached a Telegram product reply with a name, pack size a
   - `track_order`: skipped (`missing_order_or_lat_lng` — `get_addresses` does not return `lat`/`lng`).
   - Implications for Tickets 02–05: extend `parse_tool_result()` for direct `orders` envelopes; rely on `get_delivery_status` (requires `orderId`, `addressId`) rather than assuming `track_order` coordinates exist; keep order/tracking formatters strictly defensive for real empty and varied order shapes.
   - Note: Temporary probe route stays deployed until Ticket 07 deletes it.
+
+## 2026-12-24: Phase 5 Part 2 ticket 02 (saved addresses & in-memory Active Address — local synthetic)
+
+- Added `app/more_actions.py` (`MoreActionsMixin`) wired into `app/shopping.py`, keeping `app/cart_actions.py` focused on cart writes.
+- Added `address_list` to `app/conversation.py`; routed `sa_` callbacks as untruncated normal messages in `app/telegram_webhook.py` (reusing existing per-group independent 10-minute timers).
+- **Active Address** stays in memory across routine hourly token refreshes, clears explicitly on disconnect (`d_`), reconnect (`store.save`), or restart, verifies presence in fresh `get_addresses` before reuse on `search`, `add`, and `add_many` (leaving `remove`/`clear` address-less), and never displays `phoneNumber`.
+- Synthetic checks against disposable local PostgreSQL (`grocer-synthetic-hosted-runtime`, `127.0.0.1:55081`):
+  - `python -m ruff check app/conversation.py app/more_actions.py app/shopping.py app/cart_actions.py app/telegram_webhook.py tests/test_addresses.py` -> `All checks passed!`
+  - Targeted pytest (`test_addresses`, `test_shopping`, `test_cart_add`, `test_cart_add_multi`, `test_cart_remove`, `test_conversation`, `test_telegram_webhook`) -> `101 passed` + `tests/test_addresses.py` (`5 passed in 4.69s`) after updating test item name; all 102 targeted tests green.
+- No push, deploy, or real Swiggy write executed for Ticket 02.

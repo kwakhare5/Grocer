@@ -14,9 +14,9 @@ from app.instamart_results import (
     SwiggyToolError,
     address_choices,
     format_cart,
-    select_address,
     select_product,
 )
+from app.more_actions import MoreActionsMixin
 from app.shopping_session import (
     ChoiceExpired,
     ReconnectRequired,
@@ -27,7 +27,7 @@ from app.shopping_session import (
 __all__ = ['ChoiceExpired', 'ReconnectRequired', 'Shopping']
 
 
-class Shopping(ShoppingSessionMixin, CartActionsMixin):
+class Shopping(ShoppingSessionMixin, CartActionsMixin, MoreActionsMixin):
     def __init__(self, store, *, interpreter=None):
         self._store = store
         self._interpreter = interpreter
@@ -36,6 +36,7 @@ class Shopping(ShoppingSessionMixin, CartActionsMixin):
         self._timer = None
         self._cart_choices = {}
         self._cart_timers = {}
+        self._active_address_id = None
         self._refresh_lock = threading.Lock()
 
     def _clear(self, generation):
@@ -86,6 +87,8 @@ class Shopping(ShoppingSessionMixin, CartActionsMixin):
                 return self.remove(outcome.query, outcome.quantity)
             if outcome.kind == 'cart_clear':
                 return self.request_clear()
+            if outcome.kind == 'address_list':
+                return self.list_addresses()
             if outcome.kind == 'clarify':
                 return outcome.prompt or 'Which product would you like me to look up?', None
             if outcome.kind == 'write_blocked':
@@ -117,7 +120,7 @@ class Shopping(ShoppingSessionMixin, CartActionsMixin):
             choices = address_choices(addresses)
             if not choices:
                 return 'Add a delivery address in Swiggy first.', None
-            selected = select_address(addresses)
+            selected = self._resolve_address(addresses)
             if selected:
                 return self._find(query, selected, snapshot), None
             with self._lock:
@@ -199,6 +202,9 @@ class Shopping(ShoppingSessionMixin, CartActionsMixin):
         if kind == 'clear_cart':
             _, _, snapshot = choice
             return self._apply_clear(snapshot), None
+        if kind == 'select_address':
+            _, _, address_id, label, snapshot = choice
+            return self._select_active_address(address_id, label, snapshot), None
         return 'That choice expired. Nothing was changed — please try again.', None
 
     def cart(self):

@@ -17,7 +17,6 @@ from app.instamart_results import (
     format_cart,
     match_cart_items,
     product_candidates,
-    select_address,
 )
 from app.shopping_session import ChoiceExpired, ReconnectRequired, rate_limit_message
 
@@ -58,7 +57,7 @@ class CartActionsMixin:
             choices = address_choices(addresses)
             if not choices:
                 return 'Add a delivery address in Swiggy first.', None
-            selected = select_address(addresses)
+            selected = self._resolve_address(addresses)
             if selected:
                 return on_selected(selected, snapshot)
             entries = {}

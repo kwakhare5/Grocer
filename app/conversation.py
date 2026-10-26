@@ -20,6 +20,7 @@ _ALLOWED_INTENTS = frozenset({
     'cart_add',
     'cart_remove',
     'cart_clear',
+    'address_list',
     'clarify',
     'write_blocked',
     'not_yet_supported',
@@ -98,6 +99,9 @@ _SYSTEM_PROMPT = (
     'set query, quantity, prompt to null, and items to a list of {query, quantity} objects.\n'
     '- "cart_clear": explicit request to clear or empty the entire cart '
     '(e.g. "clear my cart", "empty cart", "cart khaali karo"). Never treat bare "yes" as cart_clear. '
+    'Set query, quantity, prompt, items to null.\n'
+    '- "address_list": read request to view or switch saved delivery addresses '
+    '(e.g. "show my addresses", "change delivery address", "deliver to another address", "mere addresses dikhao"). '
     'Set query, quantity, prompt, items to null.\n'
     '- "clarify": vague shopping request (e.g. "something cold", "breakfast", "yes"), '
     'multi-item search (e.g. "milk and bread"), 4 or more items to add/remove (ask to split into up to 3 items at a time), '

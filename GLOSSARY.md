@@ -21,11 +21,11 @@ A read-only Swiggy search for one clear item, including questions about price, p
 _Avoid_: Order request, cart lookup
 
 **Clarification**:
-A reply asking the customer to narrow down a vague request or pick one item from a multi-item message without calling Swiggy.
+A reply asking the customer to narrow down a vague request, pick one item from a multi-item search, or split batches larger than 3 items without calling Swiggy.
 _Avoid_: Fallback, error
 
 **Blocked Write**:
-An honest refusal for any request to change the cart, place an order, or modify account data while writes are disabled.
+An honest refusal for any request to place an order, pay, or modify account data (such as creating, editing, or deleting addresses) while those writes are disabled.
 _Avoid_: Unsupported read, failed search
 
 **Cart Lookup**:
@@ -55,3 +55,15 @@ _Avoid_: Reset, delete cart
 **Uncertain Write**:
 A cart change whose final state could not be confirmed with Swiggy, so it is never retried blindly or reported as done.
 _Avoid_: Failed write, success with warning
+
+**Active Address**:
+The saved Swiggy delivery address chosen in memory for shopping lookups and cart updates, without changing Swiggy's account default or auto-clearing the cart.
+_Avoid_: Default address, saved edit
+
+**Order Lookup**:
+A read-only Swiggy request to view recent past orders or delivery status for one selected order, fetched live and never stored or sent to the language model.
+_Avoid_: Cached history, tracking alert
+
+**Reorder Preview**:
+A read-only stock and current-price check for items from a past order, with any cart addition happening only after a fresh button tap.
+_Avoid_: Instant reorder, blind copy

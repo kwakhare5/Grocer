@@ -16,6 +16,7 @@ from app.telegram_polling import NoRedirect
 MIN_CALL_INTERVAL_SECONDS = 1.0
 MAX_RETRY_AFTER_SECONDS = 300
 _READ_ONLY_TOOLS = frozenset({'get_addresses', 'search_products', 'get_cart'})
+_PROBE_READ_TOOLS = frozenset({'get_orders', 'get_delivery_status', 'track_order'})
 _CART_WRITE_TOOLS = frozenset({'update_cart', 'clear_cart'})
 
 _CALL_LOCK = threading.Lock()
@@ -174,6 +175,17 @@ class InstamartClient:
     def raw_call(self, name, arguments, *, before_dispatch=None):
         if name not in _READ_ONLY_TOOLS or not isinstance(arguments, dict):
             raise ValueError('Only read-only product, address, and cart tools are supported')
+        with _CALL_LOCK:
+            self._ensure_session(before_dispatch=before_dispatch)
+            if name not in self._tools:
+                raise SwiggyToolError('Swiggy tool is unavailable')
+            if before_dispatch is not None:
+                before_dispatch()
+            return self._request('tools/call', {'name': name, 'arguments': arguments}, 3)
+
+    def raw_probe_read(self, name, arguments, *, before_dispatch=None):
+        if name not in _PROBE_READ_TOOLS or not isinstance(arguments, dict):
+            raise ValueError('Only temporary read-only order and tracking probe tools are supported')
         with _CALL_LOCK:
             self._ensure_session(before_dispatch=before_dispatch)
             if name not in self._tools:

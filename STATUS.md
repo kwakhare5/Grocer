@@ -355,3 +355,12 @@ The real local journey reached a Telegram product reply with a name, pack size a
   - `python -m ruff check app/instamart_client.py app/instamart_results.py app/conversation.py app/more_actions.py app/shopping.py app/telegram_webhook.py app/part2_probe.py tests/test_delivery_tracking.py tests/test_part2_probe.py` -> `All checks passed!`
   - `python -m pytest tests/test_delivery_tracking.py tests/test_order_history.py tests/test_addresses.py tests/test_part2_probe.py tests/test_instamart_client.py tests/test_instamart_results.py tests/test_conversation.py -q` -> `103 passed in 10.25s`
 - No push, deploy, or real Swiggy write executed for Ticket 04.
+
+## 2026-12-24: Phase 5 Part 2 ticket 05 (two-step Reorder Preview & `ro_` confirm — local synthetic)
+
+- Added `extract_reorder_items(limit=3)` in `app/instamart_results.py`, `reorder_preview` intent in `app/conversation.py` (removing `reorder` from `write_blocked`), `reorder_preview()` / `_apply_reorder()` in `app/more_actions.py`, routing in `app/shopping.py`, and untruncated `ro_` callback handling in `app/telegram_webhook.py`.
+- Preview makes zero `update_cart` calls, checks up to 3 items with overflow notice, skips ambiguous/unavailable items honestly, and adds clear items only on a valid one-use `ro_` button tap (one batched `update_cart`, `maxQuantity` checked, **Uncertain Write** safe).
+- Synthetic checks against disposable local PostgreSQL (`grocer-synthetic-hosted-runtime`, `127.0.0.1:55081`):
+  - `python -m ruff check tests/test_reorder.py` (re-run after import sort) and module Ruff checks -> `All checks passed!`
+  - `python -m pytest tests/test_reorder.py tests/test_delivery_tracking.py tests/test_order_history.py tests/test_addresses.py tests/test_conversation.py -q` -> `82 passed in 12.13s`
+- No push, deploy, or real Swiggy write executed for Ticket 05.

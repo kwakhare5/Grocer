@@ -93,6 +93,8 @@ class Shopping(ShoppingSessionMixin, CartActionsMixin, MoreActionsMixin):
                 return self.order_history(), None
             if outcome.kind == 'order_track':
                 return self.track_active_order()
+            if outcome.kind == 'reorder_preview':
+                return self.reorder_preview()
             if outcome.kind == 'clarify':
                 return outcome.prompt or 'Which product would you like me to look up?', None
             if outcome.kind == 'write_blocked':
@@ -212,6 +214,9 @@ class Shopping(ShoppingSessionMixin, CartActionsMixin, MoreActionsMixin):
         if kind == 'track_order':
             _, _, target_order_id, addr_id, snapshot = choice
             return self._fetch_delivery_status(target_order_id, addr_id, snapshot), None
+        if kind == 'reorder_confirm':
+            _, _, ready_items, addr_id, snapshot = choice
+            return self._apply_reorder(ready_items, addr_id, snapshot), None
         return 'That choice expired. Nothing was changed — please try again.', None
 
     def cart(self):

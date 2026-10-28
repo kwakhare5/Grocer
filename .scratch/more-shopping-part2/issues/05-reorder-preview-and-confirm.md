@@ -4,11 +4,11 @@
 
 **Blocked by:** 02: Saved addresses & in-memory Active Address, 03: Read-only order history (latest 1–3 orders).
 
-**Status:** ready-for-agent
+**Status:** done (local synthetic proof; live check gated in Ticket 07)
 
-- [ ] **Interpretation** routes *"reorder my last order"* to `reorder_preview` (read-only preview; never treated as an automatic cart write).
-- [ ] Preview reads latest order via `get_orders`, caps checks at **3 items** (honestly warning if the order had more), and checks live stock/prices via `search_products` using the **Active Address** (or default/only/selected address) with **zero** `update_cart` calls.
-- [ ] Preview clearly lists available items (current price/pack), unavailable/out-of-stock items, and ambiguous multi-match items (skipped rather than guessed).
-- [ ] Typing `"yes"` never triggers a reorder write; only a valid one-use, 10-minute, snapshot-bound `ro_` button tap (allowed sender only, routed as a normal message) dispatches **one** batched `update_cart` call preserving existing cart items and checking `maxQuantity`.
-- [ ] Reorder confirmation re-reads the live cart and returns the full verified cart and bill; any failed write or failed post-write read returns an **Uncertain Write** reply with zero blind retries.
-- [ ] Synthetic tests (disposable PostgreSQL + boundary fakes) and targeted Ruff pass locally.
+- [x] **Interpretation** routes *"reorder my last order"* to `reorder_preview` (read-only preview; never treated as an automatic cart write).
+- [x] Preview reads latest order via `get_orders`, caps checks at **3 items** (honestly warning if the order had more), and checks live stock/prices via `search_products` using the **Active Address** (or default/only/selected address) with **zero** `update_cart` calls.
+- [x] Preview clearly lists available items (current price/pack), unavailable/out-of-stock items, and ambiguous multi-match items (skipped rather than guessed).
+- [x] Typing `"yes"` never triggers a reorder write; only a valid one-use, 10-minute, snapshot-bound `ro_` button tap (allowed sender only, routed as a normal message) dispatches **one** batched `update_cart` call preserving existing cart items and checking `maxQuantity`.
+- [x] Reorder confirmation re-reads the live cart and returns the full verified cart and bill; any failed write or failed post-write read returns an **Uncertain Write** reply with zero blind retries.
+- [x] Synthetic tests (disposable PostgreSQL + boundary fakes) and targeted Ruff pass locally.

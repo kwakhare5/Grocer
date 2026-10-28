@@ -23,6 +23,7 @@ _ALLOWED_INTENTS = frozenset({
     'address_list',
     'order_history',
     'order_track',
+    'reorder_preview',
     'clarify',
     'write_blocked',
     'not_yet_supported',
@@ -111,12 +112,15 @@ _SYSTEM_PROMPT = (
     '- "order_track": read request to track an active delivery or order status '
     '(e.g. "track my order", "where is my delivery?", "mera order kaha hai"). '
     'Set query, quantity, prompt, items to null.\n'
+    '- "reorder_preview": request to reorder items from a past order '
+    '(e.g. "reorder my last order", "order the same items again", "pichhla order repeat karo"). '
+    'Set query, quantity, prompt, items to null.\n'
     '- "clarify": vague shopping request (e.g. "something cold", "breakfast", "yes"), '
     'multi-item search (e.g. "milk and bread"), 4 or more items to add/remove (ask to split into up to 3 items at a time), '
     'or mixed cart actions (e.g. "add milk and remove bread" — ask which single action first). '
     'Set prompt to a short simple-English question, and query, quantity, items to null.\n'
     '- "write_blocked": explicit request to set exact cart quantity, buy, order, '
-    'checkout, cancel, reorder, or change address/account data (including mixed requests like "add milk and checkout"). '
+    'checkout, cancel, or change address/account data (including mixed requests like "add milk and checkout"). '
     'Set query, quantity, prompt, items to null.\n'
     '- "not_yet_supported": read request for customer support or unsupported features. '
     'Set query, quantity, prompt, items to null.\n'

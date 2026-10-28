@@ -7,19 +7,29 @@ from urllib.error import URLError
 import psycopg
 from cryptography.fernet import InvalidToken
 
+from app.conversation import MAX_QUANTITY
 from app.instamart_client import SwiggyRateLimitError
 from app.instamart_results import (
     SwiggyToolError,
     address_choices,
+    cart_item_arg,
     extract_orders,
+    extract_reorder_items,
     format_delivery_status,
     format_orders,
     order_id,
+    product_candidates,
     select_address,
 )
 from app.shopping_session import ChoiceExpired, ReconnectRequired, rate_limit_message
 
 _READ_ERRORS = (SwiggyToolError, URLError, OSError, TimeoutError, psycopg.Error, InvalidToken, ValueError, RuntimeError)
+_REORDER_LIMIT = 3
+_UNCERTAIN_REORDER = 'I could not confirm that reorder with Swiggy. Please check your cart before trying again.'
+_REREAD_REORDER = (
+    'I sent the reorder to Swiggy, but could not re-read your cart to confirm it. '
+    'Please check your cart before trying again.'
+)
 
 
 def _format_address_button(address_entry, fallback_label):
@@ -211,3 +221,151 @@ class MoreActionsMixin:
             return rate_limit_message(exc)
         except _READ_ERRORS:
             return 'Could not load delivery status right now. Please check the Swiggy app.'
+
+    def reorder_preview(self):
+        try:
+            snapshot, orders_env = self._call('get_orders', {'count': 1}, with_snapshot=True)
+            orders = extract_orders(orders_env)
+        except ChoiceExpired:
+            return 'Connection changed. Please try again.', None
+        except ReconnectRequired:
+            return 'Please sign in to Swiggy again.', None
+        except SwiggyRateLimitError as exc:
+            return rate_limit_message(exc), None
+        except _READ_ERRORS:
+            return 'Could not load your last order right now. Nothing was added.', None
+
+        if not orders:
+            return 'You have no past Swiggy Instamart order to reorder.', None
+
+        items, extra_count = extract_reorder_items(orders[0], limit=_REORDER_LIMIT)
+        if not items:
+            return 'Your last order did not include readable item names to preview. Nothing was added.', None
+
+        try:
+            addresses = self._call('get_addresses', {}, expected_snapshot=snapshot)
+            choices = address_choices(addresses)
+            addr_id = self._resolve_address(addresses)
+        except ChoiceExpired:
+            return 'Connection changed. Please try again.', None
+        except ReconnectRequired:
+            return 'Please sign in to Swiggy again.', None
+        except SwiggyRateLimitError as exc:
+            return rate_limit_message(exc), None
+        except _READ_ERRORS:
+            return 'Could not check your delivery address right now. Nothing was added.', None
+
+        if not choices:
+            return 'Add a delivery address in Swiggy first.', None
+        if not addr_id:
+            return 'Please choose an address first (say "show my addresses") before previewing a reorder.', None
+
+        ready = []
+        skipped_lines = []
+        ready_lines = []
+        for query, raw_qty in items:
+            qty = min(raw_qty, MAX_QUANTITY)
+            try:
+                result = self._call('search_products', {'query': query, 'addressId': addr_id}, expected_snapshot=snapshot)
+                candidates = product_candidates(result, limit=3)
+            except ChoiceExpired:
+                return 'Connection changed. Please try again.', None
+            except ReconnectRequired:
+                return 'Please sign in to Swiggy again.', None
+            except SwiggyRateLimitError as exc:
+                return rate_limit_message(exc), None
+            except _READ_ERRORS:
+                skipped_lines.append(f'- Could not check "{query}".')
+                continue
+            if not candidates:
+                skipped_lines.append(f'- Unavailable: "{query}".')
+                continue
+            if len(candidates) > 1:
+                skipped_lines.append(f'- Multiple matches for "{query}" (skipped so I do not guess).')
+                continue
+            cand = candidates[0]
+            ready.append((cand, qty))
+            ready_lines.append(f'- {cand.name} ({cand.pack}) × {qty} — ₹{cand.price:g}')
+
+        lines = ['Reorder preview (nothing added yet):']
+        if ready_lines:
+            lines.append('Available to add:')
+            lines.extend(ready_lines)
+        if skipped_lines:
+            lines.append('Skipped:')
+            lines.extend(skipped_lines)
+        if extra_count > 0:
+            word = 'item' if extra_count == 1 else 'items'
+            lines.append(f'Note: Your last order had {extra_count} more {word} not included in this preview.')
+
+        if not ready:
+            return '\n'.join(lines), None
+
+        key = 'ro_' + secrets.token_urlsafe(16)
+        expiry = time.monotonic() + 600
+        try:
+            self._store_cart_choices({key: ('reorder_confirm', expiry, tuple(ready), addr_id, snapshot)})
+        except (OSError, RuntimeError):
+            return 'Could not prepare confirmation button right now. Nothing was added.', None
+        return (
+            '\n'.join(lines),
+            {'inline_keyboard': [[{'text': 'Add available items', 'callback_data': key}]]},
+        )
+
+    def _apply_reorder(self, ready_items, addr_id, snapshot):
+        _, _, existing, err = self._read_cart_items(unchanged='Nothing was added', snapshot=snapshot)
+        if err is not None:
+            return err
+
+        summed = {}
+        for cand, qty in ready_items:
+            if cand.spin_id in summed:
+                prev_cand, prev_qty = summed[cand.spin_id]
+                summed[cand.spin_id] = (prev_cand, prev_qty + qty)
+            else:
+                summed[cand.spin_id] = (cand, qty)
+
+        existing_by_spin = {item['spinId']: item for item in existing}
+        checked = {}
+        added_lines = []
+        skipped_lines = []
+        for spin_id, (cand, add_qty) in summed.items():
+            existing_item = existing_by_spin.get(spin_id)
+            existing_qty = existing_item['quantity'] if existing_item is not None else 0
+            max_q = cand.max_quantity or (existing_item['maxQuantity'] if existing_item is not None else None)
+            if max_q is not None and existing_qty + add_qty > max_q:
+                skipped_lines.append(
+                    f'- Cannot add {add_qty} of {cand.name} ({cand.pack}) — Swiggy allows at most {max_q}.'
+                )
+                continue
+            checked[spin_id] = (cand, add_qty)
+            added_lines.append(f'- Added {cand.name} ({cand.pack}) × {add_qty}.')
+
+        if not checked:
+            return '\n'.join(skipped_lines) if skipped_lines else 'Nothing was added to your cart.'
+
+        payload_items = []
+        handled = set()
+        for item in existing:
+            item_qty = item['quantity']
+            if item['spinId'] in checked:
+                item_qty += checked[item['spinId']][1]
+                handled.add(item['spinId'])
+            payload_items.append(cart_item_arg(item['spinId'], item_qty, item['skuId']))
+        for spin_id, (cand, add_qty) in checked.items():
+            if spin_id not in handled:
+                payload_items.append(cart_item_arg(cand.spin_id, add_qty, cand.sku_id))
+
+        args = {'items': payload_items}
+        if isinstance(addr_id, str) and addr_id:
+            args['selectedAddressId'] = addr_id
+        summary_lines = added_lines + skipped_lines
+        return self._dispatch_and_reread(
+            'update_cart',
+            args,
+            snapshot,
+            unchanged='Nothing was added',
+            uncertain=_UNCERTAIN_REORDER,
+            reread_failed=_REREAD_REORDER,
+            format_cart_reply=lambda cart_text: '\n'.join(summary_lines) + '\n\n' + cart_text,
+        )

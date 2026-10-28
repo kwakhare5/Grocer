@@ -483,3 +483,28 @@ def format_delivery_status(envelope):
     if note and note != status:
         lines.append(note)
     return '\n'.join(lines)
+
+
+def extract_reorder_items(order, *, limit=3):
+    if not isinstance(order, dict):
+        return [], 0
+    raw_items = _order_field(order, ('items', 'orderItems', 'lineItems'))
+    if not isinstance(raw_items, list) or not raw_items:
+        return [], 0
+    parsed = []
+    for entry in raw_items:
+        if not isinstance(entry, dict):
+            continue
+        name = _clean_short_str(_order_field(entry, ('name', 'itemName', 'displayName', 'productName')), max_len=80)
+        if not name:
+            continue
+        raw_qty = _order_field(entry, ('quantity', 'qty'))
+        if raw_qty is None:
+            qty = 1
+        elif type(raw_qty) is int and not isinstance(raw_qty, bool) and raw_qty >= 1:
+            qty = raw_qty
+        else:
+            continue
+        parsed.append((name, qty))
+    extra = max(0, len(parsed) - limit)
+    return parsed[:limit], extra

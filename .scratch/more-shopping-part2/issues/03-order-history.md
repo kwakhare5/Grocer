@@ -4,10 +4,10 @@
 
 **Blocked by:** 01: Temporary read-only Part 2 reply-shape probe.
 
-**Status:** ready-for-agent
+**Status:** done (local synthetic proof; live check gated in Ticket 07)
 
-- [ ] Read-only Swiggy client allowlists `get_orders` and tool-result parsing recognizes its verified envelope shape (from Ticket 01), while continuing to reject `create_address`, `delete_address`, `report_error`, and all checkout/payment tools.
-- [ ] **Interpretation** adds `order_history` (zero extra fields).
-- [ ] `"show my orders"` displays at most the latest 1–3 orders strictly from verified returned fields (no invented totals, dates, or statuses; no personal address/phone/name leaked).
-- [ ] Empty history, Swiggy errors, expired connection, and rate limits return distinct honest replies.
-- [ ] Synthetic tests (disposable PostgreSQL + boundary fakes) and targeted Ruff pass locally.
+- [x] Read-only Swiggy client allowlists `get_orders` and tool-result parsing recognizes its verified envelope shape (from Ticket 01), while continuing to reject `create_address`, `delete_address`, `report_error`, and all checkout/payment tools.
+- [x] **Interpretation** adds `order_history` (zero extra fields).
+- [x] `"show my orders"` displays at most the latest 1–3 orders strictly from verified returned fields (no invented totals, dates, or statuses; no personal address/phone/name leaked).
+- [x] Empty history, Swiggy errors, expired connection, and rate limits return distinct honest replies.
+- [x] Synthetic tests (disposable PostgreSQL + boundary fakes) and targeted Ruff pass locally.

@@ -210,10 +210,10 @@ def inspect_part2_shapes(store):
     raw_addresses, addr_step = _run_step(lambda: client.raw_call('get_addresses', {}))
     addr_id, lat, lng, has_lat_lng, addr_count = _extract_address_info(raw_addresses)
 
-    raw_orders, orders_step = _run_step(lambda: client.raw_probe_read('get_orders', {'count': 3}))
+    raw_orders, orders_step = _run_step(lambda: client.raw_call('get_orders', {'count': 3}))
     recent_order_id, recent_order_count = _extract_first_order(raw_orders)
 
-    raw_active, active_step = _run_step(lambda: client.raw_probe_read('get_orders', {'activeOnly': True, 'count': 1}))
+    raw_active, active_step = _run_step(lambda: client.raw_call('get_orders', {'activeOnly': True, 'count': 1}))
     active_order_id, active_order_count = _extract_first_order(raw_active)
 
     target_order_id = active_order_id or recent_order_id

@@ -335,3 +335,13 @@ The real local journey reached a Telegram product reply with a name, pack size a
   - `python -m ruff check app/conversation.py app/more_actions.py app/shopping.py app/cart_actions.py app/telegram_webhook.py tests/test_addresses.py` -> `All checks passed!`
   - Targeted pytest (`test_addresses`, `test_shopping`, `test_cart_add`, `test_cart_add_multi`, `test_cart_remove`, `test_conversation`, `test_telegram_webhook`) -> `101 passed` + `tests/test_addresses.py` (`5 passed in 4.69s`) after updating test item name; all 102 targeted tests green.
 - No push, deploy, or real Swiggy write executed for Ticket 02.
+
+## 2026-12-24: Phase 5 Part 2 ticket 03 (read-only order history — local synthetic)
+
+- Moved `get_orders` into `_READ_ONLY_TOOLS` in `app/instamart_client.py` (all write/`report_error`/checkout tools remain rejected) and updated `app/part2_probe.py` accordingly.
+- Extended `parse_tool_result()` in `app/instamart_results.py` for direct `orders` envelopes; added `extract_orders()` and `format_orders(limit=3)` (strictly grounded, zero PII fields).
+- Added `order_history` intent in `app/conversation.py`, `order_history()` in `app/more_actions.py`, and routing in `app/shopping.py`.
+- Synthetic checks against disposable local PostgreSQL (`grocer-synthetic-hosted-runtime`, `127.0.0.1:55081`):
+  - `python -m ruff check app/instamart_client.py app/instamart_results.py app/conversation.py app/more_actions.py app/shopping.py tests/test_order_history.py tests/test_part2_probe.py` -> `All checks passed!`
+  - Targeted pytest (`test_order_history`, `test_part2_probe`, `test_instamart_client`, `test_instamart_results`, `test_conversation`) -> `90 passed` + `tests/test_part2_probe.py` (`5 passed in 0.62s`); all 92 targeted tests green.
+- No push, deploy, or real Swiggy write executed for Ticket 03.

@@ -89,6 +89,8 @@ class Shopping(ShoppingSessionMixin, CartActionsMixin, MoreActionsMixin):
                 return self.request_clear()
             if outcome.kind == 'address_list':
                 return self.list_addresses()
+            if outcome.kind == 'order_history':
+                return self.order_history(), None
             if outcome.kind == 'clarify':
                 return outcome.prompt or 'Which product would you like me to look up?', None
             if outcome.kind == 'write_blocked':

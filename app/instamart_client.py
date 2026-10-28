@@ -15,8 +15,8 @@ from app.telegram_polling import NoRedirect
 
 MIN_CALL_INTERVAL_SECONDS = 1.0
 MAX_RETRY_AFTER_SECONDS = 300
-_READ_ONLY_TOOLS = frozenset({'get_addresses', 'search_products', 'get_cart'})
-_PROBE_READ_TOOLS = frozenset({'get_orders', 'get_delivery_status', 'track_order'})
+_READ_ONLY_TOOLS = frozenset({'get_addresses', 'search_products', 'get_cart', 'get_orders'})
+_PROBE_READ_TOOLS = frozenset({'get_delivery_status', 'track_order'})
 _CART_WRITE_TOOLS = frozenset({'update_cart', 'clear_cart'})
 
 _CALL_LOCK = threading.Lock()

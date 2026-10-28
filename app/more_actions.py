@@ -8,7 +8,12 @@ import psycopg
 from cryptography.fernet import InvalidToken
 
 from app.instamart_client import SwiggyRateLimitError
-from app.instamart_results import SwiggyToolError, address_choices, select_address
+from app.instamart_results import (
+    SwiggyToolError,
+    address_choices,
+    format_orders,
+    select_address,
+)
 from app.shopping_session import ChoiceExpired, ReconnectRequired, rate_limit_message
 
 _READ_ERRORS = (SwiggyToolError, URLError, OSError, TimeoutError, psycopg.Error, InvalidToken, ValueError, RuntimeError)
@@ -110,3 +115,16 @@ class MoreActionsMixin:
             'I will use this for searches and cart adds in this chat until you switch, '
             'disconnect, or the server restarts. Your Swiggy default and cart were not changed.'
         )
+
+    def order_history(self):
+        try:
+            result = self._call('get_orders', {'count': 3})
+            return format_orders(result, limit=3)
+        except ChoiceExpired:
+            return 'Connection changed. Please try again.'
+        except ReconnectRequired:
+            return 'Please sign in to Swiggy again.'
+        except SwiggyRateLimitError as exc:
+            return rate_limit_message(exc)
+        except _READ_ERRORS:
+            return 'Could not load your order history right now. Please try again.'

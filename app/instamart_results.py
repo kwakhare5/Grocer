@@ -27,7 +27,8 @@ def parse_tool_result(result):
     if (isinstance(envelope, dict) and 'success' not in envelope and 'error' not in envelope
             and (isinstance(envelope.get('addresses'), list)
                  or isinstance(envelope.get('products'), list)
-                 or isinstance(envelope.get('items'), list))):
+                 or isinstance(envelope.get('items'), list)
+                 or isinstance(envelope.get('orders'), list))):
         return {'success': True, 'data': envelope}
     if not envelope:
         content = result.get('content')
@@ -346,4 +347,95 @@ def format_cart(envelope):
 
     if missing_labels:
         lines.append('Unavailable bill lines: ' + ', '.join(missing_labels))
+    return '\n'.join(lines)
+
+
+def _clean_short_str(value, *, max_len=80):
+    if not isinstance(value, str):
+        return None
+    cleaned = value.strip()
+    if not cleaned or len(cleaned) > max_len:
+        return None
+    if any(ord(ch) < 32 or ord(ch) == 127 for ch in cleaned):
+        return None
+    return cleaned
+
+
+def extract_orders(envelope):
+    data = envelope.get('data') if isinstance(envelope, dict) and envelope.get('success') is True else None
+    orders = data.get('orders') if isinstance(data, dict) else None
+    if not isinstance(orders, list):
+        raise SwiggyToolError('Swiggy returned invalid orders')
+    result = []
+    for entry in orders:
+        if not isinstance(entry, dict):
+            raise SwiggyToolError('Swiggy returned incomplete order information')
+        result.append(entry)
+    return result
+
+
+def _order_field(order, keys):
+    for key in keys:
+        if key in order and order[key] is not None:
+            return order[key]
+    return None
+
+
+def _format_order_items(raw_items):
+    if not isinstance(raw_items, list) or not raw_items:
+        return None
+    parts = []
+    for entry in raw_items[:5]:
+        if not isinstance(entry, dict):
+            continue
+        name = _clean_short_str(_order_field(entry, ('name', 'itemName', 'displayName', 'productName')), max_len=50)
+        if not name:
+            continue
+        qty = _order_field(entry, ('quantity', 'qty'))
+        if type(qty) is int and not isinstance(qty, bool) and qty >= 1:
+            parts.append(f'{name} × {qty}')
+        else:
+            parts.append(name)
+    if not parts:
+        return None
+    extra = len(raw_items) - len(parts)
+    summary = ', '.join(parts)
+    if extra > 0:
+        summary = f'{summary} (+{extra} more)'
+    return summary
+
+
+def format_orders(envelope, *, limit=3):
+    orders = extract_orders(envelope)
+    if not orders:
+        return 'You have no past Swiggy Instamart orders.'
+
+    shown = orders[:limit]
+    lines = [f'Your recent Swiggy Instamart orders ({len(shown)}):']
+    for idx, order in enumerate(shown, start=1):
+        status = _clean_short_str(
+            _order_field(order, ('orderStatus', 'status', 'deliveryStatus', 'state')),
+            max_len=40,
+        )
+        placed = _clean_short_str(
+            _order_field(order, ('orderTime', 'orderedAt', 'createdAt', 'date')),
+            max_len=40,
+        )
+        raw_total = _order_field(order, ('orderTotal', 'totalAmount', 'total', 'amount', 'finalAmount'))
+        total = _verified_bill_value(raw_total)
+        item_summary = _format_order_items(_order_field(order, ('items', 'orderItems', 'lineItems')))
+
+        parts = [f'{idx}.']
+        if status:
+            parts.append(status)
+        if placed:
+            parts.append(f'({placed})')
+        if total:
+            parts.append(f'— {total}')
+        if len(parts) == 1:
+            parts.append('Order details unavailable')
+        line = ' '.join(parts)
+        if item_summary:
+            line = f'{line}\n   Items: {item_summary}'
+        lines.append(line)
     return '\n'.join(lines)

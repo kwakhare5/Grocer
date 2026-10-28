@@ -11,7 +11,10 @@ from app.instamart_client import SwiggyRateLimitError
 from app.instamart_results import (
     SwiggyToolError,
     address_choices,
+    extract_orders,
+    format_delivery_status,
     format_orders,
+    order_id,
     select_address,
 )
 from app.shopping_session import ChoiceExpired, ReconnectRequired, rate_limit_message
@@ -128,3 +131,83 @@ class MoreActionsMixin:
             return rate_limit_message(exc)
         except _READ_ERRORS:
             return 'Could not load your order history right now. Please try again.'
+
+    def track_active_order(self):
+        try:
+            snapshot, active_env = self._call('get_orders', {'activeOnly': True, 'count': 5}, with_snapshot=True)
+            active_orders = extract_orders(active_env)
+        except ChoiceExpired:
+            return 'Connection changed. Please try again.', None
+        except ReconnectRequired:
+            return 'Please sign in to Swiggy again.', None
+        except SwiggyRateLimitError as exc:
+            return rate_limit_message(exc), None
+        except _READ_ERRORS:
+            return 'Could not check active deliveries right now. Please try again.', None
+
+        if not active_orders:
+            try:
+                recent_env = self._call('get_orders', {'count': 1}, expected_snapshot=snapshot)
+                recent_orders = extract_orders(recent_env)
+            except (ChoiceExpired, ReconnectRequired, SwiggyRateLimitError, *_READ_ERRORS):
+                return 'You have no active Swiggy Instamart delivery right now.', None
+            if not recent_orders:
+                return 'You have no active Swiggy Instamart delivery right now.', None
+            latest = format_orders(recent_env, limit=1)
+            return f'You have no active Swiggy Instamart delivery right now.\n\nLatest order:\n{latest}', None
+
+        usable = [(order_id(entry), entry) for entry in active_orders]
+        usable = [(oid, entry) for oid, entry in usable if oid]
+        if not usable:
+            return 'Swiggy returned an active order without an order reference. Please check the Swiggy app.', None
+
+        try:
+            addresses = self._call('get_addresses', {}, expected_snapshot=snapshot)
+            choices = address_choices(addresses)
+            addr_id = self._resolve_address(addresses) or (choices[0][0] if choices else None)
+        except ChoiceExpired:
+            return 'Connection changed. Please try again.', None
+        except ReconnectRequired:
+            return 'Please sign in to Swiggy again.', None
+        except SwiggyRateLimitError as exc:
+            return rate_limit_message(exc), None
+        except _READ_ERRORS:
+            return 'Could not verify your delivery address to track this order. Please try again.', None
+
+        if not addr_id:
+            return 'Add a delivery address in Swiggy first.', None
+
+        if len(usable) == 1:
+            return self._fetch_delivery_status(usable[0][0], addr_id, snapshot), None
+
+        entries = {}
+        buttons = []
+        expiry = time.monotonic() + 600
+        for idx, (oid, entry) in enumerate(usable[:3], start=1):
+            key = 'to_' + secrets.token_urlsafe(16)
+            entries[key] = ('track_order', expiry, oid, addr_id, snapshot)
+            raw_status = entry.get('orderStatus') or entry.get('status') or entry.get('deliveryStatus')
+            status_text = raw_status.strip()[:30] if isinstance(raw_status, str) and raw_status.strip() else 'Active order'
+            buttons.append([{'text': f'Order {idx}: {status_text}'[:60], 'callback_data': key}])
+        try:
+            self._store_cart_choices(entries)
+        except (OSError, RuntimeError):
+            return 'Could not prepare order options right now. Please try again.', None
+        return 'Which active order should I track?', {'inline_keyboard': buttons}
+
+    def _fetch_delivery_status(self, target_order_id, addr_id, snapshot):
+        try:
+            result = self._call(
+                'get_delivery_status',
+                {'orderId': target_order_id, 'addressId': addr_id},
+                expected_snapshot=snapshot,
+            )
+            return format_delivery_status(result)
+        except ChoiceExpired:
+            return 'That choice expired. Please try again.'
+        except ReconnectRequired:
+            return 'Please sign in to Swiggy again.'
+        except SwiggyRateLimitError as exc:
+            return rate_limit_message(exc)
+        except _READ_ERRORS:
+            return 'Could not load delivery status right now. Please check the Swiggy app.'

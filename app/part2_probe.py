@@ -222,7 +222,7 @@ def inspect_part2_shapes(store):
     delivery_step = {'status': 'skipped', 'reason': 'missing_order_or_address_id'}
     if target_order_id and addr_id:
         _, delivery_step = _run_step(
-            lambda: client.raw_probe_read('get_delivery_status', {'orderId': target_order_id, 'addressId': addr_id})
+            lambda: client.raw_call('get_delivery_status', {'orderId': target_order_id, 'addressId': addr_id})
         )
 
     track_step = {'status': 'skipped', 'reason': 'missing_order_or_lat_lng'}

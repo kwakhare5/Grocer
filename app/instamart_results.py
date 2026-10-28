@@ -28,7 +28,8 @@ def parse_tool_result(result):
             and (isinstance(envelope.get('addresses'), list)
                  or isinstance(envelope.get('products'), list)
                  or isinstance(envelope.get('items'), list)
-                 or isinstance(envelope.get('orders'), list))):
+                 or isinstance(envelope.get('orders'), list)
+                 or any(k in envelope for k in ('deliveryStatus', 'orderStatus', 'status', 'eta', 'etaMinutes')))):
         return {'success': True, 'data': envelope}
     if not envelope:
         content = result.get('content')
@@ -438,4 +439,47 @@ def format_orders(envelope, *, limit=3):
         if item_summary:
             line = f'{line}\n   Items: {item_summary}'
         lines.append(line)
+    return '\n'.join(lines)
+
+
+def order_id(order):
+    if not isinstance(order, dict):
+        return None
+    for key in ('orderId', 'order_id', 'id'):
+        raw = order.get(key)
+        if isinstance(raw, str) and raw.strip():
+            return raw.strip()
+        if type(raw) is int and not isinstance(raw, bool):
+            return str(raw)
+    return None
+
+
+def format_delivery_status(envelope):
+    data = envelope.get('data') if isinstance(envelope, dict) and envelope.get('success') is True else None
+    if not isinstance(data, dict):
+        raise SwiggyToolError('Swiggy returned invalid delivery status')
+
+    status = _clean_short_str(
+        _order_field(data, ('deliveryStatus', 'orderStatus', 'status', 'state')),
+        max_len=60,
+    )
+    eta_raw = _order_field(data, ('eta', 'etaText', 'estimatedDeliveryTime'))
+    eta_text = _clean_short_str(eta_raw, max_len=40)
+    if eta_text is None:
+        eta_mins = _order_field(data, ('etaMinutes', 'etaInMinutes'))
+        if type(eta_mins) is int and not isinstance(eta_mins, bool) and eta_mins >= 0:
+            eta_text = f'{eta_mins} min'
+    note = _clean_short_str(_order_field(data, ('message', 'subtitle', 'statusText')), max_len=120)
+
+    lines = []
+    if status:
+        lines.append(f'Delivery status: {status}')
+    else:
+        lines.append('Delivery status: not returned by Swiggy.')
+    if eta_text:
+        lines.append(f'ETA: {eta_text}')
+    else:
+        lines.append('ETA: not returned by Swiggy.')
+    if note and note != status:
+        lines.append(note)
     return '\n'.join(lines)

@@ -126,9 +126,8 @@ def test_part2_probe_rejects_missing_or_wrong_secret(local_test_dsn):
 
 def test_raw_call_keeps_part2_tools_blocked_and_probe_blocks_writes():
     client = InstamartClient('tok')
-    for tool in ('get_delivery_status', 'track_order'):
-        with pytest.raises(ValueError):
-            client.raw_call(tool, {})
+    with pytest.raises(ValueError):
+        client.raw_call('track_order', {})
     for tool in ('update_cart', 'clear_cart', 'create_address', 'delete_address', 'report_error', 'checkout'):
         with pytest.raises(ValueError):
             client.raw_probe_read(tool, {})

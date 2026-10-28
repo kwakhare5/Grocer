@@ -4,11 +4,11 @@
 
 **Blocked by:** 01: Temporary read-only Part 2 reply-shape probe, 03: Read-only order history (latest 1–3 orders).
 
-**Status:** ready-for-agent
+**Status:** done (local synthetic proof; live check gated in Ticket 07)
 
-- [ ] Read-only Swiggy client allowlists `get_delivery_status` (and `track_order` only when Ticket 01 confirms coordinates are available and it provides verified status), and tool-result parsing recognizes their verified envelope shapes.
-- [ ] **Interpretation** adds `order_track` (zero extra fields).
-- [ ] Zero active orders returns an honest *"no active delivery"* reply (with verified latest order status if available) and never fabricates live tracking.
-- [ ] One active order fetches verified status directly; two or more active orders show one-use, 10-minute, snapshot-bound inline `to_` buttons (routed as normal messages) and fetch status on tap.
-- [ ] Missing ETA, rider, or status fields are reported honestly rather than invented; expired/wrong-sender/replayed button taps are rejected cleanly.
-- [ ] Synthetic tests (disposable PostgreSQL + boundary fakes) and targeted Ruff pass locally.
+- [x] Read-only Swiggy client allowlists `get_delivery_status` (and `track_order` only when Ticket 01 confirms coordinates are available and it provides verified status), and tool-result parsing recognizes their verified envelope shapes.
+- [x] **Interpretation** adds `order_track` (zero extra fields).
+- [x] Zero active orders returns an honest *"no active delivery"* reply (with verified latest order status if available) and never fabricates live tracking.
+- [x] One active order fetches verified status directly; two or more active orders show one-use, 10-minute, snapshot-bound inline `to_` buttons (routed as normal messages) and fetch status on tap.
+- [x] Missing ETA, rider, or status fields are reported honestly rather than invented; expired/wrong-sender/replayed button taps are rejected cleanly.
+- [x] Synthetic tests (disposable PostgreSQL + boundary fakes) and targeted Ruff pass locally.

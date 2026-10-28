@@ -91,6 +91,8 @@ class Shopping(ShoppingSessionMixin, CartActionsMixin, MoreActionsMixin):
                 return self.list_addresses()
             if outcome.kind == 'order_history':
                 return self.order_history(), None
+            if outcome.kind == 'order_track':
+                return self.track_active_order()
             if outcome.kind == 'clarify':
                 return outcome.prompt or 'Which product would you like me to look up?', None
             if outcome.kind == 'write_blocked':
@@ -207,6 +209,9 @@ class Shopping(ShoppingSessionMixin, CartActionsMixin, MoreActionsMixin):
         if kind == 'select_address':
             _, _, address_id, label, snapshot = choice
             return self._select_active_address(address_id, label, snapshot), None
+        if kind == 'track_order':
+            _, _, target_order_id, addr_id, snapshot = choice
+            return self._fetch_delivery_status(target_order_id, addr_id, snapshot), None
         return 'That choice expired. Nothing was changed — please try again.', None
 
     def cart(self):

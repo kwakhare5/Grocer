@@ -345,3 +345,13 @@ The real local journey reached a Telegram product reply with a name, pack size a
   - `python -m ruff check app/instamart_client.py app/instamart_results.py app/conversation.py app/more_actions.py app/shopping.py tests/test_order_history.py tests/test_part2_probe.py` -> `All checks passed!`
   - Targeted pytest (`test_order_history`, `test_part2_probe`, `test_instamart_client`, `test_instamart_results`, `test_conversation`) -> `90 passed` + `tests/test_part2_probe.py` (`5 passed in 0.62s`); all 92 targeted tests green.
 - No push, deploy, or real Swiggy write executed for Ticket 03.
+
+## 2026-12-24: Phase 5 Part 2 ticket 04 (read-only delivery tracking — local synthetic)
+
+- Moved `get_delivery_status` into `_READ_ONLY_TOOLS` in `app/instamart_client.py` (keeping `track_order` out since Ticket 01 proved `get_addresses` returns no `lat`/`lng`) and updated `app/part2_probe.py`.
+- Extended `parse_tool_result()` in `app/instamart_results.py` for direct delivery-status envelopes; added `order_id()` and `format_delivery_status()` (never invents missing ETA/status or leaks phone/order ID).
+- Added `order_track` in `app/conversation.py`, `track_active_order()` / `_fetch_delivery_status()` in `app/more_actions.py`, routing in `app/shopping.py`, and untruncated `to_` callback handling in `app/telegram_webhook.py`.
+- Synthetic checks against disposable local PostgreSQL (`grocer-synthetic-hosted-runtime`, `127.0.0.1:55081`):
+  - `python -m ruff check app/instamart_client.py app/instamart_results.py app/conversation.py app/more_actions.py app/shopping.py app/telegram_webhook.py app/part2_probe.py tests/test_delivery_tracking.py tests/test_part2_probe.py` -> `All checks passed!`
+  - `python -m pytest tests/test_delivery_tracking.py tests/test_order_history.py tests/test_addresses.py tests/test_part2_probe.py tests/test_instamart_client.py tests/test_instamart_results.py tests/test_conversation.py -q` -> `103 passed in 10.25s`
+- No push, deploy, or real Swiggy write executed for Ticket 04.

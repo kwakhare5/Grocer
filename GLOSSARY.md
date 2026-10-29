@@ -33,7 +33,7 @@ A read-only Swiggy request to view the current Instamart cart and any verified b
 _Avoid_: Order preview, checkout, cart check command
 
 **Unsupported Read**:
-An honest reply for a read request not yet built, such as order history, delivery tracking, or support.
+An honest reply for a read request Swiggy does not support or Grocer has not built yet, such as customer support chat, refunds, or deferred shortcuts.
 _Avoid_: Blocked write, error
 
 **Chat Help**:

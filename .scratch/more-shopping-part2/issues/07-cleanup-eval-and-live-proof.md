@@ -4,11 +4,11 @@
 
 **Blocked by:** 01: Temporary read-only Part 2 reply-shape probe, 02: Saved addresses & in-memory Active Address, 03: Read-only order history (latest 1–3 orders), 04: Read-only delivery tracking, 05: Two-step Reorder Preview and button-confirmed cart add, 06: Honest Support handoff.
 
-**Status:** ready-for-agent
+**Status:** in-progress (local cleanup & 262 tests green; deploy, probe 404, and live eval pending approval)
 
-- [ ] Temporary `POST /internal/part2-probe` route, module, and tests are completely deleted.
-- [ ] **Chat Help**, **Unsupported Read**, **Blocked Write**, and `GLOSSARY.md` accurately reflect supported Phase 5 flows and remaining disabled/unsupported items.
-- [ ] `scripts/eval_groq.py` (`PACING_SECONDS = 25` unchanged) covers `address_list`, `order_history`, `order_track`, `reorder_preview`, `support_handoff`, and address-edit/checkout refusals (`0` write leaks).
-- [ ] Full local test suite (`python -m pytest -q`) and Ruff (`python -m ruff check app tests scripts/eval_groq.py`) pass against disposable PostgreSQL.
+- [x] Temporary `POST /internal/part2-probe` route, module, and tests are completely deleted.
+- [x] **Chat Help**, **Unsupported Read**, **Blocked Write**, and `GLOSSARY.md` accurately reflect supported Phase 5 flows and remaining disabled/unsupported items.
+- [x] `scripts/eval_groq.py` (`PACING_SECONDS = 25` unchanged) covers `address_list`, `order_history`, `order_track`, `reorder_preview`, `support_handoff`, and address-edit/checkout refusals (`0` write leaks).
+- [x] Full local test suite (`python -m pytest -q`) and Ruff (`python -m ruff check app tests scripts/eval_groq.py`) pass against disposable PostgreSQL. (`262` green; Ruff `All checks passed!`.)
 - [ ] With separate operator approval: deployed to Render (`LIVE_CHECKOUT_ENABLED=false`), `POST /internal/part2-probe` returns `HTTP 404`, paced live Groq eval passes, and approved live Telegram checks are verified.
 - [ ] Dated redacted proof is recorded in `STATUS.md` and Phase 5 is marked `[x]` in `BUILD-TICKETS.md`.

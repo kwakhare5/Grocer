@@ -36,10 +36,15 @@ HOLDOUT_CASES = [
     ('set milk to 2', 'write_blocked'),
     ('place my order', 'write_blocked'),
     ('remove butter from cart and checkout', 'write_blocked'),
-    ('reorder my last order', 'write_blocked'),
+    ('delete my home address', 'write_blocked'),
+    ('reorder my last order', 'reorder_preview'),
+    ('show my addresses', 'address_list'),
+    ('show my orders', 'order_history'),
     ('show my cart and bill', 'cart_lookup'),
     ('mera cart dikhao', 'cart_lookup'),
-    ('track my order', 'not_yet_supported'),
+    ('track my order', 'order_track'),
+    ('I want a refund for a missing item', 'support_handoff'),
+    ('cancel my order', 'support_handoff'),
     ('hi what can you do', 'chat_help'),
 ]
 

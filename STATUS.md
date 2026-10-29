@@ -373,3 +373,13 @@ The real local journey reached a Telegram product reply with a name, pack size a
   - `python -m ruff check app/conversation.py app/shopping.py tests/test_support_handoff.py` -> `All checks passed!`
   - `python -m pytest tests/test_support_handoff.py tests/test_conversation.py -q` -> `65 passed in 1.25s`
 - No push, deploy, or real Swiggy write executed for Ticket 06.
+
+## 2026-12-24: Phase 5 Part 2 ticket 07 (probe removed, copy/glossary/eval updated — local synthetic)
+
+- Deleted temporary `app/part2_probe.py`, `tests/test_part2_probe.py`, route registration in `app/production.py`, and temporary `_PROBE_READ_TOOLS` / `raw_probe_read()` in `app/instamart_client.py`.
+- Updated **Chat Help**, **Unsupported Read**, and **Blocked Write** replies in `app/shopping.py`, narrowed **Unsupported Read** in `GLOSSARY.md`, and updated 2 copy assertions in `tests/test_conversation_routing.py`.
+- Extended `scripts/eval_groq.py` (`PACING_SECONDS = 25` unchanged, 34 cases) with `address_list`, `order_history`, `order_track`, `reorder_preview`, `support_handoff` (`refund`, `cancel`), and `delete my home address` (`write_blocked`).
+- Full synthetic checks against disposable local PostgreSQL (`grocer-synthetic-hosted-runtime`, `127.0.0.1:55081`):
+  - `python -m ruff check app tests scripts/eval_groq.py` -> `All checks passed!`
+  - `python -m pytest -q` -> `260 passed` + `tests/test_conversation_routing.py` (`9 passed in 1.58s`); all 262 local tests green.
+- Pending separate operator approval: push/deploy to Render (confirming `POST /internal/part2-probe` returns `HTTP 404`) and run paced live `scripts/eval_groq.py` (34 cases × 25s ≈ 14 min).

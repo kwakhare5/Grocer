@@ -116,12 +116,12 @@ def test_search_intent_returns_grounded_reply_with_normalized_query(local_test_d
     (
         'checkout now',
         {'intent': 'write_blocked', 'query': None, 'quantity': None, 'prompt': None, 'items': None},
-        'not enabled yet',
+        'not enabled here',
     ),
     (
-        'track my order',
+        'show my go-to items',
         {'intent': 'not_yet_supported', 'query': None, 'quantity': None, 'prompt': None, 'items': None},
-        'cannot check your orders',
+        'not supported yet',
     ),
     (
         'hi',

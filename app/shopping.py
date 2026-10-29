@@ -104,20 +104,23 @@ class Shopping(ShoppingSessionMixin, CartActionsMixin, MoreActionsMixin):
                 return outcome.prompt or 'Which product would you like me to look up?', None
             if outcome.kind == 'write_blocked':
                 return (
-                    'Orders, checkout, reorders, and account changes are not enabled yet. '
+                    'Checkout, payments, and address edits are not enabled here. '
                     'I can look up products, check your cart and bill, add or remove up to 3 items, '
-                    'and clear your cart with confirmation.'
+                    'clear your cart with confirmation, switch your active address, show past orders, '
+                    'track active deliveries, and preview reorders.'
                 ), None
             if outcome.kind == 'not_yet_supported':
                 return (
-                    'I cannot check your orders, tracking, or support yet. '
+                    'That feature is not supported yet. '
                     'I can look up products, check your cart and bill, add or remove up to 3 items, '
-                    'and clear your cart with confirmation.'
+                    'clear your cart with confirmation, switch your active address, show past orders, '
+                    'track active deliveries, and preview reorders.'
                 ), None
             if outcome.kind == 'chat_help':
                 return (
-                    'Hi! Ask me to look up a grocery item, check your cart and bill, '
-                    'add or remove up to 3 items, or clear your cart.'
+                    'Hi! Ask me to look up a product, check your cart and bill, add or remove up to 3 items, '
+                    'clear your cart, switch your active address, view past orders, track a delivery, '
+                    'or preview a reorder.'
                 ), None
             if outcome.kind == 'privacy_blocked':
                 return 'Please remove phone numbers or email addresses before sending your message.', None

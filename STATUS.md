@@ -364,3 +364,12 @@ The real local journey reached a Telegram product reply with a name, pack size a
   - `python -m ruff check tests/test_reorder.py` (re-run after import sort) and module Ruff checks -> `All checks passed!`
   - `python -m pytest tests/test_reorder.py tests/test_delivery_tracking.py tests/test_order_history.py tests/test_addresses.py tests/test_conversation.py -q` -> `82 passed in 12.13s`
 - No push, deploy, or real Swiggy write executed for Ticket 05.
+
+## 2026-12-24: Phase 5 Part 2 ticket 06 (honest Support handoff — local synthetic)
+
+- Added `support_handoff` in `app/conversation.py` (moving order cancellations out of `write_blocked`; keeping checkout, payment, and address create/edit/delete strictly in `write_blocked`).
+- Handler in `app/shopping.py` makes zero Swiggy calls (never calls `report_error`) and points the user to Help / Support in the Swiggy app.
+- Synthetic checks against disposable local PostgreSQL (`grocer-synthetic-hosted-runtime`, `127.0.0.1:55081`):
+  - `python -m ruff check app/conversation.py app/shopping.py tests/test_support_handoff.py` -> `All checks passed!`
+  - `python -m pytest tests/test_support_handoff.py tests/test_conversation.py -q` -> `65 passed in 1.25s`
+- No push, deploy, or real Swiggy write executed for Ticket 06.

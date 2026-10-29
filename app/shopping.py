@@ -95,6 +95,11 @@ class Shopping(ShoppingSessionMixin, CartActionsMixin, MoreActionsMixin):
                 return self.track_active_order()
             if outcome.kind == 'reorder_preview':
                 return self.reorder_preview()
+            if outcome.kind == 'support_handoff':
+                return (
+                    'Swiggy does not provide customer support, refund, or order cancellation tools here. '
+                    'Please open Help / Support in the Swiggy app for assistance with an order.'
+                ), None
             if outcome.kind == 'clarify':
                 return outcome.prompt or 'Which product would you like me to look up?', None
             if outcome.kind == 'write_blocked':

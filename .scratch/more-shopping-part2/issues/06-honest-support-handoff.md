@@ -4,8 +4,8 @@
 
 **Blocked by:** None (can start immediately).
 
-**Status:** ready-for-agent
+**Status:** done (local synthetic proof; live check gated in Ticket 07)
 
-- [ ] **Interpretation** adds `support_handoff` (zero extra fields) for refunds, order cancellations, missing items, damaged goods, and order complaints (keeping checkout, payment, and address create/edit/delete strictly in `write_blocked`).
-- [ ] Handler makes zero Swiggy calls (never calls `report_error`) and replies clearly that Swiggy does not expose customer support tools, directing the user to the Swiggy app.
-- [ ] Synthetic tests (disposable PostgreSQL + boundary fakes) and targeted Ruff pass locally.
+- [x] **Interpretation** adds `support_handoff` (zero extra fields) for refunds, order cancellations, missing items, damaged goods, and order complaints (keeping checkout, payment, and address create/edit/delete strictly in `write_blocked`).
+- [x] Handler makes zero Swiggy calls (never calls `report_error`) and replies clearly that Swiggy does not expose customer support tools, directing the user to the Swiggy app.
+- [x] Synthetic tests (disposable PostgreSQL + boundary fakes) and targeted Ruff pass locally.

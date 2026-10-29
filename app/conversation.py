@@ -24,6 +24,7 @@ _ALLOWED_INTENTS = frozenset({
     'order_history',
     'order_track',
     'reorder_preview',
+    'support_handoff',
     'clarify',
     'write_blocked',
     'not_yet_supported',
@@ -115,14 +116,17 @@ _SYSTEM_PROMPT = (
     '- "reorder_preview": request to reorder items from a past order '
     '(e.g. "reorder my last order", "order the same items again", "pichhla order repeat karo"). '
     'Set query, quantity, prompt, items to null.\n'
+    '- "support_handoff": request for refunds, order cancellation, missing/damaged items, or customer support '
+    '(e.g. "I want a refund", "cancel my order", "item missing from my order", "help with my last delivery"). '
+    'Set query, quantity, prompt, items to null.\n'
     '- "clarify": vague shopping request (e.g. "something cold", "breakfast", "yes"), '
     'multi-item search (e.g. "milk and bread"), 4 or more items to add/remove (ask to split into up to 3 items at a time), '
     'or mixed cart actions (e.g. "add milk and remove bread" — ask which single action first). '
     'Set prompt to a short simple-English question, and query, quantity, items to null.\n'
     '- "write_blocked": explicit request to set exact cart quantity, buy, order, '
-    'checkout, cancel, or change address/account data (including mixed requests like "add milk and checkout"). '
+    'checkout, or change/create/delete address or account data (including mixed requests like "add milk and checkout"). '
     'Set query, quantity, prompt, items to null.\n'
-    '- "not_yet_supported": read request for customer support or unsupported features. '
+    '- "not_yet_supported": read request for other unsupported features not listed above. '
     'Set query, quantity, prompt, items to null.\n'
     '- "chat_help": greeting, thanks, or asking what Grocer can do. Set query, quantity, prompt, items to null.'
 )

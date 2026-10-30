@@ -12,11 +12,11 @@ from app.instamart_client import SwiggyRateLimitError
 from app.instamart_results import (
     SwiggyToolError,
     address_choices,
-    cart_item_arg,
     extract_orders,
     extract_reorder_items,
     format_delivery_status,
     format_orders,
+    merge_cart_add_items,
     order_id,
     product_candidates,
     select_address,
@@ -325,36 +325,9 @@ class MoreActionsMixin:
             else:
                 summed[cand.spin_id] = (cand, qty)
 
-        existing_by_spin = {item['spinId']: item for item in existing}
-        checked = {}
-        added_lines = []
-        skipped_lines = []
-        for spin_id, (cand, add_qty) in summed.items():
-            existing_item = existing_by_spin.get(spin_id)
-            existing_qty = existing_item['quantity'] if existing_item is not None else 0
-            max_q = cand.max_quantity or (existing_item['maxQuantity'] if existing_item is not None else None)
-            if max_q is not None and existing_qty + add_qty > max_q:
-                skipped_lines.append(
-                    f'- Cannot add {add_qty} of {cand.name} ({cand.pack}) — Swiggy allows at most {max_q}.'
-                )
-                continue
-            checked[spin_id] = (cand, add_qty)
-            added_lines.append(f'- Added {cand.name} ({cand.pack}) × {add_qty}.')
-
-        if not checked:
+        payload_items, added_lines, skipped_lines, has_changes = merge_cart_add_items(existing, summed)
+        if not has_changes:
             return '\n'.join(skipped_lines) if skipped_lines else 'Nothing was added to your cart.'
-
-        payload_items = []
-        handled = set()
-        for item in existing:
-            item_qty = item['quantity']
-            if item['spinId'] in checked:
-                item_qty += checked[item['spinId']][1]
-                handled.add(item['spinId'])
-            payload_items.append(cart_item_arg(item['spinId'], item_qty, item['skuId']))
-        for spin_id, (cand, add_qty) in checked.items():
-            if spin_id not in handled:
-                payload_items.append(cart_item_arg(cand.spin_id, add_qty, cand.sku_id))
 
         args = {'items': payload_items}
         if isinstance(addr_id, str) and addr_id:

@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 300" width="880" height="300" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M0 1 L10 5 L0 9 z" fill="#475569"/>
+    </marker>
+    <marker id="arrow-orange" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M0 1 L10 5 L0 9 z" fill="#FC8019"/>
+    </marker>
+    <marker id="arrow-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M0 1 L10 5 L0 9 z" fill="#26A5E4"/>
+    </marker>
+  </defs>
+
+  <rect width="880" height="300" rx="16" fill="#f8fafc" stroke="#e2e8f0" stroke-width="1.5"/>
+
+  <!-- Telegram -->
+  <rect x="36" y="102" width="168" height="96" rx="12" fill="#ffffff" stroke="#26A5E4" stroke-width="2"/>
+  <circle cx="64" cy="134" r="11" fill="#26A5E4"/>
+  <path d="M60 134l7-3-2 7-2-2-3-2z" fill="#ffffff"/>
+  <text x="84" y="139" font-size="14" font-weight="700" fill="#08152e">Telegram</text>
+  <text x="53" y="164" font-size="12" fill="#475569">@Grocerr_bot</text>
+  <text x="53" y="182" font-size="11" fill="#64748b">Chat &amp; inline buttons</text>
+
+  <!-- Vercel (OAuth) -->
+  <rect x="292" y="24" width="236" height="58" rx="12" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
+  <text x="410" y="49" text-anchor="middle" font-size="13" font-weight="700" fill="#08152e">Vercel (grocerr.vercel.app)</text>
+  <text x="410" y="67" text-anchor="middle" font-size="11" fill="#64748b">Landing page · OAuth ?state= redirect</text>
+
+  <!-- Render Backend -->
+  <rect x="292" y="102" width="236" height="96" rx="12" fill="#08152e"/>
+  <text x="410" y="135" text-anchor="middle" font-size="15" font-weight="700" fill="#fcfcfd">Render Backend</text>
+  <text x="410" y="157" text-anchor="middle" font-size="12" fill="#cbd5e1">Python · FastAPI</text>
+  <text x="410" y="177" text-anchor="middle" font-size="11" fill="#94a3b8">Safety checks · Button tokens · Math</text>
+
+  <!-- Groq -->
+  <rect x="616" y="28" width="228" height="72" rx="12" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
+  <text x="636" y="57" font-size="13" font-weight="700" fill="#08152e">Groq (LLM)</text>
+  <text x="636" y="75" font-size="11" fill="#475569">openai/gpt-oss-120b</text>
+  <text x="636" y="90" font-size="10.5" fill="#64748b">Intent only · no PII · no tools</text>
+
+  <!-- Swiggy MCP -->
+  <rect x="616" y="114" width="228" height="72" rx="12" fill="#ffffff" stroke="#FC8019" stroke-width="2"/>
+  <text x="636" y="143" font-size="13" font-weight="700" fill="#08152e">Swiggy Instamart MCP</text>
+  <text x="636" y="161" font-size="11" fill="#475569">mcp.swiggy.com/im</text>
+  <text x="636" y="176" font-size="10.5" fill="#64748b">Products, cart, addresses, orders</text>
+
+  <!-- Neon Postgres -->
+  <rect x="616" y="200" width="228" height="72" rx="12" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
+  <text x="636" y="229" font-size="13" font-weight="700" fill="#08152e">Neon PostgreSQL</text>
+  <text x="636" y="247" font-size="11" fill="#475569">Encrypted Swiggy tokens</text>
+  <text x="636" y="262" font-size="10.5" fill="#64748b">Webhook update deduplication</text>
+
+  <!-- Arrows -->
+  <line x1="204" y1="150" x2="290" y2="150" stroke="#26A5E4" stroke-width="2" marker-start="url(#arrow-blue)" marker-end="url(#arrow-blue)"/>
+  <text x="247" y="141" text-anchor="middle" font-size="10.5" fill="#475569">webhook</text>
+
+  <line x1="410" y1="82" x2="410" y2="100" stroke="#475569" stroke-width="1.8" marker-end="url(#arrow)"/>
+
+  <path d="M528 128 L572 128 L572 64 L614 64" fill="none" stroke="#475569" stroke-width="1.8" marker-end="url(#arrow)"/>
+  <line x1="528" y1="150" x2="614" y2="150" stroke="#FC8019" stroke-width="2" marker-end="url(#arrow-orange)"/>
+  <path d="M528 172 L572 172 L572 236 L614 236" fill="none" stroke="#475569" stroke-width="1.8" marker-end="url(#arrow)"/>
+
+  <!-- Footer note -->
+  <text x="410" y="245" text-anchor="middle" font-size="10.5" fill="#64748b">Swiggy is the source of truth · LIVE_CHECKOUT_ENABLED=false</text>
+</svg>

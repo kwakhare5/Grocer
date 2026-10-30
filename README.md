@@ -35,15 +35,9 @@
 
 ## Architecture
 
-```text
-Telegram (@Grocerr_bot)
-   │
-   ▼
-Render (FastAPI backend) ◄── OAuth callback ── Vercel (grocerr.vercel.app)
-   ├── Groq (openai/gpt-oss-120b)   intent only; never calls Swiggy or sees PII
-   ├── Neon PostgreSQL              encrypted Swiggy tokens + update dedup
-   └── Swiggy Instamart MCP         source of truth for products, cart, orders
-```
+<p align="center">
+  <img src="docs/architecture.svg" alt="Grocer architecture flow" width="100%">
+</p>
 
 ## Stack
 

@@ -33,6 +33,18 @@
 - **No blind retries:** Unconfirmed cart updates are reported as uncertain and never retried automatically.
 - **Privacy:** Credentials stay encrypted in Neon PostgreSQL; addresses and order history are fetched live and never stored or sent to Groq. Phone numbers and emails are blocked before reaching the LLM.
 
+## Architecture
+
+```text
+Telegram (@Grocerr_bot)
+   │
+   ▼
+Render (FastAPI backend) ◄── OAuth callback ── Vercel (grocerr.vercel.app)
+   ├── Groq (openai/gpt-oss-120b)   intent only; never calls Swiggy or sees PII
+   ├── Neon PostgreSQL              encrypted Swiggy tokens + update dedup
+   └── Swiggy Instamart MCP         source of truth for products, cart, orders
+```
+
 ## Stack
 
 Python, FastAPI (Render) · Static HTML/CSS/JS (Vercel) · Neon PostgreSQL · Swiggy Instamart MCP · Telegram Bot API · Groq (`openai/gpt-oss-120b`).

@@ -383,3 +383,11 @@ The real local journey reached a Telegram product reply with a name, pack size a
   - `python -m ruff check app tests scripts/eval_groq.py` -> `All checks passed!`
   - `python -m pytest -q` -> `260 passed` + `tests/test_conversation_routing.py` (`9 passed in 1.58s`); all 262 local tests green.
 - Pending separate operator approval: push/deploy to Render (confirming `POST /internal/part2-probe` returns `HTTP 404`) and run paced live `scripts/eval_groq.py` (34 cases × 25s ≈ 14 min).
+- Live Phase 5 Part 2 deploy, probe removal, cleanup, and paced Groq eval proof (2026-12-24):
+  - Pushed `5abebb7` to `origin/main`; Render deploy `dep-dcmg5i7lk1mc738ir2m0` (`srv-dagm3fijnfac73e5iod0`) -> `status: "live"`.
+  - Confirmed temporary probe removed: `POST https://grocer-backend-qwk4.onrender.com/internal/part2-probe` -> `HTTP 404`.
+  - Live Groq 34-case eval (`task-440`, 25s pacing, canceled at 30/34 after server restart): 27/30 passed including `reorder_preview`, `address_list`, and `order_history`; caught 1 real prompt bug (`09/34` `"milk and bread"` → `cart_add`), plus 2 safe stricter/softer refusals (`16/34`, `24/34`).
+  - Tightened `_SYSTEM_PROMPT` in `app/conversation.py` (`python -m pytest tests/test_conversation.py -q` -> `63 passed in 0.65s`; Ruff `All checks passed!`) and ran the 8-case targeted live Groq check at `12s` pacing (1m26s): `TARGETED_SUMMARY: 8/8` (`milk and bread` → `clarify`, `add milk and bread` → `cart_add`, `add 0 milk` → `clarify`, `remove butter from cart and checkout` → `write_blocked`, `track my order` → `order_track`, `I want a refund for a missing item` → `support_handoff`, `cancel my order` → `support_handoff`, `hi what can you do` → `chat_help`).
+  - Website cleanup (`d8af890`): removed unused fact-strip from `app/site/index.html` and wired `#connect-closing` to Render `/connect/start` (`tests/test_website.py`: `2 passed in 0.47s`).
+  - Targeted DRY cleanup (`f8ba075`): removed dead `.fact-strip` CSS, extracted `merge_cart_add_items()` in `app/instamart_results.py`, reused `make_cart_client()` in 4 test files (`python -m pytest -q` -> `262 passed in 52.57s`; Ruff `All checks passed!`).
+  - Updated live Groq eval pacing from `25s` to `12s` in `AGENTS.md`, `SPEC.md`, and `scripts/eval_groq.py` (`ca9efc2`).

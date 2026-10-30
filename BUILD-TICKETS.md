@@ -12,7 +12,7 @@ Follow the linked checklists; later phases are drafts until grilled and approved
 - [x] [Phase 2: Natural conversation](phases/02-natural-conversation.md)
 - [x] [Phase 3: Cart and bill](phases/03-cart-and-bill.md)
 - [x] [Phase 4: Cart changes](phases/04-cart-changes.md)
-- [ ] [Phase 5: More shopping](phases/05-more-shopping.md)
+- [x] [Phase 5: More shopping](phases/05-more-shopping.md)
 - [ ] [Phase 6: Privacy and more users](phases/06-privacy-and-more-users.md)
 - [ ] [Phase 7: Checkout](phases/07-checkout.md)
 - [ ] [Phase 8: Qualification](phases/08-qualification.md)

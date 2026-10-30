@@ -1,4 +1,4 @@
-"""Standalone live Groq holdout evaluation (paced >=25s apart; not run by pytest)."""
+"""Standalone live Groq holdout evaluation (paced >=12s apart; not run by pytest)."""
 
 import os
 import sys
@@ -9,7 +9,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from app.conversation import GroqInterpreter
 
-PACING_SECONDS = 25
+PACING_SECONDS = 12
 
 HOLDOUT_CASES = [
     ('is Amul Taaza 1L available?', 'search'),

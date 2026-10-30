@@ -40,7 +40,7 @@ Existing accounts, hosting, credentials and prior evidence must be verified befo
 - Verify the Telegram webhook secret header, restrict the allowed sender, and handle duplicate updates safely. Do not blindly retry an outbound action whose outcome is uncertain.
 - Avoid storing shopping messages, addresses or product results unless needed. Delete temporarily stored addresses and order snapshots within 24 hours. Keep the encrypted connection only until disconnect; provide a way to stop the pilot and remove its credentials.
 - Keep `LIVE_CHECKOUT_ENABLED=false` during the build. Do not alter real Swiggy account data or send real Telegram messages without separate authorization. Do not change hosted services without approval.
-- Real Groq, Neon connectivity and read-only Swiggy MCP checks are authorized within the free tier; use synthetic inputs where practical, pace live evaluations at least 25 seconds apart, and stop if cost or quota is uncertain.
+- Real Groq, Neon connectivity and read-only Swiggy MCP checks are authorized within the free tier; use synthetic inputs where practical, pace live evaluations at least 12 seconds apart, and stop if cost or quota is uncertain.
 
 ## After the first journey
 

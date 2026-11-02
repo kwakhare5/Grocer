@@ -1,130 +1,57 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 350" width="920" height="350" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 280" width="880" height="280" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">
   <defs>
-    <pattern id="dots" width="22" height="22" patternUnits="userSpaceOnUse">
-      <circle cx="2" cy="2" r="1" fill="#dbe3ef"/>
-    </pattern>
-    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#f8fbff"/>
-      <stop offset="50%" stop-color="#f4f7fc"/>
-      <stop offset="100%" stop-color="#fff8f3"/>
-    </linearGradient>
-    <linearGradient id="core" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#0b1d3f"/>
-      <stop offset="100%" stop-color="#172d54"/>
-    </linearGradient>
-    <linearGradient id="line-tg" x1="0" y1="0" x2="1" y2="0">
-      <stop offset="0%" stop-color="#26A5E4"/>
-      <stop offset="100%" stop-color="#38bdf8"/>
-    </linearGradient>
-    <linearGradient id="line-sw" x1="0" y1="0" x2="1" y2="0">
-      <stop offset="0%" stop-color="#f97316"/>
-      <stop offset="100%" stop-color="#FC8019"/>
-    </linearGradient>
-    <filter id="shadow" x="-8%" y="-12%" width="116%" height="132%">
-      <feDropShadow dx="0" dy="6" stdDeviation="10" flood-color="#0f172a" flood-opacity="0.07"/>
-    </filter>
-    <filter id="shadow-dark" x="-10%" y="-14%" width="120%" height="140%">
-      <feDropShadow dx="0" dy="10" stdDeviation="14" flood-color="#08152e" flood-opacity="0.22"/>
-    </filter>
-    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-      <path d="M0 1 L10 5 L0 9 z" fill="#64748b"/>
+    <marker id="a" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M0 0.5 L7 4 L0 7.5 z" fill="#475569"/>
     </marker>
-    <marker id="arrow-orange" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-      <path d="M0 1 L10 5 L0 9 z" fill="#FC8019"/>
+    <marker id="ao" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M0 0.5 L7 4 L0 7.5 z" fill="#FC8019"/>
     </marker>
-    <marker id="arrow-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-      <path d="M0 1 L10 5 L0 9 z" fill="#26A5E4"/>
+    <marker id="ab" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M0 0.5 L7 4 L0 7.5 z" fill="#26A5E4"/>
     </marker>
   </defs>
 
-  <!-- Outer card & dot grid -->
-  <rect width="920" height="350" rx="22" fill="url(#bg)" stroke="#e2e8f0" stroke-width="1.5"/>
-  <rect width="920" height="350" rx="22" fill="url(#dots)" opacity="0.7"/>
+  <rect width="880" height="280" rx="8" fill="#ffffff" stroke="#e2e8f0" stroke-width="1"/>
 
-  <!-- Subtle corner accents -->
-  <circle cx="88" cy="60" r="64" fill="#26A5E4" opacity="0.07"/>
-  <circle cx="836" cy="176" r="88" fill="#FC8019" opacity="0.08"/>
+  <!-- Telegram -->
+  <rect x="32" y="100" width="168" height="80" rx="6" fill="#ffffff" stroke="#26A5E4" stroke-width="1.5"/>
+  <text x="116" y="134" text-anchor="middle" font-size="13.5" font-weight="600" fill="#08152e">Telegram</text>
+  <text x="116" y="153" text-anchor="middle" font-size="11.5" fill="#64748b">@Grocerr_bot</text>
 
-  <!-- Top title bar -->
-  <text x="40" y="38" font-size="11" font-weight="700" letter-spacing="1.4" fill="#64748b">GROCER · SYSTEM FLOW</text>
-  <rect x="698" y="21" width="184" height="24" rx="12" fill="#fff1e6" stroke="#fed7aa" stroke-width="1"/>
-  <circle cx="714" cy="33" r="4" fill="#FC8019"/>
-  <text x="725" y="37" font-size="10.5" font-weight="600" fill="#9a3412">LIVE_CHECKOUT_ENABLED=false</text>
+  <!-- Vercel -->
+  <rect x="296" y="24" width="232" height="54" rx="6" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1"/>
+  <text x="412" y="47" text-anchor="middle" font-size="12.5" font-weight="600" fill="#08152e">Vercel · grocerr.vercel.app</text>
+  <text x="412" y="64" text-anchor="middle" font-size="10.5" fill="#64748b">OAuth ?state= redirect</text>
 
-  <!-- Telegram card -->
-  <g filter="url(#shadow)">
-    <rect x="38" y="128" width="182" height="106" rx="16" fill="#ffffff" stroke="#bae6fd" stroke-width="2"/>
-    <circle cx="68" cy="162" r="14" fill="#e0f2fe"/>
-    <circle cx="68" cy="162" r="10" fill="#26A5E4"/>
-    <path d="M64 162l7.5-3.2-2.2 7.2-2.1-2-3.2-2z" fill="#ffffff"/>
-    <text x="90" y="160" font-size="14" font-weight="700" fill="#08152e">Telegram</text>
-    <text x="90" y="176" font-size="11" fill="#0284c7" font-weight="600">@Grocerr_bot</text>
-    <text x="56" y="204" font-size="11.5" fill="#475569">Everyday chat &amp; Hinglish</text>
-    <text x="56" y="220" font-size="10.5" fill="#64748b">Tap buttons to confirm</text>
-  </g>
+  <!-- Render -->
+  <rect x="296" y="100" width="232" height="80" rx="6" fill="#08152e"/>
+  <text x="412" y="132" text-anchor="middle" font-size="14" font-weight="600" fill="#ffffff">Render · FastAPI</text>
+  <text x="412" y="152" text-anchor="middle" font-size="11" fill="#cbd5e1">Safety checks · Button tokens · Math</text>
 
-  <!-- Vercel card -->
-  <g filter="url(#shadow)">
-    <rect x="304" y="54" width="246" height="60" rx="14" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
-    <polygon points="330,74 340,92 320,92" fill="#08152e"/>
-    <text x="352" y="80" font-size="13" font-weight="700" fill="#08152e">Vercel</text>
-    <text x="396" y="80" font-size="11" fill="#64748b">· grocerr.vercel.app</text>
-    <text x="352" y="98" font-size="10.5" fill="#64748b">Landing page &amp; OAuth ?state= redirect</text>
-  </g>
+  <!-- Groq -->
+  <rect x="620" y="24" width="228" height="62" rx="6" fill="#ffffff" stroke="#cbd5e1" stroke-width="1"/>
+  <text x="638" y="50" font-size="12.5" font-weight="600" fill="#08152e">Groq · openai/gpt-oss-120b</text>
+  <text x="638" y="68" font-size="10.5" fill="#64748b">Intent only · no PII · no tools</text>
 
-  <!-- Render Core card -->
-  <g filter="url(#shadow-dark)">
-    <rect x="304" y="128" width="246" height="106" rx="18" fill="url(#core)"/>
-    <rect x="322" y="146" width="54" height="18" rx="9" fill="#1e3a6e"/>
-    <text x="349" y="158.5" text-anchor="middle" font-size="9.5" font-weight="700" fill="#93c5fd">CORE</text>
-    <text x="427" y="182" text-anchor="middle" font-size="16" font-weight="700" fill="#fcfcfd">Render Backend</text>
-    <text x="427" y="201" text-anchor="middle" font-size="11.5" fill="#cbd5e1">Python · FastAPI</text>
-    <text x="427" y="219" text-anchor="middle" font-size="10.5" fill="#94a3b8">Safety checks · Button tokens · Math</text>
-  </g>
+  <!-- Swiggy MCP -->
+  <rect x="620" y="109" width="228" height="62" rx="6" fill="#ffffff" stroke="#FC8019" stroke-width="1.5"/>
+  <text x="638" y="135" font-size="12.5" font-weight="600" fill="#08152e">Swiggy Instamart MCP</text>
+  <text x="638" y="153" font-size="10.5" fill="#64748b">Products, cart, addresses, orders</text>
 
-  <!-- Groq card -->
-  <g filter="url(#shadow)">
-    <rect x="636" y="54" width="246" height="72" rx="15" fill="#ffffff" stroke="#e2e8f0" stroke-width="1.5"/>
-    <rect x="652" y="72" width="28" height="28" rx="8" fill="#f1f5f9"/>
-    <path d="M666 78l2.4 5.6L674 86l-5.6 2.4L666 94l-2.4-5.6L658 86l5.6-2.4z" fill="#08152e"/>
-    <text x="690" y="83" font-size="13.5" font-weight="700" fill="#08152e">Groq (LLM)</text>
-    <text x="690" y="100" font-size="11" fill="#475569">openai/gpt-oss-120b</text>
-    <text x="690" y="114" font-size="10" fill="#64748b">Intent only · no PII · no tool calls</text>
-  </g>
+  <!-- Neon -->
+  <rect x="620" y="194" width="228" height="62" rx="6" fill="#ffffff" stroke="#cbd5e1" stroke-width="1"/>
+  <text x="638" y="220" font-size="12.5" font-weight="600" fill="#08152e">Neon PostgreSQL</text>
+  <text x="638" y="238" font-size="10.5" fill="#64748b">Encrypted tokens · update dedup</text>
 
-  <!-- Swiggy MCP card -->
-  <g filter="url(#shadow)">
-    <rect x="636" y="145" width="246" height="72" rx="15" fill="#ffffff" stroke="#fdba74" stroke-width="2"/>
-    <rect x="652" y="163" width="28" height="28" rx="8" fill="#fff1e6"/>
-    <path d="M666 190c-.3-.3-1.6-2-3.1-4.3-.4-.7-.7-1.3-.6-1.4.1-.4 2.6-.6 3.4-.2.2.1.2.2.2.3 0 .3 0 1.2 0 1.2a.35.35 0 1 0 .7 0v-2.3c0-.2-.2-.25-.26-.26-.4 0-1.2 0-2.1 0-1.9 0-2.4.08-2.7-.13-.7-.47-1.9-3.6-1.9-5.4 0-3.8 1.5-5.9 3.6-7a6.4 6.4 0 0 1 2.9-.68c3.3 0 6 2.5 6.4 5.7.07.77-4.2.94-5 .7-.13-.03-.16-.17-.16-.22l.8-3.2a.35.35 0 0 0-.7 0l.01 3.05a.26.26 0 0 0 .21.25l2.65 0c1.4 0 2 .16 2.4.46.26.2.36.58.27 1.08-.3 2.7-4 8.2-4.2 8.4z" fill="#FC8019"/>
-    <text x="690" y="174" font-size="13.5" font-weight="700" fill="#08152e">Swiggy Instamart MCP</text>
-    <text x="690" y="191" font-size="11" fill="#ea580c" font-weight="600">mcp.swiggy.com/im</text>
-    <text x="690" y="205" font-size="10" fill="#64748b">Products, cart, addresses, orders</text>
-  </g>
+  <!-- Orthogonal arrows -->
+  <line x1="200" y1="140" x2="294" y2="140" stroke="#26A5E4" stroke-width="1.5" marker-start="url(#ab)" marker-end="url(#ab)"/>
+  <text x="247" y="132" text-anchor="middle" font-size="10" fill="#64748b">webhook</text>
 
-  <!-- Neon Postgres card -->
-  <g filter="url(#shadow)">
-    <rect x="636" y="236" width="246" height="72" rx="15" fill="#ffffff" stroke="#e2e8f0" stroke-width="1.5"/>
-    <rect x="652" y="254" width="28" height="28" rx="8" fill="#ecfdf5"/>
-    <ellipse cx="666" cy="261" rx="7.5" ry="3" fill="none" stroke="#059669" stroke-width="1.7"/>
-    <path d="M658.5 261v11c0 1.66 3.36 3 7.5 3s7.5-1.34 7.5-3v-11" fill="none" stroke="#059669" stroke-width="1.7"/>
-    <path d="M658.5 266.5c0 1.66 3.36 3 7.5 3s7.5-1.34 7.5-3" fill="none" stroke="#059669" stroke-width="1.4"/>
-    <text x="690" y="265" font-size="13.5" font-weight="700" fill="#08152e">Neon PostgreSQL</text>
-    <text x="690" y="282" font-size="11" fill="#475569">Encrypted Swiggy tokens</text>
-    <text x="690" y="296" font-size="10" fill="#64748b">Webhook update deduplication</text>
-  </g>
+  <line x1="412" y1="78" x2="412" y2="98" stroke="#475569" stroke-width="1.25" marker-end="url(#a)"/>
 
-  <!-- Connections -->
-  <line x1="220" y1="181" x2="300" y2="181" stroke="url(#line-tg)" stroke-width="2.5" marker-start="url(#arrow-blue)" marker-end="url(#arrow-blue)"/>
-  <rect x="234" y="159" width="52" height="17" rx="8.5" fill="#e0f2fe"/>
-  <text x="260" y="170.5" text-anchor="middle" font-size="9.5" font-weight="600" fill="#0369a1">webhook</text>
+  <path d="M528 124 L574 124 L574 55 L618 55" fill="none" stroke="#475569" stroke-width="1.25" marker-end="url(#a)"/>
+  <line x1="528" y1="140" x2="618" y2="140" stroke="#FC8019" stroke-width="1.5" marker-end="url(#ao)"/>
+  <path d="M528 156 L574 156 L574 225 L618 225" fill="none" stroke="#475569" stroke-width="1.25" marker-end="url(#a)"/>
 
-  <line x1="427" y1="114" x2="427" y2="126" stroke="#64748b" stroke-width="2" marker-end="url(#arrow)"/>
-
-  <path d="M550 160 C592 160, 592 90, 634 90" fill="none" stroke="#64748b" stroke-width="2" marker-end="url(#arrow)"/>
-  <line x1="550" y1="181" x2="634" y2="181" stroke="url(#line-sw)" stroke-width="2.5" marker-end="url(#arrow-orange)"/>
-  <path d="M550 202 C592 202, 592 272, 634 272" fill="none" stroke="#64748b" stroke-width="2" marker-end="url(#arrow)"/>
-
-  <!-- Bottom note -->
-  <text x="427" y="326" text-anchor="middle" font-size="11" fill="#64748b">Swiggy stays the source of truth · Addresses &amp; orders are never stored or sent to Groq</text>
+  <text x="412" y="226" text-anchor="middle" font-size="10.5" fill="#64748b">LIVE_CHECKOUT_ENABLED=false</text>
 </svg>

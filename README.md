@@ -36,7 +36,7 @@
 ## Architecture
 
 <p align="center">
-  <img src="docs/architecture.svg" alt="Grocer architecture flow" width="100%">
+  <img src="docs/architecture.svg?v=2" alt="Grocer architecture flow" width="100%">
 </p>
 
 ## Stack

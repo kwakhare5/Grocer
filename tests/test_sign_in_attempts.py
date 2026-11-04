@@ -66,3 +66,61 @@ def test_local_helper_rejects_nonlocal_or_ambiguous_redirects(redirect):
 def test_hosted_callback_rejects_nonnumeric_port_at_configuration():
     with pytest.raises(ValueError):
         SignInAttempts('test-client', 'https://example.test:bad/oauth/callback', hosted_synthetic=True)
+
+
+def test_timer_evicts_expired_attempt_without_new_sign_in():
+    import time
+
+    attempts = SignInAttempts('test-client', 'http://localhost:8765/oauth/callback', lifetime_seconds=0.05)
+    url, browser = attempts.start_bound()
+    state = parse_qs(urlsplit(url).query)['state'][0]
+    deadline = time.monotonic() + 1.0
+    while state in attempts._attempts and time.monotonic() < deadline:
+        time.sleep(0.01)
+    assert state not in attempts._attempts
+    assert attempts.consume_bound(state, browser) is None
+
+
+def test_timer_start_failure_leaves_no_dangling_attempt(monkeypatch):
+    class BrokenTimer:
+        def __init__(self, *_args, **_kwargs):
+            self.daemon = False
+
+        def start(self):
+            raise RuntimeError('cannot start timer')
+
+        def cancel(self):
+            pass
+
+    monkeypatch.setattr('app.sign_in_attempts.threading.Timer', BrokenTimer)
+    attempts = SignInAttempts('test-client', 'http://localhost:8765/oauth/callback')
+    with pytest.raises(RuntimeError, match='cannot start timer'):
+        attempts.start_bound()
+    assert attempts._attempts == {}
+
+
+def test_consume_cancels_active_timer(monkeypatch):
+    cancelled = []
+
+    class SpyTimer:
+        def __init__(self, *_args, **_kwargs):
+            self.daemon = False
+
+        def start(self):
+            pass
+
+        def cancel(self):
+            cancelled.append(True)
+
+    monkeypatch.setattr('app.sign_in_attempts.threading.Timer', SpyTimer)
+    attempts = SignInAttempts('test-client', 'http://localhost:8765/oauth/callback')
+    url, browser = attempts.start_bound()
+    state = parse_qs(urlsplit(url).query)['state'][0]
+    assert attempts.consume_bound(state, browser) is not None
+    assert cancelled == [True]
+
+
+@pytest.mark.parametrize('lifetime', [0, -1, 601, True, '10'])
+def test_invalid_lifetime_is_rejected(lifetime):
+    with pytest.raises(ValueError):
+        SignInAttempts('test-client', 'http://localhost:8765/oauth/callback', lifetime_seconds=lifetime)

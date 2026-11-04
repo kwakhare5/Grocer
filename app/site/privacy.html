@@ -39,8 +39,9 @@
     <section class="legal-block">
       <h2>What we store</h2>
       <ul>
-        <li>Your encrypted Swiggy connection, only after you tap confirm in Telegram.</li>
-        <li>Temporary delivery address or order snapshots only while needed, automatically deleted within 24 hours.</li>
+        <li>Your encrypted Swiggy connection, only after you tap confirm in Telegram, kept until you disconnect.</li>
+        <li>Numeric Telegram update IDs (no message text or personal details) to prevent duplicate replies, purged after 24 hours on the next wake-up or message.</li>
+        <li>Address, cart, and order prompts are kept in server memory only for up to 10 minutes (or until restart) and are never saved to the database.</li>
       </ul>
     </section>
 

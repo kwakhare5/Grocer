@@ -1,9 +1,12 @@
 """Explicit hosted composition. Claims are at-most-once, not a durable queue."""
 
+import asyncio
 import os
 import re
+from contextlib import asynccontextmanager
 from urllib.parse import urlsplit
 
+import psycopg
 from fastapi import FastAPI
 
 from app.confirmed_connections import ConfirmedConnections
@@ -66,9 +69,19 @@ def create_production_app(settings=None, *, token_exchange=exchange_code, outbou
                 raise ValueError('Unsupported Telegram action')
             telegram_call(token, method, {key: value for key, value in action.items() if key != 'method'})
 
-    webhook = create_webhook(secret, pending, store, inbox=TelegramInbox(settings['GROCER_DATABASE_URL']),
+    inbox = TelegramInbox(settings['GROCER_DATABASE_URL'])
+    webhook = create_webhook(secret, pending, store, inbox=inbox,
                              outbound=outbound, disconnect_enabled=True, interpreter=interpreter)
-    app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+
+    @asynccontextmanager
+    async def lifespan(_app):
+        try:
+            await asyncio.to_thread(inbox.purge_expired)
+        except (psycopg.Error, OSError):
+            pass
+        yield
+
+    app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
     app.router.routes.extend(route for route in webhook.routes if getattr(route, 'path', None) == '/telegram/webhook')
     app.mount('/', website)
     return app

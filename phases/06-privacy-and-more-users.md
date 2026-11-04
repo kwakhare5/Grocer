@@ -4,10 +4,10 @@
 
 ## Ordered checklist
 
-- [ ] **Inventory data:** List actual stored data, purpose and retention (`grocer_confirmed_connections`, `grocer_telegram_inbox`, and any future snapshot tables).
-- [ ] **Disconnect:** Prove live `/disconnect` removes the stored encrypted connection on confirmation and handles failure visibly.
-- [ ] **Time-limited data:** Prove expiry and cleanup of any temporarily stored addresses and order snapshots within 24 hours, including when no new messages arrive.
-- [ ] **Hosted verification:** Verify cleanup runs on the hosted setup without touching existing pilot data unless approved.
+- [x] **Inventory data:** List actual stored data, purpose and retention (`docs/data-inventory.md`: `grocer_confirmed_connections`, `grocer_telegram_inbox`, untouched legacy `pending_credentials`, and all in-memory stores).
+- [ ] **Disconnect:** Prove live `/disconnect` removes the stored encrypted connection on confirmation (redacted Neon count `0`). Local synthetic delete, full in-memory wipe, failure, and replay tests passed; fresh live count check pending separate approval.
+- [ ] **Time-limited data:** Prove expiry and cleanup of any temporarily stored addresses and order snapshots within 24 hours, including when no new messages arrive. Local proof done: addresses/orders are memory-only (10-min timers, never stored in Postgres), `SignInAttempts` now uses a 10-min daemon timer, and `grocer_telegram_inbox` purges rows >24h on startup and throttled on claim (numeric update IDs wait until next wake-up/message when idle past 24h).
+- [ ] **Hosted verification:** Verify updated website/backend deploy and cleanup on the hosted setup without touching existing pilot data unless approved.
 
 ## Open for grilling
 

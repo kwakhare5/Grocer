@@ -82,3 +82,32 @@ def test_hosted_disconnect_and_uncertain_send_are_not_retried(local_test_dsn):
     assert client.post('/telegram/webhook', headers=headers, json=update).status_code == 200
     assert len(sent) == 1
     assert sent[0]['text'] in ('No Swiggy connection is stored.', 'Disconnect your Swiggy account?')
+
+
+def test_production_lifespan_purges_expired_inbox_rows_best_effort(local_test_dsn):
+    import psycopg
+
+    expired_id = randbits(62)
+    recent_id = randbits(62)
+    with psycopg.connect(local_test_dsn) as connection:
+        connection.execute(
+            "INSERT INTO grocer_telegram_inbox (update_id, state, created_at) "
+            "VALUES (%s, 'sent', now() - interval '25 hours'), (%s, 'sent', now() - interval '1 hour')",
+            (expired_id, recent_id),
+        )
+    with TestClient(create_production_app(settings(local_test_dsn), outbound=lambda _: None)):
+        pass
+    with psycopg.connect(local_test_dsn) as connection:
+        rows = {
+            row[0] for row in connection.execute(
+                'SELECT update_id FROM grocer_telegram_inbox WHERE update_id = ANY(%s)',
+                ([expired_id, recent_id],),
+            ).fetchall()
+        }
+    assert expired_id not in rows
+    assert recent_id in rows
+
+
+def test_production_lifespan_survives_unavailable_database():
+    with TestClient(create_production_app(settings('dbname=unused'), outbound=lambda _: None)) as client:
+        assert client.post('/telegram/webhook', headers={'X-Telegram-Bot-Api-Secret-Token': 'bad'}, json={}).status_code == 403

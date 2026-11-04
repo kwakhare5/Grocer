@@ -391,3 +391,18 @@ The real local journey reached a Telegram product reply with a name, pack size a
   - Website cleanup (`d8af890`): removed unused fact-strip from `app/site/index.html` and wired `#connect-closing` to Render `/connect/start` (`tests/test_website.py`: `2 passed in 0.47s`).
   - Targeted DRY cleanup (`f8ba075`): removed dead `.fact-strip` CSS, extracted `merge_cart_add_items()` in `app/instamart_results.py`, reused `make_cart_client()` in 4 test files (`python -m pytest -q` -> `262 passed in 52.57s`; Ruff `All checks passed!`).
   - Updated live Groq eval pacing from `25s` to `12s` in `AGENTS.md`, `SPEC.md`, and `scripts/eval_groq.py` (`ca9efc2`).
+
+## 2026-12-24: Phase 6 privacy and data cleanup (local synthetic)
+
+- Single-user pilot only (multi-user and invitations skipped). Data inventory recorded in `docs/data-inventory.md` (`grocer_confirmed_connections`, `grocer_telegram_inbox`, untouched legacy `pending_credentials`, and all in-memory stores).
+- Ticket 01: Updated `app/site/privacy.html` and `app/site/index.html` FAQ copy to match actual storage (encrypted Swiggy connection until disconnect, numeric Telegram update IDs purged after 24h, address/order prompts memory-only up to 10 min); renamed Phase 6 in `BUILD-TICKETS.md`.
+- Ticket 02: Added `TelegramInbox.purge_expired(older_than_hours=24)`, throttled best-effort `_maybe_purge()` on claim (once/hour), and best-effort startup purge in `app/production.py` FastAPI `lifespan`. Zero schema changes and zero new dependencies.
+- Ticket 03: Added `Shopping.reset_in_memory_state()` (cancels timers, clears `_choices`, `_cart_choices`, `_cart_timers`, `_active_address_id`, and `clear_session_cache()`) and wired it into confirmed `/disconnect` (only after successful delete) and reconnect save in `app/telegram_webhook.py`.
+- Ticket 04: Added 10-minute daemon timer eviction, consume cancellation, and timer-start failure cleanup to `SignInAttempts`.
+- Full local synthetic checks against disposable local PostgreSQL (`grocer-synthetic-hosted-runtime`, `127.0.0.1:55081`, `LIVE_CHECKOUT_ENABLED=false`):
+  - `python -m pytest -q` -> `282 passed in 35.51s`
+  - `python -m ruff check app tests scripts/eval_groq.py` -> `All checks passed!`
+  - `git diff --check` -> exit `0` (LF/CRLF warnings only on Windows)
+- Honest idle-cleanup limitation: delivery addresses and order snapshots are never persisted to PostgreSQL (memory-only, vanish within 10 min or restart even with zero messages). Numeric Telegram update IDs in `grocer_telegram_inbox` (no personal data) wait until the next wake-up/restart or message when idle past 24h.
+- Pending separate operator approval: push/deploy to Vercel and Render, and run one fresh live `/disconnect` check confirming redacted Neon `grocer_confirmed_connections` row count `0` (plus optional reconnect).
+- Pre-Phase-7 security gate (no secret values printed): rotate `GROQ_API_KEY`, `GROCER_WEBHOOK_SECRET`, Render API key, and `GROCER_TELEGRAM_TOKEN` before enabling live checkout.

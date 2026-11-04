@@ -169,7 +169,7 @@ def create_app(secret, pending=None, store=None, *, local_polling=False, hosted_
                     except psycopg.Error:
                         return answer('Could not confirm disconnection. Please try again.')
                     if deleted:
-                        shopping.clear_active_address()
+                        shopping.reset_in_memory_state()
                     return answer('Swiggy disconnected.' if deleted else 'Connection changed. Please try again.')
                 confirmation = pending.confirm_with_sequence(update)
                 if confirmation is None:
@@ -180,7 +180,7 @@ def create_app(secret, pending=None, store=None, *, local_polling=False, hosted_
                 except psycopg.Error:
                     return answer('Could not confirm. Please sign in again.')
                 pending.mark_confirmed(sequence)
-                shopping.clear_active_address()
+                shopping.reset_in_memory_state()
             return answer('Swiggy connected.')
 
         return await asyncio.to_thread(complete_confirmation)

@@ -9,7 +9,7 @@ import psycopg
 from cryptography.fernet import InvalidToken
 
 from app.cart_actions import CartActionsMixin
-from app.instamart_client import SwiggyRateLimitError
+from app.instamart_client import SwiggyRateLimitError, clear_session_cache
 from app.instamart_results import (
     SwiggyToolError,
     address_choices,
@@ -38,6 +38,19 @@ class Shopping(ShoppingSessionMixin, CartActionsMixin, MoreActionsMixin):
         self._cart_timers = {}
         self._active_address_id = None
         self._refresh_lock = threading.Lock()
+
+    def reset_in_memory_state(self):
+        with self._lock:
+            if self._timer is not None:
+                self._timer.cancel()
+                self._timer = None
+            self._choices = {}
+            for timer in self._cart_timers.values():
+                timer.cancel()
+            self._cart_timers = {}
+            self._cart_choices = {}
+            self._active_address_id = None
+        clear_session_cache()
 
     def _clear(self, generation):
         with self._lock:

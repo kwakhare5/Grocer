@@ -5,9 +5,9 @@
 ## Ordered checklist
 
 - [x] **Inventory data:** List actual stored data, purpose and retention (`docs/data-inventory.md`: `grocer_confirmed_connections`, `grocer_telegram_inbox`, untouched legacy `pending_credentials`, and all in-memory stores).
-- [ ] **Disconnect:** Prove live `/disconnect` removes the stored encrypted connection on confirmation (redacted Neon count `0`). Local synthetic delete, full in-memory wipe, failure, and replay tests passed; fresh live count check pending separate approval.
-- [ ] **Time-limited data:** Prove expiry and cleanup of any temporarily stored addresses and order snapshots within 24 hours, including when no new messages arrive. Local proof done: addresses/orders are memory-only (10-min timers, never stored in Postgres), `SignInAttempts` now uses a 10-min daemon timer, and `grocer_telegram_inbox` purges rows >24h on startup and throttled on claim (numeric update IDs wait until next wake-up/message when idle past 24h).
-- [ ] **Hosted verification:** Verify updated website/backend deploy and cleanup on the hosted setup without touching existing pilot data unless approved.
+- [x] **Disconnect:** Proved live `/disconnect` in `@Grocerr_bot` removes the stored encrypted connection (`grocer_confirmed_connections`: `1` -> `0` in Neon), plus local synthetic full in-memory wipe, failure, and replay tests.
+- [x] **Time-limited data:** Addresses/orders are memory-only (10-min timers, never stored in Postgres), `SignInAttempts` uses a 10-min daemon timer, and `grocer_telegram_inbox` purges rows >24h on startup and throttled on claim (numeric update IDs wait until next wake-up/message when idle past 24h).
+- [x] **Hosted verification:** Deployed `67e8355` to Vercel and Render (`dep-dcmhbtoae00c73ddkkc0`), verified automatic Neon startup purge (`23` -> `14`, `older_than_24h`: `9` -> `0`), and verified live disconnect deletion (`1` -> `0`) without modifying `pending_credentials`.
 
 ## Open for grilling
 

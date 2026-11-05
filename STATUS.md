@@ -406,3 +406,14 @@ The real local journey reached a Telegram product reply with a name, pack size a
 - Honest idle-cleanup limitation: delivery addresses and order snapshots are never persisted to PostgreSQL (memory-only, vanish within 10 min or restart even with zero messages). Numeric Telegram update IDs in `grocer_telegram_inbox` (no personal data) wait until the next wake-up/restart or message when idle past 24h.
 - Pending separate operator approval: push/deploy to Vercel and Render, and run one fresh live `/disconnect` check confirming redacted Neon `grocer_confirmed_connections` row count `0` (plus optional reconnect).
 - Pre-Phase-7 security gate (no secret values printed): rotate `GROQ_API_KEY`, `GROCER_WEBHOOK_SECRET`, Render API key, and `GROCER_TELEGRAM_TOKEN` before enabling live checkout.
+
+## 2026-12-24: Phase 6 live hosted verification
+
+- Committed and pushed `67e8355` to `origin/main`.
+- Vercel production deploy completed automatically (`https://grocerr.vercel.app/privacy` verified containing `Numeric Telegram update IDs`).
+- Render auto-deploy did not fire (GitHub App hook not delivering; recent deploys all `trigger: api`), so deployed `67e8355` via Render CLI: `dep-dcmhbtoae00c73ddkkc0` -> `status: "live"`.
+- Live Neon read-only proof (`Grocer`, `plain-hall-05940457`, no secrets/IDs printed):
+  - Before Render restart: `grocer_confirmed_connections: 1`, `grocer_telegram_inbox: [('sent', 23)]`, `older_than_24h: 9`.
+  - After Render startup lifespan purge: `grocer_confirmed_connections: 1`, `grocer_telegram_inbox: [('sent', 14)]`, `older_than_24h: 0`.
+  - After waking Render (free tier spun down at `13:09:59 UTC` after 15 min idle) and Karan tapping `/disconnect` -> **Disconnect** in `@Grocerr_bot`: `grocer_confirmed_connections: 0`, `grocer_telegram_inbox: [('sent', 20)]`, `older_than_24h: 0`.
+- Phase 6 is complete. Reconnect Swiggy on `https://grocerr.vercel.app/` before starting Phase 7 testing.

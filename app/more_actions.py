@@ -71,7 +71,7 @@ class MoreActionsMixin:
 
     def list_addresses(self):
         try:
-            snapshot, addresses = self._call('get_addresses', {}, with_snapshot=True)
+            snapshot, addresses = self._get_addresses(with_snapshot=True, force=True)
             choices = address_choices(addresses)
         except ChoiceExpired:
             return 'Connection changed. Please try again.', None
@@ -123,6 +123,7 @@ class MoreActionsMixin:
             return 'That choice expired. Please try again.'
         with self._lock:
             self._active_address_id = address_id
+            self._address_cache = None
         return (
             f'Active delivery address set to: {label}.\n'
             'I will use this for searches and cart adds in this chat until you switch, '
@@ -172,7 +173,7 @@ class MoreActionsMixin:
             return 'Swiggy returned an active order without an order reference. Please check the Swiggy app.', None
 
         try:
-            addresses = self._call('get_addresses', {}, expected_snapshot=snapshot)
+            addresses = self._get_addresses(expected_snapshot=snapshot)
             choices = address_choices(addresses)
             addr_id = self._resolve_address(addresses) or (choices[0][0] if choices else None)
         except ChoiceExpired:
@@ -243,7 +244,7 @@ class MoreActionsMixin:
             return 'Your last order did not include readable item names to preview. Nothing was added.', None
 
         try:
-            addresses = self._call('get_addresses', {}, expected_snapshot=snapshot)
+            addresses = self._get_addresses(expected_snapshot=snapshot)
             choices = address_choices(addresses)
             addr_id = self._resolve_address(addresses)
         except ChoiceExpired:

@@ -137,7 +137,6 @@ def test_list_and_select_active_address_reused_for_search_and_add_but_not_remove
     calls = _install_boundary(
         monkeypatch,
         groq_queue=[
-            {'intent': 'address_list', 'query': None, 'quantity': None, 'prompt': None, 'items': None},
             {'intent': 'search', 'query': 'milk', 'quantity': None, 'prompt': None, 'items': None},
             {'intent': 'cart_add', 'query': 'milk', 'quantity': 1, 'prompt': None, 'items': None},
             {'intent': 'cart_remove', 'query': 'milk', 'quantity': None, 'prompt': None, 'items': None},
@@ -192,7 +191,6 @@ def test_active_address_survives_token_refresh_and_falls_back_if_removed(local_t
     calls = _install_boundary(
         monkeypatch,
         groq_queue=[
-            {'intent': 'address_list', 'query': None, 'quantity': None, 'prompt': None, 'items': None},
             {'intent': 'search', 'query': 'milk', 'quantity': None, 'prompt': None, 'items': None},
             {'intent': 'search', 'query': 'milk', 'quantity': None, 'prompt': None, 'items': None},
         ],
@@ -212,7 +210,7 @@ def test_active_address_survives_token_refresh_and_falls_back_if_removed(local_t
     assert refreshed == [True]
     assert [args['addressId'] for name, args in calls if name == 'search_products'] == ['addr-office']
 
-    # Now Swiggy no longer returns addr-office -> falls back to default (addr-home).
+    # Now Swiggy no longer returns addr-office -> refresh via 'show my addresses', then fall back to default (addr-home).
     current_addresses[0] = _addresses_payload(
         items=[{
             'id': 'addr-home',
@@ -223,6 +221,7 @@ def test_active_address_survives_token_refresh_and_falls_back_if_removed(local_t
         }],
         default_id='addr-home',
     )
+    post_text(client, 'show my addresses', update_id=6105)
     post_text(client, 'milk', update_id=6104)
     assert [args['addressId'] for name, args in calls if name == 'search_products'] == ['addr-office', 'addr-home']
 
@@ -231,7 +230,6 @@ def test_disconnect_clears_active_address(local_test_dsn, monkeypatch):
     calls = _install_boundary(
         monkeypatch,
         groq_queue=[
-            {'intent': 'address_list', 'query': None, 'quantity': None, 'prompt': None, 'items': None},
             {'intent': 'search', 'query': 'milk', 'quantity': None, 'prompt': None, 'items': None},
         ],
         addresses_fn=_addresses_payload,
@@ -280,8 +278,6 @@ def test_disconnect_wipes_choices_timers_and_session_cache(local_test_dsn, monke
     calls = _install_boundary(
         monkeypatch,
         groq_queue=[
-            {'intent': 'address_list', 'query': None, 'quantity': None, 'prompt': None, 'items': None},
-            {'intent': 'address_list', 'query': None, 'quantity': None, 'prompt': None, 'items': None},
             {'intent': 'search', 'query': 'milk', 'quantity': None, 'prompt': None, 'items': None},
         ],
         addresses_fn=_addresses_payload,
@@ -353,8 +349,6 @@ def test_reconnect_wipes_prior_in_memory_choices_and_session_cache(local_test_ds
     calls = _install_boundary(
         monkeypatch,
         groq_queue=[
-            {'intent': 'address_list', 'query': None, 'quantity': None, 'prompt': None, 'items': None},
-            {'intent': 'address_list', 'query': None, 'quantity': None, 'prompt': None, 'items': None},
             {'intent': 'search', 'query': 'milk', 'quantity': None, 'prompt': None, 'items': None},
         ],
         addresses_fn=_addresses_payload,

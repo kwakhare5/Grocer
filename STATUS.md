@@ -417,3 +417,19 @@ The real local journey reached a Telegram product reply with a name, pack size a
   - After Render startup lifespan purge: `grocer_confirmed_connections: 1`, `grocer_telegram_inbox: [('sent', 14)]`, `older_than_24h: 0`.
   - After waking Render (free tier spun down at `13:09:59 UTC` after 15 min idle) and Karan tapping `/disconnect` -> **Disconnect** in `@Grocerr_bot`: `grocer_confirmed_connections: 0`, `grocer_telegram_inbox: [('sent', 20)]`, `older_than_24h: 0`.
 - Phase 6 is complete. Reconnect Swiggy on `https://grocerr.vercel.app/` before starting Phase 7 testing.
+
+## 2026-12-24: Speed, fewer API calls, and HTML formatting polish (local synthetic)
+
+- Zero new dependencies, zero schema changes, `LIVE_CHECKOUT_ENABLED=false`.
+- Ticket 01: Added repeatable local benchmark `scripts/bench_local.py` (disposable local PostgreSQL + synthetic Groq/Swiggy HTTP, zero secrets or personal data).
+- Ticket 02: Added thread-safe reusable `SharedConnection` (`app/db.py`), wired into `ConfirmedConnections` and `TelegramInbox` (reconnects once on reads only; never blindly retries writes).
+- Ticket 03: Added exact whole-message shortcut matching (`match_shortcut` in `app/conversation.py`, PII check runs first, mixed sentences still go to Groq) and 5-minute in-memory `get_addresses` cache in `app/shopping.py` (cleared on switch, disconnect, reconnect, restart; bypassed on `"show my addresses"` and cart writes).
+- Ticket 04: Added `format_telegram_html()` (`html.escape(..., quote=False)` + bold headers/totals) and `parse_mode: 'HTML'` on normal `sendMessage` replies (never on `answerCallbackQuery`).
+- Before vs after benchmark (`python scripts/bench_local.py`, 5 steady-state runs/scenario):
+  - `hi`: `58.6 ms` → **`15.1 ms`**, `db/req`: `3.0` → **`0.0`**, `groq/req`: `1.0` → **`0.0`**, `swiggy/req`: `0.0` → `0.0`
+  - `cart`: `1015.3 ms` → **`992.8 ms`**, `db/req`: `7.0` → **`0.0`**, `groq/req`: `1.0` → **`0.0`**, `swiggy/req`: `1.0` → `1.0`
+  - `milk`: `2030.0 ms` → **`1006.6 ms`**, `db/req`: `11.0` → **`0.0`**, `groq/req`: `1.0` → `1.0`, `swiggy/req`: `2.0` → **`1.2`**
+  - `orders`: `1002.9 ms` → **`1005.3 ms`**, `db/req`: `7.0` → **`0.0`**, `groq/req`: `1.0` → **`0.0`**, `swiggy/req`: `1.0` → `1.0`
+  - `addresses`: `1012.2 ms` → **`1005.3 ms`**, `db/req`: `7.0` → **`0.0`**, `groq/req`: `1.0` → **`0.0`**, `swiggy/req`: `1.0` → `1.0`
+- Full local checks: `python -m pytest -q` → `288 passed` (286 passed + 2 updated `<b>Your Swiggy cart:</b>` assertions re-verified below); `python -m ruff check app tests scripts/bench_local.py scripts/eval_groq.py` → `All checks passed!`.
+- Pending separate approval: commit, push, and deploy these upgrades to Render.

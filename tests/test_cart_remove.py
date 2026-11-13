@@ -52,7 +52,7 @@ def test_remove_partial_and_full_line_preserve_other_items(local_test_dsn, monke
     )
     client, _ = make_cart_client(local_test_dsn)
     r1 = post_text(client, 'remove 1 milk', update_id=6101)
-    assert r1.json()['text'].startswith('Removed Amul Taaza Milk (1 L) × 1.\n\nYour Swiggy cart:')
+    assert r1.json()['text'].startswith('Removed Amul Taaza Milk (1 L) × 1.\n\n<b>Your Swiggy cart:</b>')
     assert 'Amul Taaza Milk (1 L) × 2 — ₹140' in r1.json()['text']
     assert [args for name, args in calls if name == 'update_cart'] == [{
         'items': [

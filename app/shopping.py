@@ -27,6 +27,9 @@ from app.shopping_session import (
 __all__ = ['ChoiceExpired', 'ReconnectRequired', 'Shopping']
 
 
+ADDRESS_CACHE_SECONDS = 300
+
+
 class Shopping(ShoppingSessionMixin, CartActionsMixin, MoreActionsMixin):
     def __init__(self, store, *, interpreter=None):
         self._store = store
@@ -37,7 +40,23 @@ class Shopping(ShoppingSessionMixin, CartActionsMixin, MoreActionsMixin):
         self._cart_choices = {}
         self._cart_timers = {}
         self._active_address_id = None
+        self._address_cache = None
         self._refresh_lock = threading.Lock()
+
+    def _get_addresses(self, *, expected_snapshot=None, with_snapshot=False, force=False):
+        if not force:
+            current_snapshot = expected_snapshot
+            if current_snapshot is None:
+                current_snapshot = self._store.snapshot(self._store.allowed_user_id)
+            with self._lock:
+                cached = self._address_cache
+            if (cached is not None and current_snapshot is not None
+                    and time.monotonic() < cached[0] and cached[1] == current_snapshot):
+                return (cached[1], cached[2]) if with_snapshot else cached[2]
+        snapshot, addresses = self._call('get_addresses', {}, expected_snapshot=expected_snapshot, with_snapshot=True)
+        with self._lock:
+            self._address_cache = (time.monotonic() + ADDRESS_CACHE_SECONDS, snapshot, addresses)
+        return (snapshot, addresses) if with_snapshot else addresses
 
     def reset_in_memory_state(self):
         with self._lock:
@@ -50,6 +69,7 @@ class Shopping(ShoppingSessionMixin, CartActionsMixin, MoreActionsMixin):
             self._cart_timers = {}
             self._cart_choices = {}
             self._active_address_id = None
+            self._address_cache = None
         clear_session_cache()
 
     def _clear(self, generation):
@@ -143,7 +163,7 @@ class Shopping(ShoppingSessionMixin, CartActionsMixin, MoreActionsMixin):
         else:
             query = raw
         try:
-            snapshot, addresses = self._call('get_addresses', {}, with_snapshot=True)
+            snapshot, addresses = self._get_addresses(with_snapshot=True)
             choices = address_choices(addresses)
             if not choices:
                 return 'Add a delivery address in Swiggy first.', None

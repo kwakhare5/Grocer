@@ -39,12 +39,22 @@
   <img src="docs/flow.svg" alt="Grocer architecture flow" width="100%">
 </p>
 
+## Performance
+
+| Flow | `p50` | DB/req | Groq/req | Swiggy/req |
+| --- | --- | --- | --- | --- |
+| `hi` | `58.6 → 15.1 ms` | `3 → 0` | `1 → 0` | `0` |
+| `cart` | `1015.3 → 992.8 ms` | `7 → 0` | `1 → 0` | `1` |
+| `milk` | `2030.0 → 1006.6 ms` | `11 → 0` | `1` | `2.0 → 1.2` |
+| `orders` | `1002.9 → 1005.3 ms` | `7 → 0` | `1 → 0` | `1` |
+| `addresses` | `1012.2 → 1005.3 ms` | `7 → 0` | `1 → 0` | `1` |
+
 ## Stack
 
 Python, FastAPI (Render) · Static HTML/CSS/JS (Vercel) · Neon PostgreSQL · Swiggy Instamart MCP · Telegram Bot API · Groq (`openai/gpt-oss-120b`).
 
 ## Roadmap
 
-Phases 1–5 are done. Phases 6–8 (privacy/multi-user, locked checkout, qualification) are tracked in [BUILD-TICKETS.md](BUILD-TICKETS.md).
+Phases 1–6 are done (single-user pilot). Phases 7–8 (locked checkout, qualification) are tracked in [BUILD-TICKETS.md](BUILD-TICKETS.md).
 
 Built by [Karan Wakhare](https://github.com/kwakhare5).

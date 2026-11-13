@@ -2,6 +2,7 @@
 
 import asyncio
 import hmac
+import html
 import inspect
 import re
 import threading
@@ -12,6 +13,30 @@ from fastapi import FastAPI, Header, HTTPException, Request
 
 from app.disconnect_requests import DisconnectRequests
 from app.shopping import Shopping
+
+_BOLD_PREFIXES = (
+    'Your Swiggy cart:',
+    'Recent orders:',
+    'Recent order:',
+    'Active delivery',
+    'Delivery status:',
+    'Reorder preview',
+    'Choose a delivery address:',
+    'To Pay:',
+    'Final total:',
+    'Order total:',
+)
+
+
+def format_telegram_html(text):
+    escaped = html.escape(text, quote=False)
+    lines = []
+    for line in escaped.split('\n'):
+        if line.startswith(_BOLD_PREFIXES):
+            lines.append(f'<b>{line}</b>')
+        else:
+            lines.append(line)
+    return '\n'.join(lines)
 
 
 def create_app(secret, pending=None, store=None, *, local_polling=False, hosted_safe=False,
@@ -110,7 +135,12 @@ def create_app(secret, pending=None, store=None, *, local_polling=False, hosted_
                     'text': 'This link is no longer active. Please sign in again.'}
         if pending.is_allowed_message(update):
             text, keyboard = await asyncio.to_thread(shopping.search, update['message']['text'])
-            reply = {'method': 'sendMessage', 'chat_id': pending.allowed_user_id, 'text': text}
+            reply = {
+                'method': 'sendMessage',
+                'chat_id': pending.allowed_user_id,
+                'text': format_telegram_html(text),
+                'parse_mode': 'HTML',
+            }
             if keyboard is not None:
                 reply['reply_markup'] = keyboard
             return reply
@@ -146,7 +176,12 @@ def create_app(secret, pending=None, store=None, *, local_polling=False, hosted_
             callback_data = callback.get('data')
             if isinstance(callback_data, str) and callback_data.startswith(('ca_', 'cr_', 'cc_', 'sa_', 'to_', 'ro_')):
                 text, keyboard = shopping.choose_cart_action(callback_data)
-                reply = {'method': 'sendMessage', 'chat_id': pending.allowed_user_id, 'text': text}
+                reply = {
+                    'method': 'sendMessage',
+                    'chat_id': pending.allowed_user_id,
+                    'text': format_telegram_html(text),
+                    'parse_mode': 'HTML',
+                }
                 if keyboard is not None:
                     reply['reply_markup'] = keyboard
                 return reply
@@ -155,7 +190,12 @@ def create_app(secret, pending=None, store=None, *, local_polling=False, hosted_
                 if len(result) > 200:
                     result = 'Product details are too long to display. Please try another search.'
                 if address_callback:
-                    return {'method': 'sendMessage', 'chat_id': pending.allowed_user_id, 'text': result}
+                    return {
+                        'method': 'sendMessage',
+                        'chat_id': pending.allowed_user_id,
+                        'text': format_telegram_html(result),
+                        'parse_mode': 'HTML',
+                    }
                 return answer(result)
             with failure_lock:
                 if isinstance(callback_data, str) and callback_data.startswith('d_'):

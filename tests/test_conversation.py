@@ -111,7 +111,7 @@ def test_grocery_quantities_not_blocked_as_phone(text):
         Interpretation('cart_lookup'),
     ),
     (
-        'track my order',
+        'track my order please',
         {'intent': 'not_yet_supported', 'query': None, 'quantity': None, 'prompt': None, 'items': None},
         Interpretation('not_yet_supported'),
     ),

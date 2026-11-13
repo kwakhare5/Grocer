@@ -227,6 +227,46 @@ def parse_interpretation(raw_content):
     return Interpretation(intent)
 
 
+_SHORTCUT_INTENTS = {
+    'hi': 'chat_help',
+    'hello': 'chat_help',
+    'hey': 'chat_help',
+    'help': 'chat_help',
+    'what can you do': 'chat_help',
+    'cart': 'cart_lookup',
+    'my cart': 'cart_lookup',
+    'show cart': 'cart_lookup',
+    'show my cart': 'cart_lookup',
+    'view cart': 'cart_lookup',
+    'bill': 'cart_lookup',
+    'my bill': 'cart_lookup',
+    'show bill': 'cart_lookup',
+    'mera cart': 'cart_lookup',
+    'orders': 'order_history',
+    'my orders': 'order_history',
+    'show orders': 'order_history',
+    'show my orders': 'order_history',
+    'last order': 'order_history',
+    'past orders': 'order_history',
+    'addresses': 'address_list',
+    'my addresses': 'address_list',
+    'show addresses': 'address_list',
+    'show my addresses': 'address_list',
+    'address': 'address_list',
+    'change address': 'address_list',
+    'track': 'order_track',
+    'track order': 'order_track',
+    'track my order': 'order_track',
+    'delivery status': 'order_track',
+}
+
+
+def match_shortcut(text):
+    normalized = re.sub(r'\s+', ' ', text.strip().lower()).rstrip('?!.').strip()
+    intent = _SHORTCUT_INTENTS.get(normalized)
+    return None if intent is None else Interpretation(intent)
+
+
 class GroqInterpreter:
     def __init__(self, api_key, *, timeout=REQUEST_TIMEOUT_SECONDS):
         if (not isinstance(api_key, str) or not api_key.strip()
@@ -244,6 +284,9 @@ class GroqInterpreter:
             return Interpretation('clarify', prompt='Please send one short product question or name.')
         if contains_personal_contact(cleaned):
             return Interpretation('privacy_blocked')
+        shortcut = match_shortcut(cleaned)
+        if shortcut is not None:
+            return shortcut
         payload = {
             'model': GROQ_MODEL,
             'temperature': 0,

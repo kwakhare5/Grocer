@@ -14,29 +14,41 @@ from fastapi import FastAPI, Header, HTTPException, Request
 from app.disconnect_requests import DisconnectRequests
 from app.shopping import Shopping
 
-_BOLD_PREFIXES = (
-    'Your Swiggy cart:',
-    'Recent orders:',
-    'Recent order:',
-    'Active delivery',
-    'Delivery status:',
-    'Reorder preview',
-    'Choose a delivery address:',
+_HEADER_ICONS = (
+    ('Your Swiggy cart:', '🛒'),
+    ('Recent orders:', '📦'),
+    ('Recent order:', '📦'),
+    ('Active delivery', '🚚'),
+    ('Delivery status:', '🚚'),
+    ('Reorder preview', '🔁'),
+    ('Choose a delivery address:', '📍'),
+)
+_BOLD_TOTAL_PREFIXES = (
     'To Pay:',
     'Final total:',
     'Order total:',
 )
+_DIVIDER_BEFORE = ('Item Total:', 'Bill breakdown:')
 
 
 def format_telegram_html(text):
     escaped = html.escape(text, quote=False)
-    lines = []
-    for line in escaped.split('\n'):
-        if line.startswith(_BOLD_PREFIXES):
-            lines.append(f'<b>{line}</b>')
+    lines = escaped.split('\n')
+    out = []
+    for idx, line in enumerate(lines):
+        if line == '' and idx + 1 < len(lines) and lines[idx + 1].startswith(_DIVIDER_BEFORE):
+            out.append('─────────────')
+            continue
+        icon = next((ic for prefix, ic in _HEADER_ICONS if line.startswith(prefix)), None)
+        if icon is not None:
+            out.append(f'{icon} <b>{line}</b>')
+        elif line.startswith(_BOLD_TOTAL_PREFIXES):
+            out.append(f'<b>{line}</b>')
+        elif line.startswith('- '):
+            out.append(f'• {line[2:]}')
         else:
-            lines.append(line)
-    return '\n'.join(lines)
+            out.append(line)
+    return '\n'.join(out)
 
 
 def create_app(secret, pending=None, store=None, *, local_polling=False, hosted_safe=False,

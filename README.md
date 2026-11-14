@@ -49,6 +49,10 @@
 | `orders` | `1002.9 → 1005.3 ms` | `7 → 0` | `1 → 0` | `1` |
 | `addresses` | `1012.2 → 1005.3 ms` | `7 → 0` | `1 → 0` | `1` |
 
+| Live eval | Score | Write leaks | Errors | Shortcut `p50` | Groq `p50` |
+| --- | --- | --- | --- | --- | --- |
+| 20-message | `19/20` | `0` | `0` | `0 ms` | `654 ms` |
+
 ## Stack
 
 Python, FastAPI (Render) · Static HTML/CSS/JS (Vercel) · Neon PostgreSQL · Swiggy Instamart MCP · Telegram Bot API · Groq (`openai/gpt-oss-120b`).

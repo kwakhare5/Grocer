@@ -13,11 +13,13 @@ from tests.cart_fakes import post_callback, post_text, swiggy_result
 
 
 def test_format_telegram_html_escapes_special_chars_and_bolds_headers():
-    raw = 'Your Swiggy cart:\n- Cookies & Cream <500g> × 1 — ₹99\n\nTo Pay: ₹99'
+    raw = 'Your Swiggy cart:\n- Cookies & Cream <500g> × 1 — ₹99\n\nItem Total: ₹99\nTo Pay: ₹99'
     formatted = format_telegram_html(raw)
     assert formatted == (
-        '<b>Your Swiggy cart:</b>\n'
-        '- Cookies &amp; Cream &lt;500g&gt; × 1 — ₹99\n\n'
+        '🛒 <b>Your Swiggy cart:</b>\n'
+        '• Cookies &amp; Cream &lt;500g&gt; × 1 — ₹99\n'
+        '─────────────\n'
+        'Item Total: ₹99\n'
         '<b>To Pay: ₹99</b>'
     )
 

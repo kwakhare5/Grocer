@@ -365,6 +365,12 @@ code {
   color: var(--ink-muted);
 }
 
+.footer-bottom a {
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
 /* Legal & 404 pages */
 .legal-page {
   max-width: 720px;

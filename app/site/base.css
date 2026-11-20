@@ -365,10 +365,18 @@ code {
   color: var(--ink-muted);
 }
 
-.footer-bottom a {
+.footer-bottom a,
+.legal-block a,
+.faq-item a {
   font-weight: 600;
   text-decoration: underline;
   text-underline-offset: 3px;
+}
+
+.footer-bottom a:hover,
+.legal-block a:hover,
+.faq-item a:hover {
+  color: var(--ink);
 }
 
 /* Legal & 404 pages */

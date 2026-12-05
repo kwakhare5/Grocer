@@ -43,6 +43,7 @@ Global rules: read C:\Users\kwakh\.agents\AGENTS.md first. This file adds projec
 - Design source of truth: `DESIGN.md` (WhatsApp product UI and website landing page).
 - Follow tokens in `DESIGN.md`. No inline styles.
 - Handle loading, empty and error states for every async call.
+- Specialist library skills (`C:\Users\kwakh\.agents\docs\SKILL-CATALOG.md`): `library/stack/` (`supabase`, `supabase-postgres-best-practices`, `vercel-react-best-practices`) and `library/ui-and-polish/` (`frontend-ui-engineering`, `accessibility-engineering`).
 
 ## 5. Surfaces and verification
 - Screen or endpoint map: WhatsApp webhook endpoint, website landing page (`/`, `/privacy`, `/proof`), OAuth connect flow.
@@ -50,7 +51,7 @@ Global rules: read C:\Users\kwakh\.agents\AGENTS.md first. This file adds projec
 - Done check: `pytest tests/` + `ruff check .` exit 0 with pasted raw terminal output. Verification runs logged in `STATUS.md`.
 
 ## 6. Project-specific stops
-- The phase checklist (Plan -> Scout -> Build -> Review -> Fix -> Verify -> Close) lives in TASKS.md, not here.
+- Task progress lives in `TASKS.md`, not here.
 - Stops this project adds on top of global limits: Never place a live order (`LIVE_CHECKOUT_ENABLED` stays false). Never alter Karan's real Swiggy account data except the one throwaway test address. Never exceed token rate limits (pace live evaluations at >=25s).
 
 ## 7. Folder map

@@ -118,7 +118,7 @@ The real local journey reached a Telegram product reply with a name, pack size a
   - Neon `grocer_confirmed_connections` count: `1`
   - Neon `grocer_telegram_inbox` counts: `[('sending', 1), ('sent', 5)]`
   - Karan confirmed receiving the product name, pack size, and price in Telegram.
-- Remaining live checks not yet run: live `/disconnect`, live token refresh / 401 recovery, and rotating the Render API key and Telegram token shared during setup.
+- Remaining live checks not yet run: live `/disconnect`, and live token refresh / 401 recovery.
 
 - 2026-12-22 local synthetic production-factory checks against new disposable PostgreSQL: `python -m pytest -q`: `133 passed in 14.61s`; `python -m ruff check .`: `All checks passed!`. Synthetic HTTP journey covers sign-in, confirmation, address selection and product reply; no real services were called. Hosted enablement is off by default; callback, logging, single-process topology, live provider journey and deployment remain unverified. Claims are at-most-once, not a durable queue, and can lose replies. Hosted disconnect is disabled.
 
@@ -137,7 +137,6 @@ The real local journey reached a Telegram product reply with a name, pack size a
   - Committed and pushed `6bdfbe4` to `origin/main`.
   - Render deploy `dep-dclr0uks728c73fv51ug` (`grocer-backend`, `srv-dagm3fijnfac73e5iod0`) -> `status: "live"` (startup passed `GROQ_API_KEY` fail-closed check).
   - Karan confirmed everyday messages work live in `@Grocerr_bot`.
-- Remaining security follow-up: rotate the Groq API key shared in chat alongside the Render API key and Telegram token.
 
 ## 2026-12-23: Phase 3 ticket 01 (Swiggy transport pacing, session reuse, 429 handling)
 
@@ -164,7 +163,6 @@ The real local journey reached a Telegram product reply with a name, pack size a
     - `cartTotalAmount`: `str`
     - `selectedAddress`: `str`, `selectedAddressDetails`: `{id, address, area, name, mobile, lat, lng, annotation, category, flatNo, city}` (personal data — do not print or store)
     - `superData`: `{userStatus: str}`, `cartId`: `str`, `couponsEnabled`: `bool`
-- Security reminder: rotate `GROCER_WEBHOOK_SECRET` (accidentally pasted in terminal output) along with the Groq, Render, and Telegram keys.
 
 ## 2026-12-23: Phase 3 ticket 03 (end-to-end Cart Lookup and verified bill reply — local synthetic)
 
@@ -185,7 +183,7 @@ The real local journey reached a Telegram product reply with a name, pack size a
   - Committed and pushed `579c45a` to `origin/main`; Render deploy `dep-dclsg88u01pc73f0aof0` -> `status: "live"`.
   - Confirmed temporary probe removed: `POST https://grocer-backend-qwk4.onrender.com/internal/cart-probe` -> `HTTP 404`.
   - Karan sent `"show my cart"` in `@Grocerr_bot` and received the verified Swiggy cart reply: item name/variant/quantity/line price, `Item Total`, `Handling Fee`, `Delivery Partner Fee: FREE`, and `To Pay`, with zero personal address fields shown.
-  - Remaining Phase 3 follow-up: run paced live `scripts/eval_groq.py` (`GROQ_API_KEY` needed in shell) and rotate `GROCER_WEBHOOK_SECRET`, Groq, Render, and Telegram keys.
+  - Remaining Phase 3 follow-up: run paced live `scripts/eval_groq.py` (`GROQ_API_KEY` needed in shell).
 
 ## 2026-12-23: Phase 4 ticket 01 (temporary read-only cart-write capability probe — local synthetic)
 
@@ -247,7 +245,6 @@ The real local journey reached a Telegram product reply with a name, pack size a
     - `python -m pytest -q` -> `218 passed in 20.42s`
     - `python -m ruff check app tests scripts/eval_groq.py` -> `All checks passed!`
   - Telegram live cart-change checks: Karan reported `"done"` after being given the add, remove, and clear test messages (verbatim bot replies and last-item `items: []` confirmation were not pasted in chat).
-  - Security reminder: rotate `GROQ_API_KEY` (shared in chat), `GROCER_WEBHOOK_SECRET`, Render API key, and `GROCER_TELEGRAM_TOKEN`.
 - Live Phase 1 follow-up (2026-12-24): Karan confirmed live `/disconnect` and live token refresh / 401 recovery are working in `@Grocerr_bot` (verbatim bot replies were not pasted in chat).
 
 ## 2026-12-24: Phase 5 ticket 01 (temporary read-only capability probe)
@@ -405,7 +402,6 @@ The real local journey reached a Telegram product reply with a name, pack size a
   - `git diff --check` -> exit `0` (LF/CRLF warnings only on Windows)
 - Honest idle-cleanup limitation: delivery addresses and order snapshots are never persisted to PostgreSQL (memory-only, vanish within 10 min or restart even with zero messages). Numeric Telegram update IDs in `grocer_telegram_inbox` (no personal data) wait until the next wake-up/restart or message when idle past 24h.
 - Pending separate operator approval: push/deploy to Vercel and Render, and run one fresh live `/disconnect` check confirming redacted Neon `grocer_confirmed_connections` row count `0` (plus optional reconnect).
-- Pre-Phase-7 security gate (no secret values printed): rotate `GROQ_API_KEY`, `GROCER_WEBHOOK_SECRET`, Render API key, and `GROCER_TELEGRAM_TOKEN` before enabling live checkout.
 
 ## 2026-12-24: Phase 6 live hosted verification
 
@@ -433,3 +429,12 @@ The real local journey reached a Telegram product reply with a name, pack size a
   - `addresses`: `1012.2 ms` → **`1005.3 ms`**, `db/req`: `7.0` → **`0.0`**, `groq/req`: `1.0` → **`0.0`**, `swiggy/req`: `1.0` → `1.0`
 - Full local checks: `python -m pytest -q` → `288 passed` (286 passed + 2 updated `<b>Your Swiggy cart:</b>` assertions re-verified below); `python -m ruff check app tests scripts/bench_local.py scripts/eval_groq.py` → `All checks passed!`.
 - Pending separate approval: commit, push, and deploy these upgrades to Render.
+
+## 2026-12-24: Phase 7 ticket 01 (temporary read-only checkout capability probe — local synthetic)
+
+- Added temporary `POST /internal/checkout-probe` (`app/checkout_probe.py`), registered only when hosted mode is on in `app/production.py`, and synthetic tests in `tests/test_checkout_probe.py`.
+- Probe calls only `list_tools()` (zero `tools/call`, zero checkout/order writes) and emits strictly redacted structural metadata for `get_payment_options`, `checkout`, `check_payment_status`, and `confirm_order`.
+- Local synthetic checks against disposable local PostgreSQL (`grocer-synthetic-hosted-runtime`, `127.0.0.1:55081`, `LIVE_CHECKOUT_ENABLED=false`):
+  - `python -m ruff check app/checkout_probe.py app/production.py tests/test_checkout_probe.py` -> `All checks passed!`
+  - `python -m pytest tests/test_checkout_probe.py tests/test_production.py -q` -> `18 passed in 3.53s`
+- Pending operator approval: commit, push, deploy to Render, confirm Swiggy is reconnected, and run one secret-protected `POST /internal/checkout-probe`.

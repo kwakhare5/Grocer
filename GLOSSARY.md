@@ -67,3 +67,23 @@ _Avoid_: Cached history, tracking alert
 **Reorder Preview**:
 A read-only stock and current-price check for items from a past order, with any cart addition happening only after a fresh button tap.
 _Avoid_: Instant reorder, blind copy
+
+**Checkout Review**:
+A read-only summary showing the verified bill, delivery address, safe payment option, and confirmation button before any order can be placed.
+_Avoid_: Draft order, instant buy
+
+**Cart Fingerprint**:
+A tamper-evident digest binding a Checkout Review to the exact items, quantities, prices, availability, total, address, payment option, and connection state.
+_Avoid_: Cart ID, session hash
+
+**Budget Cap**:
+The maximum all-in amount including fees that Grocer allows for a single order (₹1,000 by default) without a chat override.
+_Avoid_: Soft limit, subtotal limit
+
+**Checkout Gate**:
+The three required safeguards before placing an order: a valid button tap, a verified bill within the Budget Cap matching the Cart Fingerprint, and live checkout explicitly enabled.
+_Avoid_: Flag check, prompt guard
+
+**Uncertain Order**:
+A checkout or payment attempt whose outcome could not be confirmed with Swiggy, so repeat orders are blocked until resolved.
+_Avoid_: Failed order, retryable payment

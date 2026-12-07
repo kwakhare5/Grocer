@@ -15,8 +15,11 @@ from app.telegram_polling import NoRedirect
 
 MIN_CALL_INTERVAL_SECONDS = 1.0
 MAX_RETRY_AFTER_SECONDS = 300
-_READ_ONLY_TOOLS = frozenset({'get_addresses', 'search_products', 'get_cart', 'get_orders', 'get_delivery_status'})
+_READ_ONLY_TOOLS = frozenset({
+    'get_addresses', 'search_products', 'get_cart', 'get_orders', 'get_delivery_status', 'get_payment_options',
+})
 _CART_WRITE_TOOLS = frozenset({'update_cart', 'clear_cart'})
+_CHECKOUT_WRITE_TOOLS = frozenset({'checkout', 'confirm_order'})
 
 _CALL_LOCK = threading.Lock()
 _LAST_CALL = 0.0
@@ -237,3 +240,42 @@ class InstamartClient:
                     if isinstance(parsed, dict) and parsed.get('success') is False:
                         raise SwiggyToolError('Swiggy cart write failed')
         return result
+
+    def call_payment_status(self, arguments, *, before_dispatch=None):
+        """Query Swiggy payment status without finalize=true (read-safe check only)."""
+        if not isinstance(arguments, dict):
+            raise TypeError('Payment status arguments must be a dictionary')
+        paas_id = arguments.get('paasId')
+        if not isinstance(paas_id, str) or not paas_id.strip():
+            raise ValueError('paasId is required to check payment status')
+        if arguments.get('finalize') is True:
+            raise ValueError('finalize=true is not permitted during read-only payment status checks')
+        safe_args = {key: value for key, value in arguments.items() if key != 'finalize'}
+        safe_args['finalize'] = False
+        with _CALL_LOCK:
+            self._ensure_session(before_dispatch=before_dispatch)
+            if 'check_payment_status' not in self._tools:
+                raise SwiggyToolError('Swiggy payment status tool is unavailable')
+            if before_dispatch is not None:
+                before_dispatch()
+            return self._request('tools/call', {'name': 'check_payment_status', 'arguments': safe_args}, 3)
+
+    def call_checkout_write(
+        self, name, arguments, *, live_checkout_enabled=False, before_dispatch=None, on_dispatch=None,
+    ):
+        """Execute a checkout or order confirmation tool only when Lock 3 is explicitly enabled."""
+        if live_checkout_enabled is not True:
+            raise PermissionError('Live checkout is disabled')
+        if name not in _CHECKOUT_WRITE_TOOLS or not isinstance(arguments, dict):
+            raise ValueError('Only checkout and confirm_order tools are permitted here')
+        if name == 'checkout' and arguments.get('confirmDuplicate') is True:
+            raise ValueError('confirmDuplicate=true is not permitted')
+        with _CALL_LOCK:
+            self._ensure_session(before_dispatch=before_dispatch)
+            if name not in self._tools:
+                raise SwiggyToolError('Swiggy checkout tool is unavailable')
+            if before_dispatch is not None:
+                before_dispatch()
+            if on_dispatch is not None:
+                on_dispatch()
+            return self._request('tools/call', {'name': name, 'arguments': arguments}, 3)

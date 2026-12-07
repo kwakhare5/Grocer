@@ -437,4 +437,50 @@ The real local journey reached a Telegram product reply with a name, pack size a
 - Local synthetic checks against disposable local PostgreSQL (`grocer-synthetic-hosted-runtime`, `127.0.0.1:55081`, `LIVE_CHECKOUT_ENABLED=false`):
   - `python -m ruff check app/checkout_probe.py app/production.py tests/test_checkout_probe.py` -> `All checks passed!`
   - `python -m pytest tests/test_checkout_probe.py tests/test_production.py -q` -> `18 passed in 3.53s`
-- Pending operator approval: commit, push, deploy to Render, confirm Swiggy is reconnected, and run one secret-protected `POST /internal/checkout-probe`.
+- Online probe proof (Render deploy `dep-dcmioomc6qcc73cobb40`, commit `83f5c5d`, zero `tools/call`, zero orders, no secrets or personal data printed):
+  - `POST /internal/checkout-probe` (without secret) -> `HTTP 403`.
+  - `POST /internal/checkout-probe` (with secret) -> `HTTP 200`, `status: "ok"`, `tools_called: false`, `checkout_called: false`, `confirm_order_called: false`, `total_tools_advertised: 17`.
+  - `get_payment_options` (`readOnlyHint: true, destructiveHint: false, idempotentHint: true`): optional `cartAmount: number`, `addressId: string` (nothing required).
+  - `checkout` (`readOnlyHint: false, destructiveHint: true, idempotentHint: false`): required `["addressId"]`; optional `paymentMethod: string`, `intentApp: string`, `generateUPIQR: boolean`, `confirmDuplicate: boolean` (never pass `confirmDuplicate: true`).
+  - `check_payment_status` (`readOnlyHint: false, destructiveHint: false, idempotentHint: true`): required `["paasId"]`; optional `orderId`, `addressId`, `cartId`, `lat`, `lng`, `finalize: boolean` (never pass `finalize: true` automatically; persist nullable opaque `paas_id` in lock storage).
+  - `confirm_order` (`readOnlyHint: false, destructiveHint: true, idempotentHint: true`): required `["orderId"]`; optional `transactionId`, `paasId`, `addressId`, `cartId`, `lat`, `lng`.
+  - Note: Temporary probe route stays deployed until Ticket 06 deletes it.
+
+## 2026-12-24: Phase 7 tickets 02 & 03 (bill/budget/fingerprint + non-PII lock storage — local synthetic)
+
+- Ticket 02: Added `app/checkout_rules.py` (strict INR-to-paise parsing, complete bill & `FREE` fee validation, `cartTotalAmount` agreement, ₹1,000.00 default **Budget Cap** with fail-closed env parsing, canonical SHA-256 **Cart Fingerprint**) and `tests/test_checkout_rules.py`.
+- Ticket 03: Added `migrations/003_checkout_attempts.sql` (non-PII table + partial unique index allowing at most one `dispatched`/`uncertain` row per user, including nullable opaque `swiggy_order_id` and `paas_id` discovered in Ticket 01), `app/checkout_attempts.py` (atomic acquire, restart-safe `get_active`, `record_refs`, `mark_status`, 24h terminal-only purge), and `tests/test_checkout_attempts.py`. Applied **only** to disposable local PostgreSQL (`grocer-synthetic-hosted-runtime`, `127.0.0.1:55081`); Neon untouched pending approval.
+- Local synthetic checks:
+  - `python -m ruff check app/checkout_rules.py app/checkout_attempts.py tests/test_checkout_rules.py tests/test_checkout_attempts.py` -> `All checks passed!`
+  - `python -m pytest tests/test_checkout_rules.py tests/test_checkout_attempts.py -q` -> `37 passed in 0.27s`
+- Note: Startup/hourly purge wiring into `app/production.py` completed in Ticket 04 (Neon migration still requires separate operator approval before running on production).
+
+## 2026-12-24: Phase 7 ticket 04 (Checkout Review and dry-run Checkout Gate — local synthetic)
+
+- Added `app/checkout_actions.py` (`CheckoutActionsMixin` with `request_checkout()` and `_apply_checkout()`), wired `checkout_request` in `app/conversation.py`, `co_` callback routing + `🧾` header in `app/telegram_webhook.py`, and fail-closed lock/startup purge wiring in `app/production.py` (`LIVE_CHECKOUT_ENABLED=false` strictly preserved).
+- Verified Locks 1–2 (physical tap, sender/chat, expiry, replay, active **Uncertain Order**, fresh `get_addresses` + `get_cart` drift check, complete bill, ₹1,000.00 **Budget Cap**), stopping cleanly at Lock 3 with `"Live checkout is disabled. No order was placed."`.
+- Local synthetic checks against disposable local PostgreSQL (`grocer-synthetic-hosted-runtime`, `127.0.0.1:55081`):
+  - `python -m ruff check app/checkout_actions.py app/conversation.py app/shopping.py app/telegram_webhook.py app/production.py tests/test_checkout_review.py` -> `All checks passed!`
+  - `python -m pytest tests/test_checkout_review.py tests/test_conversation.py tests/test_telegram_webhook.py tests/test_production.py -q` -> `91 passed in 7.64s`
+
+## 2026-12-24: Phase 7 ticket 05 (guarded live checkout dispatch & Uncertain Order recovery — local synthetic)
+
+- Updated `app/instamart_client.py`: added `get_payment_options` (`readOnlyHint: true` from Ticket 01) to `_READ_ONLY_TOOLS`, added `call_payment_status()` (requires `paasId`, forbids `finalize=True`, zero auto-retries), and added `call_checkout_write()` (`checkout`/`confirm_order` only, blocked unless `live_checkout_enabled=True`, forbids `confirmDuplicate=True`, zero auto-retries).
+- Implemented `_dispatch_live_checkout()` and `check_active_payment_status()` in `app/checkout_actions.py` (commits persistent `dispatched` lock before calling Swiggy, marks timeouts/errors after dispatch as `uncertain`, persists opaque `swiggy_order_id`/`paas_id`, resolves via `finalize=False` status check without issuing another write). `app/production.py` keeps `LIVE_CHECKOUT_ENABLED=false`.
+- Local synthetic checks against disposable local PostgreSQL (`grocer-synthetic-hosted-runtime`, `127.0.0.1:55081`, zero live orders placed):
+  - `python -m ruff check app/instamart_client.py app/checkout_actions.py tests/test_checkout_live.py` -> `All checks passed!`
+  - `python -m pytest tests/test_checkout_live.py tests/test_checkout_review.py tests/test_instamart_client.py -q` -> `21 passed in 1.53s`
+
+## 2026-12-24: Phase 7 ticket 06 (probe removed, copy & eval updated — local synthetic)
+
+- Deleted temporary `app/checkout_probe.py`, `tests/test_checkout_probe.py`, and route registration in `app/production.py`.
+- Updated **Chat Help**, **Blocked Write**, and **Unsupported Read** replies in `app/shopping.py` to accurately reflect dry-run **Checkout Review** with live ordering off.
+- Updated `scripts/eval_groq.py` (`PACING_SECONDS = 12`, 36 cases): `place my order` -> `checkout_request`, added `checkout` (`checkout_request`) and `buy it anyway override limit` (`write_blocked`), and added `checkout_request` to the `write_leaks` guard.
+- Full local checks against disposable local PostgreSQL (`grocer-synthetic-hosted-runtime`, `127.0.0.1:55081`, `LIVE_CHECKOUT_ENABLED=false`):
+  - `python -m ruff check app tests scripts/eval_groq.py scripts/bench_local.py` -> `All checks passed!`
+  - `python -m pytest -q` -> `336 passed, 2 failed in 29.83s` (the 2 failures are pre-existing stale assertions expecting `<b>Your Swiggy cart:</b>` without the `🛒 ` icon added in `79c5c16` in `tests/test_cart_add.py:144` and `tests/test_cart_remove.py:55`; zero Phase 7 failures).
+- Pending separate operator approvals before closing Phase 7 online:
+  1. Apply `migrations/003_checkout_attempts.sql` to Neon `Grocer` (non-PII lock table).
+  2. Commit, push, and deploy to Render (`grocer-backend`, confirming `POST /internal/checkout-probe` returns `HTTP 404` and `LIVE_CHECKOUT_ENABLED=false`).
+  3. Run paced live `scripts/eval_groq.py` (`12s` pacing, ~7 min).
+  4. Test dry-run `"checkout"` + button tap in `@Grocerr_bot` (confirming `"Live checkout is disabled. No order was placed."`). First real order stays strictly separate.

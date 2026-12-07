@@ -21,6 +21,7 @@ _HEADER_ICONS = (
     ('Active delivery', '🚚'),
     ('Delivery status:', '🚚'),
     ('Reorder preview', '🔁'),
+    ('Checkout review:', '🧾'),
     ('Choose a delivery address:', '📍'),
 )
 _BOLD_TOTAL_PREFIXES = (
@@ -52,7 +53,8 @@ def format_telegram_html(text):
 
 
 def create_app(secret, pending=None, store=None, *, local_polling=False, hosted_safe=False,
-               inbox=None, outbound=None, disconnect_enabled=True, interpreter=None):
+               inbox=None, outbound=None, disconnect_enabled=True, interpreter=None,
+               checkout_attempts=None, budget_cap_paise=None, live_checkout_enabled=False):
     if not isinstance(secret, str) or not re.fullmatch(r'[A-Za-z0-9_-]{1,256}', secret):
         raise ValueError('Invalid Telegram webhook secret')
     if (pending is None) != (store is None):
@@ -64,7 +66,20 @@ def create_app(secret, pending=None, store=None, *, local_polling=False, hosted_
     app = FastAPI()
     failure_lock = threading.Lock()
     disconnects = DisconnectRequests()
-    shopping = Shopping(store, interpreter=interpreter) if store is not None else None
+    from app.checkout_rules import DEFAULT_BUDGET_CAP_PAISE
+
+    effective_cap = DEFAULT_BUDGET_CAP_PAISE if budget_cap_paise is None else budget_cap_paise
+    shopping = (
+        Shopping(
+            store,
+            interpreter=interpreter,
+            checkout_attempts=checkout_attempts,
+            budget_cap_paise=effective_cap,
+            live_checkout_enabled=live_checkout_enabled,
+        )
+        if store is not None
+        else None
+    )
 
     async def send(action):
         result = await asyncio.to_thread(outbound, action)
@@ -174,7 +189,7 @@ def create_app(secret, pending=None, store=None, *, local_polling=False, hosted_
                     'text': text, 'show_alert': True}
 
         raw_data = callback.get('data')
-        cart_callback = isinstance(raw_data, str) and raw_data.startswith(('ca_', 'cr_', 'cc_', 'sa_', 'to_', 'ro_'))
+        cart_callback = isinstance(raw_data, str) and raw_data.startswith(('ca_', 'cr_', 'cc_', 'sa_', 'to_', 'ro_', 'co_'))
         address_callback = (inbox is not None and isinstance(raw_data, str)
                             and (raw_data.startswith('a_') or cart_callback))
         if address_callback and inbox is not None:
@@ -186,7 +201,7 @@ def create_app(secret, pending=None, store=None, *, local_polling=False, hosted_
 
         def complete_confirmation():
             callback_data = callback.get('data')
-            if isinstance(callback_data, str) and callback_data.startswith(('ca_', 'cr_', 'cc_', 'sa_', 'to_', 'ro_')):
+            if isinstance(callback_data, str) and callback_data.startswith(('ca_', 'cr_', 'cc_', 'sa_', 'to_', 'ro_', 'co_')):
                 text, keyboard = shopping.choose_cart_action(callback_data)
                 reply = {
                     'method': 'sendMessage',

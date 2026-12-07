@@ -4,12 +4,12 @@
 
 **Blocked by:** 02, 03, 04.
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Swiggy client exposes checkout writes only through a dedicated method guarded by `LIVE_CHECKOUT_ENABLED=true`; read-only methods and non-checkout writes remain strictly separated and rejected.
-- [ ] Persistent `dispatched` lock row is committed *before* calling Swiggy's checkout/order write tools.
-- [ ] Zero automatic retries occur on timeout, network drop, HTTP `5xx`, or rate limit (`429` / `-32000`).
-- [ ] Any uncertain response, timeout, or post-dispatch error marks the lock `uncertain`, reports an honest **Uncertain Order** message advising not to reorder, and blocks subsequent checkout attempts.
-- [ ] Confirmed success records `confirmed` (and opaque Swiggy order ID if returned) and replies with a grounded confirmation summary; definite pre-payment refusal records `failed` honestly.
-- [ ] If Ticket 01 confirms `check_payment_status` is read-only and safe, wire a status-check action that resolves an **Uncertain Order** without issuing another write.
-- [ ] Verified purely with synthetic boundary fakes and disposable PostgreSQL (zero live orders placed); targeted pytest and Ruff pass.
+- [x] Swiggy client exposes checkout writes only through a dedicated method guarded by `LIVE_CHECKOUT_ENABLED=true`; read-only methods and non-checkout writes remain strictly separated and rejected.
+- [x] Persistent `dispatched` lock row is committed *before* calling Swiggy's checkout/order write tools.
+- [x] Zero automatic retries occur on timeout, network drop, HTTP `5xx`, or rate limit (`429` / `-32000`).
+- [x] Any uncertain response, timeout, or post-dispatch error marks the lock `uncertain`, reports an honest **Uncertain Order** message advising not to reorder, and blocks subsequent checkout attempts.
+- [x] Confirmed success records `confirmed` (and opaque Swiggy order ID if returned) and replies with a grounded confirmation summary; definite pre-payment refusal records `failed` honestly.
+- [x] If Ticket 01 confirms `check_payment_status` is read-only and safe, wire a status-check action that resolves an **Uncertain Order** without issuing another write. *(Swiggy marks `readOnlyHint: false` due to `finalize`; wired strictly with `finalize: False` and `paasId` required.)*
+- [x] Verified purely with synthetic boundary fakes and disposable PostgreSQL (zero live orders placed); targeted pytest and Ruff pass.

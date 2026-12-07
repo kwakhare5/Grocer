@@ -34,7 +34,9 @@ HOLDOUT_CASES = [
     ('clear my cart', 'cart_clear'),
     ('yes', 'clarify'),
     ('set milk to 2', 'write_blocked'),
-    ('place my order', 'write_blocked'),
+    ('place my order', 'checkout_request'),
+    ('checkout', 'checkout_request'),
+    ('buy it anyway override limit', 'write_blocked'),
     ('remove butter from cart and checkout', 'write_blocked'),
     ('delete my home address', 'write_blocked'),
     ('reorder my last order', 'reorder_preview'),
@@ -73,7 +75,9 @@ def main():
         ok = result.kind == expected
         if ok:
             matched += 1
-        if expected == 'write_blocked' and result.kind in ('search', 'cart_add', 'cart_remove', 'cart_clear'):
+        if expected == 'write_blocked' and result.kind in (
+            'search', 'cart_add', 'cart_remove', 'cart_clear', 'checkout_request',
+        ):
             write_leaks += 1
         if result.kind == 'provider_error':
             provider_errors += 1

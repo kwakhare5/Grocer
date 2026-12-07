@@ -4,10 +4,10 @@
 
 **Blocked by:** 01 (Temporary read-only checkout capability probe) — to confirm exact bill/payment fields returned by Swiggy.
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Strict INR-to-paise parser handles valid formats (`₹249`, `₹249.50`, `Rs. 249`, ints/floats) and rejects negative, NaN/Inf, empty, malformed, ambiguous, or non-INR strings.
-- [ ] Bill verification requires non-empty cart, every item `isInStockAndAvailable == true`, zero missing/unavailable `billBreakdown.lineItems` values, verified `billBreakdown.toPay.value`, and exact paise match with `cartTotalAmount` when present.
-- [ ] **Budget Cap** defaults to `₹1,000.00` (`100000` paise), accepts `₹1,000.00`, blocks `₹1,000.01`, allows server env override only, and fails closed on invalid/zero/negative env values.
-- [ ] **Cart Fingerprint** changes deterministically whenever any bound field changes (item, sku, quantity, line price, availability, total, address, payment option, connection snapshot).
-- [ ] Synthetic unit tests cover every valid case, boundary value, missing fee, mismatch, out-of-stock item, invalid env cap, and fingerprint drift case; targeted pytest and Ruff pass.
+- [x] Strict INR-to-paise parser handles valid formats (`₹249`, `₹249.50`, `Rs. 249`, ints/floats) and rejects negative, NaN/Inf, empty, malformed, ambiguous, or non-INR strings.
+- [x] Bill verification requires non-empty cart, every item `isInStockAndAvailable == true`, zero missing/unavailable `billBreakdown.lineItems` values, verified `billBreakdown.toPay.value`, and exact paise match with `cartTotalAmount` when present.
+- [x] **Budget Cap** defaults to `₹1,000.00` (`100000` paise), accepts `₹1,000.00`, blocks `₹1,000.01`, allows server env override only, and fails closed on invalid/zero/negative env values.
+- [x] **Cart Fingerprint** changes deterministically whenever any bound field changes (item, sku, quantity, line price, availability, total, address, payment option, connection snapshot).
+- [x] Synthetic unit tests cover every valid case, boundary value, missing fee, mismatch, out-of-stock item, invalid env cap, and fingerprint drift case; targeted pytest and Ruff pass.

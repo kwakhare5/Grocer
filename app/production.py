@@ -9,7 +9,8 @@ from urllib.parse import urlsplit
 import psycopg
 from fastapi import FastAPI
 
-from app.checkout_probe import register_checkout_probe_route
+from app.checkout_attempts import CheckoutAttempts
+from app.checkout_rules import parse_budget_cap_paise
 from app.confirmed_connections import ConfirmedConnections
 from app.conversation import GroqInterpreter
 from app.local_signin import create_local_app, exchange_code
@@ -70,9 +71,13 @@ def create_production_app(settings=None, *, token_exchange=exchange_code, outbou
                 raise ValueError('Unsupported Telegram action')
             telegram_call(token, method, {key: value for key, value in action.items() if key != 'method'})
 
+    budget_cap_paise = parse_budget_cap_paise(settings.get('GROCER_BUDGET_CAP_INR'))
     inbox = TelegramInbox(settings['GROCER_DATABASE_URL'])
+    checkout_attempts = CheckoutAttempts(settings['GROCER_DATABASE_URL'])
     webhook = create_webhook(secret, pending, store, inbox=inbox,
-                             outbound=outbound, disconnect_enabled=True, interpreter=interpreter)
+                             outbound=outbound, disconnect_enabled=True, interpreter=interpreter,
+                             checkout_attempts=checkout_attempts, budget_cap_paise=budget_cap_paise,
+                             live_checkout_enabled=False)
 
     @asynccontextmanager
     async def lifespan(_app):
@@ -80,11 +85,14 @@ def create_production_app(settings=None, *, token_exchange=exchange_code, outbou
             await asyncio.to_thread(inbox.purge_expired)
         except (psycopg.Error, OSError):
             pass
+        try:
+            await asyncio.to_thread(checkout_attempts.purge_expired_terminal)
+        except (psycopg.Error, OSError):
+            pass
         yield
 
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
     app.router.routes.extend(route for route in webhook.routes if getattr(route, 'path', None) == '/telegram/webhook')
-    register_checkout_probe_route(app, secret, store)
     app.mount('/', website)
     return app
 

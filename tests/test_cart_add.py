@@ -141,7 +141,7 @@ def test_unambiguous_add_preserves_existing_items_and_increments_quantity(local_
     resp = post_text(client, 'add Amul Taaza 1L')
     assert resp.status_code == 200
     text = resp.json()['text']
-    assert text.startswith('Added Amul Taaza (1 L) × 1.\n\n<b>Your Swiggy cart:</b>')
+    assert text.startswith('Added Amul Taaza (1 L) × 1.\n\n🛒 <b>Your Swiggy cart:</b>')
     assert 'Brown Bread (400 g) × 1 — ₹45' in text
     assert 'Amul Taaza (1 L) × 2 — ₹140' in text
     assert 'To Pay: ₹207' in text

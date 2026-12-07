@@ -9,6 +9,8 @@ import psycopg
 from cryptography.fernet import InvalidToken
 
 from app.cart_actions import CartActionsMixin
+from app.checkout_actions import CheckoutActionsMixin
+from app.checkout_rules import DEFAULT_BUDGET_CAP_PAISE
 from app.instamart_client import SwiggyRateLimitError, clear_session_cache
 from app.instamart_results import (
     SwiggyToolError,
@@ -30,10 +32,21 @@ __all__ = ['ChoiceExpired', 'ReconnectRequired', 'Shopping']
 ADDRESS_CACHE_SECONDS = 300
 
 
-class Shopping(ShoppingSessionMixin, CartActionsMixin, MoreActionsMixin):
-    def __init__(self, store, *, interpreter=None):
+class Shopping(ShoppingSessionMixin, CartActionsMixin, MoreActionsMixin, CheckoutActionsMixin):
+    def __init__(
+        self,
+        store,
+        *,
+        interpreter=None,
+        checkout_attempts=None,
+        budget_cap_paise=DEFAULT_BUDGET_CAP_PAISE,
+        live_checkout_enabled=False,
+    ):
         self._store = store
         self._interpreter = interpreter
+        self._checkout_attempts = checkout_attempts
+        self._budget_cap_paise = budget_cap_paise
+        self._live_checkout_enabled = live_checkout_enabled is True
         self._lock = threading.Lock()
         self._choices = {}
         self._timer = None
@@ -128,6 +141,8 @@ class Shopping(ShoppingSessionMixin, CartActionsMixin, MoreActionsMixin):
                 return self.track_active_order()
             if outcome.kind == 'reorder_preview':
                 return self.reorder_preview()
+            if outcome.kind == 'checkout_request':
+                return self.request_checkout()
             if outcome.kind == 'support_handoff':
                 return (
                     'Swiggy does not provide customer support, refund, or order cancellation tools here. '
@@ -137,23 +152,23 @@ class Shopping(ShoppingSessionMixin, CartActionsMixin, MoreActionsMixin):
                 return outcome.prompt or 'Which product would you like me to look up?', None
             if outcome.kind == 'write_blocked':
                 return (
-                    'Checkout, payments, and address edits are not enabled here. '
+                    'Live orders, payments, budget overrides, and address edits are not enabled here. '
                     'I can look up products, check your cart and bill, add or remove up to 3 items, '
                     'clear your cart with confirmation, switch your active address, show past orders, '
-                    'track active deliveries, and preview reorders.'
+                    'track active deliveries, preview reorders, and show a dry-run checkout review.'
                 ), None
             if outcome.kind == 'not_yet_supported':
                 return (
                     'That feature is not supported yet. '
                     'I can look up products, check your cart and bill, add or remove up to 3 items, '
                     'clear your cart with confirmation, switch your active address, show past orders, '
-                    'track active deliveries, and preview reorders.'
+                    'track active deliveries, preview reorders, and show a dry-run checkout review.'
                 ), None
             if outcome.kind == 'chat_help':
                 return (
                     'Hi! Ask me to look up a product, check your cart and bill, add or remove up to 3 items, '
                     'clear your cart, switch your active address, view past orders, track a delivery, '
-                    'or preview a reorder.'
+                    'preview a reorder, or review checkout (live ordering stays off for now).'
                 ), None
             if outcome.kind == 'privacy_blocked':
                 return 'Please remove phone numbers or email addresses before sending your message.', None
@@ -258,6 +273,9 @@ class Shopping(ShoppingSessionMixin, CartActionsMixin, MoreActionsMixin):
         if kind == 'reorder_confirm':
             _, _, ready_items, addr_id, snapshot = choice
             return self._apply_reorder(ready_items, addr_id, snapshot), None
+        if kind == 'checkout_confirm':
+            _, _, addr_id, payment_key, fingerprint, expected_paise, snapshot = choice
+            return self._apply_checkout(addr_id, payment_key, fingerprint, expected_paise, snapshot), None
         return 'That choice expired. Nothing was changed — please try again.', None
 
     def cart(self):

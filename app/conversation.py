@@ -25,6 +25,7 @@ _ALLOWED_INTENTS = frozenset({
     'order_track',
     'reorder_preview',
     'support_handoff',
+    'checkout_request',
     'clarify',
     'write_blocked',
     'not_yet_supported',
@@ -120,15 +121,21 @@ _SYSTEM_PROMPT = (
     '- "support_handoff": request for refunds, order cancellation, missing/damaged items, or customer support '
     '(e.g. "I want a refund", "cancel my order", "item missing from my order", "help with my last delivery"). '
     'Set query, quantity, prompt, items to null.\n'
+    '- "checkout_request": clear single request to check out or place an order for the current cart '
+    '(e.g. "checkout", "place my order", "order my cart", "buy my cart", "mera order place karo"). '
+    'Never treat bare "yes", "ok", "confirm", mixed requests (e.g. "add milk and checkout"), '
+    'or budget-override requests (e.g. "buy it anyway", "override limit") as checkout_request. '
+    'Set query, quantity, prompt, items to null.\n'
     '- "clarify": vague shopping request (e.g. "something cold", "breakfast", "yes"), '
     'bare multi-item phrase without an add/remove verb (e.g. "milk and bread"), '
     'invalid zero or negative quantity (e.g. "add 0 milk"), '
     '4 or more items to add/remove (ask to split into up to 3 items at a time), '
     'or mixed cart actions without checkout (e.g. "add milk and remove bread" — ask which single action first). '
     'Set prompt to a short simple-English question, and query, quantity, items to null.\n'
-    '- "write_blocked": explicit request to set exact cart quantity, buy, order, '
-    'checkout, or change/create/delete address or account data '
-    '(always choose write_blocked when combined with checkout, e.g. "remove butter from cart and checkout"). '
+    '- "write_blocked": explicit request to set exact cart quantity, override the budget limit, '
+    'share payment card/CVV/OTP/PIN details, combine cart changes with checkout '
+    '(e.g. "remove butter from cart and checkout", "add milk and checkout"), '
+    'or change/create/delete address or account data. '
     'Set query, quantity, prompt, items to null.\n'
     '- "not_yet_supported": read request for other unsupported features not listed above. '
     'Set query, quantity, prompt, items to null.\n'

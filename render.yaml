@@ -11,6 +11,8 @@ services:
     envVars:
       - key: PYTHON_VERSION
         value: "3.12.10"
+      - key: GROCER_PREVIEW_AUTO_PROCESS
+        value: "true"
       - key: GROCER_DATABASE_TLS_VERIFY
         value: "true"
       - key: DATABASE_URL

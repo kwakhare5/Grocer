@@ -14,7 +14,7 @@ from typing import Annotated
 import asyncpg
 import httpx
 from cryptography.fernet import Fernet
-from fastapi import FastAPI, Header, HTTPException, Query, Request
+from fastapi import BackgroundTasks, FastAPI, Header, HTTPException, Query, Request
 from fastapi.responses import (
     FileResponse,
     HTMLResponse,
@@ -53,6 +53,7 @@ class Settings:
     token_encryption_key: str = ""
     whatsapp_access_token: str = ""
     whatsapp_phone_number_id: str = ""
+    process_connect_after_webhook: bool = False
 
     def __post_init__(self) -> None:
         if not re.fullmatch(r"[1-9][0-9]{7,14}", self.whatsapp_number):
@@ -215,11 +216,17 @@ def create_app(
             raise HTTPException(status_code=503, detail="Connect temporarily unavailable.")
         return connect
 
+    async def run_connect_queue() -> dict[str, int | list[str]]:
+        result = await store().process_pending()
+        if delivery is not None:
+            result.update(await delivery.deliver_pending())
+        return result
+
     app = FastAPI(lifespan=lifespan)
     app.mount("/assets", StaticFiles(directory=WEB), name="assets")
 
     @app.get("/", include_in_schema=False, response_model=None)
-    async def landing(request: Request):
+    async def landing(request: Request, background: BackgroundTasks):
         query = request.query_params
         if not any(name in query for name in ("state", "code", "error")):
             return FileResponse(WEB / "index.html")
@@ -244,6 +251,8 @@ def create_app(
             return callback_page("Grocer could not save your connection. Start again in Grocer.", 503)
         if error is not None:
             return callback_page("Swiggy sign-in did not finish. Start again in Grocer.", 400)
+        if settings.process_connect_after_webhook and delivery is not None:
+            background.add_task(run_connect_queue)
         return callback_page("Swiggy is connected. You can return to WhatsApp.", 200)
 
     @app.post("/api/connect/start")
@@ -266,6 +275,7 @@ def create_app(
     @app.post("/api/whatsapp/webhook")
     async def receive(
         request: Request,
+        background: BackgroundTasks,
         signature: Annotated[str, Header(alias="X-Hub-Signature-256")] = "",
     ) -> dict[str, bool]:
         body = await webhook_body(request)
@@ -279,6 +289,8 @@ def create_app(
         attempts = connect_attempts(envelope, settings.whatsapp_phone_number_id)
         if attempts:
             await store().save(attempts)
+            if settings.process_connect_after_webhook and delivery is not None:
+                background.add_task(run_connect_queue)
         return {"accepted": True}
 
     @app.post("/internal/connect/process")
@@ -289,10 +301,7 @@ def create_app(
             authorization.encode(), f"Bearer {settings.job_secret}".encode()
         ):
             raise HTTPException(status_code=403, detail="Job authorization invalid.")
-        result = await store().process_pending()
-        if delivery is not None:
-            result.update(await delivery.deliver_pending())
-        return result
+        return await run_connect_queue()
 
     return app
 
@@ -311,5 +320,6 @@ def create_from_env() -> FastAPI:
             token_encryption_key=os.environ.get("GROCER_TOKEN_ENCRYPTION_KEY", ""),
             whatsapp_access_token=os.environ.get("WHATSAPP_ACCESS_TOKEN", ""),
             whatsapp_phone_number_id=os.environ.get("WHATSAPP_PHONE_NUMBER_ID", ""),
+            process_connect_after_webhook=os.environ.get("GROCER_PREVIEW_AUTO_PROCESS") == "true",
         )
     )

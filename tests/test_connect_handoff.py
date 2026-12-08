@@ -53,6 +53,8 @@ async def local_app(request: pytest.FixtureRequest):
                     "whatsapp_access_token": "local-meta-token",
                     "whatsapp_phone_number_id": "123456789",
                 }
+            if getattr(handler, "run_after_webhook", False):
+                oauth_settings["process_connect_after_webhook"] = True
             if isinstance(handler, tuple):
                 token_handler, message_transport = handler
             elif isinstance(handler, httpx.AsyncBaseTransport):
@@ -384,3 +386,18 @@ async def test_confirmation_is_queued_after_callback_and_timeout_is_not_resent(l
     assert RECORDED_WHATSAPP.texts[1].startswith("Swiggy is connected.")
     assert (await process(client))["unconfirmed"] == 0
     assert len(RECORDED_WHATSAPP.texts) == 2
+
+
+
+class ImmediateWhatsApp(httpx.MockTransport):
+    run_after_webhook = True
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("local_app", [ImmediateWhatsApp(wa_send)], indirect=True)
+async def test_preview_webhook_wakes_the_worker(local_app):
+    client, pool = local_app
+    command = await start(client)
+    assert (await deliver(client, PHONE, command)).status_code == 200
+    assert await pool.fetchval("SELECT outcome FROM connect_outbound") == "sent"
+    assert (await process(client))["sent"] == 0

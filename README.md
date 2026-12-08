@@ -1,123 +1,39 @@
-# Grocer
+# Grocer redesign
 
-A grocery concierge on WhatsApp, backed by Swiggy Instamart. You text in plain
-language; Grocer answers questions, builds a basket, and walks you to a payment
-button. Chat is the front door to every Instamart capability the Swiggy MCP
-exposes.
+Grocer lets Swiggy Instamart shoppers shop, pay, and track an order in English over WhatsApp.
 
-Independent project. Not affiliated with or endorsed by Swiggy.
+[Product requirements](PRD-REDESIGN.md) · [Technical spec](TECHNICAL-SPEC.md) · [Architecture overview](ARCHITECTURE.md) · [Backend ownership](BACKEND-DESIGN.md) · [Build tickets](BUILD-TICKETS.md) · [Build plan](BUILD-PLAN.md) · [Verification](STATUS.md)
 
-## What you can ask
+## Local WhatsApp handoff
 
-- Shopping: "1 litre milk and 6 eggs", "make pizza for 5 people" (plan first, then add; the live recipe route is code-complete but not yet recorded)
-- Price, stock, coupons, store and delivery questions
-- Saved addresses: list, add by text or GPS pin, switch, delete (live add/delete not yet recorded)
-- Orders: history, live status, bills, reorder, support reports
-- Basket: view, change, clear, keep
-- Payments: UPI only; the bot never charges anything by itself
+The landing page creates a short-lived code and opens WhatsApp. The backend can validate a signed incoming request, save it, and process the number check separately. Set a dummy SWIGGY_CLIENT_ID to exercise local OAuth link preparation. The worker returns the prepared link for the test. With WhatsApp delivery configured, the job sends the link to the verified sender. The local tests exercise delivery and the callback with scripted provider responses.
 
-Recipes are planned, priced, and shown before any write. Nothing is added until
-you confirm.
+- Python 3.12 dependencies are in requirements.txt and requirements-dev.txt.
+- Use an empty local PostgreSQL database. Apply db/local-connect.sql to that disposable database only. The applied migrations under migrations/ are historical and are not part of this preview.
+- Set DATABASE_URL, NEXT_PUBLIC_WHATSAPP_NUMBER, WHATSAPP_APP_SECRET, WHATSAPP_VERIFY_TOKEN, GROCER_CONNECT_SECRET, and GROCER_JOB_SECRET using local-only values.
+- Serve the page at http://127.0.0.1:8000/ with python -m uvicorn grocer_backend.app:create_from_env --factory --host 127.0.0.1 --port 8000 --no-access-log. Access logging is disabled so the webhook verification token does not appear in the query log.
+- The test suite uses GROCER_CONNECT_TEST_DSN pointed at a disposable database named grocer_connect_test on 127.0.0.1. Each test uses an isolated schema. Run pytest -q tests/ and ruff check . from the repo root.
 
-## How it works
+The old application remains available in Git history.
 
-```
-WhatsApp Cloud API -> FastAPI webhook -> Python capability router
-                                            |            |
-                                       Swiggy MCP    PostgreSQL
-                                       (your token)  (Supabase)
-```
+## Swiggy callback
 
-- Python owns money, stock checks, safety classes, cart fingerprints, and the
-  checkout locks. The LLM only handles language and candidate evaluation.
-- Every message routes to a capability with a safety class (`read`, `basket`,
-  `account`, `money`). A read capability can never reach a write path.
-- The app connects to PostgreSQL as a DML-only role; migrations run separately
-  as the owner and the migration ledger is read-only for the app.
+Keep the registered redirect URI at `https://grocerr.vercel.app/`. FastAPI handles OAuth query parameters at the root path. A future live setup needs to forward those requests from Vercel to FastAPI without logging query parameters or caching responses. Keep Uvicorn access logs off and verify that the hosting layers do not retain callback codes.
 
-## Safety rules that never move
+Enable sign-in with `SWIGGY_CLIENT_ID` and `GROCER_TOKEN_ENCRYPTION_KEY`, a dedicated Fernet key stored in the host's secret settings. Keep the key stable across restarts. The callback claims state before calling Swiggy and displays success only after saving the encrypted credentials.
 
-- An order can only be placed by a physical WhatsApp button tap. Text "yes"
-  never places an order.
-- The default cart cap is ₹1,000. Raises need an explicit tap.
-- `LIVE_CHECKOUT_ENABLED=false` by default, enforced in code.
-- Out of stock, a closed store, or a failed API call is reported honestly. No
-  silent omissions.
-- The best valid coupon is applied only when the payable total does not go up,
-  when Swiggy enables coupon tools for the account.
+The local schema is for disposable PostgreSQL. Review the Neon schema and app role before applying them. Live WhatsApp setup and hosting are still pending.
 
-## Privacy
+## Render preview deployment
 
-- Addresses, order snapshots, and plan coordinates are deleted after 24 hours.
-- "delete my data" removes messages and geocodes, clears the plan and
-  onboarding state, and anonymizes the user row.
+[render.yaml](render.yaml) defines a separate Free service named `grocer-redesign-preview` that tracks `codex/grocer-redesign`. Deploy it separately from the live service that tracks `main`. The current Meta app callback points to that live service.
 
-## Status
+Before creating the preview service, configure a connection to the reviewed Neon preview schema. Use a restricted app role and set the connection string in the preview service's `DATABASE_URL`. Keep the existing database settings on the live Render service in place. The local schema file is for disposable tests.
 
-| Area | State |
-|---|---|
-| Chat, basket adds/sets/removes, addresses, coupons, orders, tracking, privacy | Live, except coupons (Swiggy has not enabled coupon tools for this account), reorder, live address add/delete and the 24h scrub proof (see `STATUS.md`) |
-| Recipe plans, reactions, support reports | Code-complete; handset proofs open |
-| Checkout and payment | Never live-tested; no order has been placed |
+Use a dedicated WhatsApp test sender with access confirmed in Meta. Set its Phone Number ID and access token as `WHATSAPP_PHONE_NUMBER_ID` and `WHATSAPP_ACCESS_TOKEN`. The backend checks the webhook's Phone Number ID against that setting. Route only that sender's events to the preview. Configure a scheduler to call `POST /internal/connect/process` using the preview's job secret as a bearer token. This job processes stored events and sends queued replies. An uncertain send is not retried automatically. Leave the existing callback and the shared website on their current deployments while testing. A complete test of the allowlisted Swiggy callback still requires a way to route only preview sign-ins to the preview backend.
 
-The only current truth is [STATUS.md](STATUS.md). Product target is in
-[PRD.md](PRD.md); behavior and gaps are in [ARCHITECTURE.md](ARCHITECTURE.md);
-WhatsApp UI is in [DESIGN.md](DESIGN.md); decisions are in `docs/adr/`.
+## Neon preview schema
 
-## Run it
+Python connects to Neon PostgreSQL using `asyncpg`. Use the direct Neon endpoint for the small Render connection pool. The blueprint sets `GROCER_DATABASE_TLS_VERIFY=true` so Python verifies the server certificate and hostname. Configure the URL for asyncpg using the direct host, database, and restricted role. Omit the libpq-specific `channel_binding` URL parameter. The site still verifies ownership through WhatsApp and connects shopping accounts through Swiggy OAuth.
 
-Python 3.12 and Node.js 24.
-
-```bash
-pip install -r requirements-dev.txt
-npm ci
-python scripts/migrate.py
-uvicorn backend.main:app --port 8000
-```
-
-Set these environment variables before starting (see `.env.example`):
-
-```
-WHATSAPP_PHONE_NUMBER_ID, WHATSAPP_BUSINESS_ACCOUNT_ID, WHATSAPP_ACCESS_TOKEN,
-WHATSAPP_APP_SECRET, WHATSAPP_VERIFY_TOKEN, DATABASE_URL, DATA_ENCRYPTION_KEY,
-TEST_DATABASE_URL, GROQ_API_KEY
-```
-
-For the landing page, `NEXT_PUBLIC_WHATSAPP_NUMBER` supplies the real chat link.
-Without it the page renders no number and disables the button with a visible note.
-
-## Tests
-
-```powershell
-python scripts/verify_db.py   # schema check (needs DATABASE_URL)
-ruff check backend tests
-pytest -q -m "not db and not live"
-pytest -q -m db               # needs TEST_DATABASE_URL on grocer_test
-npm run build
-```
-
-The same commands work on macOS and Linux. The maintained walkthrough lives in
-`.agents/skills/verify-grocer/SKILL.md`.
-
-`pytest -m live` calls real external services; the gate and CI pass `-m "not live"`, so a bare `pytest` would run them too.
-Database tests refuse to run unless `TEST_DATABASE_URL` names the separate
-`grocer_test` database. Tests never write production data.
-
-Current collection: **293 tests** — 191 offline, 82 database, 20 live-only;
-92 of the offline tests inject a scripted external client on purpose.
-The full gate runs the 191 offline and 82 database tests.
-
-GitHub Actions runs ruff, every non-live test on a throwaway Postgres, and the
-Next build on each push to `main`. It runs after the push, alongside Render's
-auto-deploy; it reports failures, it does not gate the deploy.
-
-## Layout
-
-```
-backend/          FastAPI app, WhatsApp channel, agent, Swiggy adapter
-migrations/       PostgreSQL migrations 001-010
-tests/            offline, database, and live-marked suites
-scripts/          migrations, database checks, live driver, router eval
-app/              Next.js landing page and Swiggy OAuth bridge
-docs/adr/         architecture decisions
-```
+[db/neon-preview.sql](db/neon-preview.sql) is the initial schema proposal. Run it with `psql -f db/neon-preview.sql` after reviewing the target database and schema. It includes the same table definitions used by local tests and grants access only within the new `grocer_preview` schema. Create a separate restricted LOGIN role via SQL, grant it `grocer_preview_access`, and set its search path to `grocer_preview` in `neondb`. Set the password using `psql`'s interactive password prompt and save the resulting app connection in the preview service's `DATABASE_URL`. Existing schemas and the database owner's credentials are kept out of the app configuration.

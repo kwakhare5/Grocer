@@ -1,9 +1,5 @@
-# Grocer Runtime Dependencies (pinned for reproducible deploys)
-fastapi==0.115.6
-uvicorn[standard]==0.32.1
-pydantic==2.13.3
-pydantic-settings==2.14.0
 asyncpg==0.31.0
+fastapi==0.115.6
+uvicorn==0.32.1
 cryptography==46.0.7
 httpx==0.28.1
-python-dotenv==1.2.2

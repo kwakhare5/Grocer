@@ -1,10 +1,35 @@
 services:
   - type: web
-    name: grocer-backend
-    env: python
-    region: singapore
+    name: grocer-redesign-preview
+    runtime: python
     plan: free
-    branch: main
-    buildCommand: pip install -r requirements.txt
-    startCommand: uvicorn backend.main:app --host 0.0.0.0 --port $PORT
-    healthCheckPath: /health
+    branch: codex/grocer-redesign
+    autoDeployTrigger: "off"
+    buildCommand: python -m pip install -r requirements.txt
+    startCommand: python -m uvicorn grocer_backend.app:create_from_env --factory --host 0.0.0.0 --port $PORT --no-access-log
+    healthCheckPath: /
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.10"
+      - key: GROCER_DATABASE_TLS_VERIFY
+        value: "true"
+      - key: DATABASE_URL
+        sync: false
+      - key: NEXT_PUBLIC_WHATSAPP_NUMBER
+        sync: false
+      - key: WHATSAPP_APP_SECRET
+        sync: false
+      - key: WHATSAPP_VERIFY_TOKEN
+        sync: false
+      - key: GROCER_CONNECT_SECRET
+        generateValue: true
+      - key: GROCER_JOB_SECRET
+        generateValue: true
+      - key: SWIGGY_CLIENT_ID
+        sync: false
+      - key: GROCER_TOKEN_ENCRYPTION_KEY
+        sync: false
+      - key: WHATSAPP_PHONE_NUMBER_ID
+        sync: false
+      - key: WHATSAPP_ACCESS_TOKEN
+        sync: false

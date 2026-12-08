@@ -1447,3 +1447,75 @@ A chronological record of project milestones, architectural decisions, and verif
 - **Change**: validated a new system-user token against Graph, wrote it to Render and `.env` without printing it, redeployed, and removed the rejected connector.
 - **Proof**: Graph `GET /{phone-number-id}` 200, quality GREEN; webhook subscribed to the Render callback; Karan's live message at 04:48 UTC was delivered (four Meta POSTs, all 200) and the bot replied with the connect prompt (inbound row `awaiting_link`). `/health` 200 on `dep-dbttn72fngtc73a72pn0`.
 - **Still broken**: the Swiggy refresh token fails (`exchange failed: HTTP 400`), so shopping needs a reconnect; demo video, handset proofs and coupon entitlement stay open. Checkout locked; no real order.
+
+## 2026-12-08 — Redesign cleanup starts
+- **Problem**: The superseded PRD and placeholder video still appeared in the redesign worktree.
+- **Change**: Removed both and updated current pointers and navigation.
+- **Proof**: Source references were checked before removal.
+- **Still open**: Backend pruning, checkout verification, and the production redesign.
+
+## 2026-12-08 — Clean application reset
+- **Problem**: The redesign needs a clean start without old application code.
+- **Change**: Removed the tracked frontend and backend trees from the redesign branch.
+- **Proof**: git ls-files -- app backend returned no tracked source.
+- **Still open**: Resolve legacy tests, tooling, and docs before scaffolding the replacement.
+
+## 2026-12-08 — Legacy suite retired
+- **Problem**: The old tests and implementation guides pointed to the removed application.
+- **Change**: Retired the legacy tests, pytest configuration, and superseded implementation guides from the redesign branch.
+- **Proof**: Git lists no tracked files under app, backend, tests, or scripts. Applied migrations are unchanged.
+- **Next**: Agree on the replacement architecture and test boundaries before scaffolding.
+
+## 2026-12-08 — Technical design proposed
+- **Problem**: The redesign needed a hosting and recovery plan before implementation.
+- **Change**: Drafted the technical spec and ordered build tickets for FastAPI, Vercel, Neon, Railway, and QStash.
+- **Proof**: The spec and tickets are linked from the redesign README.
+- **Next**: Approve the design and test seams before starting the connect journey.
+
+## 2026-12-08 — Local WhatsApp handoff
+- **Problem**: Verify that the landing-page visitor controls the number used for account linking.
+- **Change**: Added a landing form, short-lived number-bound codes, signed event intake, and a separate PostgreSQL worker.
+- **Proof**: Nine local tests passed. Edge checked form and handoff at mobile and desktop widths.
+- **Next**: Walk through Swiggy OAuth, callback validation, and the confirmation message.
+
+## 2026-12-08 — Swiggy sign-in link prepared locally
+- **Problem**: The verified handoff needed a per-shopper sign-in request and clear backend ownership.
+- **Change**: Added local link preparation using OAuth state and PKCE and documented module responsibilities.
+- **Proof**: 10 local PostgreSQL tests passed. Ruff passed.
+- **Next**: Build the callback, encrypted token storage, and WhatsApp delivery.
+
+## 2026-12-08 — Design and build handoff
+- **Problem**: The next chat needs the approved design and the current branch state.
+- **Change**: Saved the full build plan, module ownership map, Neon decision, and handoff.
+- **Proof**: The build plan and handoff are present on the redesign worktree.
+- **Next**: Walk through the OAuth callback with Karan before coding.
+
+## 2026-12-08 — Architecture overview for the redesign
+- **Problem**: The module map did not clearly explain what Python, Groq, and the providers each do.
+- **Change**: Added a system diagram, module responsibilities, and the path from local proof to a live sign-in demo.
+- **Proof**: Checked the README diff and the overview's repository links.
+- **Next**: Confirm the local OAuth callback slice before coding.
+
+## 2026-12-08 — Swiggy callback verified locally
+- **Problem**: Grocer could prepare the sign-in link but could not complete it.
+- **Change**: Added a single-use callback, encrypted credentials, and a browser result after saving.
+- **Proof**: 13 local PostgreSQL tests passed and Ruff passed.
+- **Next**: Finish outbound WhatsApp delivery and review the live database and hosting setup.
+
+## 2026-12-08 — Separate Render preview prepared
+- **Problem**: The current WhatsApp webhook points to the Render service that tracks main.
+- **Change**: Created a new branch and a separate Free Render service blueprint for testing the redesign.
+- **Proof**: The blueprint's start command served the landing page and Meta verification locally. All 13 tests and Ruff passed.
+- **Next**: Configure a dedicated Meta test sender and reviewed Neon connection before a live preview.
+
+## 2026-12-08 — WhatsApp sign-in replies tested locally
+- **Problem**: The verified sender needed a sign-in link and a confirmation in WhatsApp.
+- **Change**: Queued encrypted replies, added Meta delivery, and restored the original redesign branch for the Render preview.
+- **Proof**: 15 PostgreSQL tests and Ruff passed with scripted providers. A timed-out confirmation was not resent.
+- **Next**: Set up the Neon preview schema, test sender, worker schedule, and isolated routing.
+
+## 2026-12-08 — Neon connectivity verified
+- **Problem**: The Render preview needed a verified PostgreSQL connection and a restricted schema proposal.
+- **Change**: Verified Neon with Python over TLS, required certificate verification in the Render blueprint, and drafted the preview schema and access group.
+- **Proof**: A read-only Neon query succeeded. The local migration smoke test, all 15 tests, and Ruff passed.
+- **Next**: Review and apply the preview schema, provision a restricted login, and configure deployment secrets.

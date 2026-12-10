@@ -8,7 +8,7 @@
 
 - **Website:** https://grocerr.vercel.app
 - **Bot:** https://t.me/Grocerr_bot
-- **Status:** Search, cart, addresses, orders, tracking, reorder preview, and support handoff are live. Checkout is locked (`LIVE_CHECKOUT_ENABLED=false`).
+- **Status:** Search, cart, addresses, orders, tracking, reorder preview, support handoff, and dry-run checkout review are live. Live ordering stays locked (`LIVE_CHECKOUT_ENABLED=false`).
 
 ## How it works
 
@@ -49,9 +49,13 @@
 | `orders` | `1002.9 → 1005.3 ms` | `7 → 0` | `1 → 0` | `1` |
 | `addresses` | `1012.2 → 1005.3 ms` | `7 → 0` | `1 → 0` | `1` |
 
-| Live eval | Score | Write leaks | Errors | Shortcut `p50` | Groq `p50` |
-| --- | --- | --- | --- | --- | --- |
-| 20-message | `19/20` | `0` | `0` | `0 ms` | `654 ms` |
+| Check | Score | Write leaks | Errors | Notes |
+| --- | --- | --- | --- | --- |
+| Full local suite (`pytest` + `ruff`) | `338 passed` | — | `0` | Ruff clean; disposable local PG |
+| Live Groq eval (29-case) | `29/29 (100%)` | `0` | `0` | `privacy_ok=True` |
+| Live Groq eval (20-msg latency) | `19/20` | `0` | `0` | Shortcut `0 ms` · Groq `654 ms` `p50` |
+
+Full run-by-run log: [docs/test-log.md](docs/test-log.md).
 
 ## Stack
 

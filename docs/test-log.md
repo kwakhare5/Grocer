@@ -1,0 +1,68 @@
+# Grocer — Structured Test & Verification Log
+
+Chronological summary of test runs, live evaluations, and online checks pulled strictly from `STATUS.md`. No secrets, tokens, or personal data recorded.
+
+**Summary rules:**
+- **Local synthetic:** Disposable local PostgreSQL (`grocer_test` on `127.0.0.1`), synthetic Swiggy/Groq fakes — never touches Neon or places real orders.
+- **Live read-only / dry-run:** Real Render, Neon, Groq, or Swiggy MCP calls with `LIVE_CHECKOUT_ENABLED=false` (zero live orders).
+
+---
+
+## Phase 7: Checkout (2026-12-24)
+
+| Date | Ticket / Step | Env | Command / Action | Result | Notes |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| 2026-12-24 | 01 — Checkout probe (local) | Disposable PG (`55081`) | `ruff check app/checkout_probe.py app/production.py tests/test_checkout_probe.py` + `pytest tests/test_checkout_probe.py tests/test_production.py -q` | Ruff: `All checks passed!`; Pytest: `18 passed in 3.53s` | Schema-only `tools/list`, zero `tools/call` |
+| 2026-12-24 | 01 — Checkout probe (live) | Render (`dep-dcmioomc6qcc73cobb40`, `83f5c5d`) | `POST /internal/checkout-probe` (no secret / valid secret) | `403` / `200 ok` | 17 tools advertised; `get_payment_options` read-only; `checkout` not idempotent (`confirmDuplicate`); `check_payment_status` requires `paasId` & has `finalize` |
+| 2026-12-24 | 02 & 03 — Bill/budget/fingerprint + lock store | Disposable PG (`55081`) | `ruff check app/checkout_rules.py app/checkout_attempts.py tests/test_checkout_rules.py tests/test_checkout_attempts.py` + `pytest tests/test_checkout_rules.py tests/test_checkout_attempts.py -q` | Ruff: `All checks passed!`; Pytest: `37 passed in 0.27s` | `003_checkout_attempts.sql` tested locally only |
+| 2026-12-24 | 04 — Checkout Review & dry-run gate | Disposable PG (`55081`) | `ruff check ...` + `pytest tests/test_checkout_review.py tests/test_conversation.py tests/test_telegram_webhook.py tests/test_production.py -q` | Ruff: `All checks passed!`; Pytest: `91 passed in 7.64s` | Stops at Lock 3 (`LIVE_CHECKOUT_ENABLED=false`) |
+| 2026-12-24 | 05 — Guarded live dispatch & recovery | Disposable PG (`55081`) | `ruff check ...` + `pytest tests/test_checkout_live.py tests/test_checkout_review.py tests/test_instamart_client.py -q` | Ruff: `All checks passed!`; Pytest: `21 passed in 1.53s` | Synthetic fakes only; zero live orders |
+| 2026-12-24 | 06 — Probe removal & full local suite | Disposable PG (`55081`) | `ruff check app tests scripts/eval_groq.py scripts/bench_local.py` + `pytest -q` | Ruff: `All checks passed!`; Pytest: `336 passed, 2 failed in 29.83s` | 2 pre-existing stale `🛒 ` assertions (`test_cart_add.py:144`, `test_cart_remove.py:55`) |
+| 2026-12-24 | Stale assertion fix | Disposable PG (`55081`) | `pytest tests/test_cart_add.py::... tests/test_cart_remove.py::... -q` | `2 passed in 0.70s` | Fixed both `🛒 ` assertions |
+| 2026-12-24 | Probe removal (live) | Render (`dep-dcmisftckfvc73f99pfg`, `9021fe4`) | `POST /internal/checkout-probe` (valid secret) | `HTTP 404` | Temporary probe deleted |
+| 2026-12-24 | Neon migration | Neon `Grocer` | Applied `migrations/003_checkout_attempts.sql` | Done (by Karan) | Non-PII lock table only |
+| 2026-12-24 | Live Groq eval (36 cases) | Real Groq (`12s` pacing) | `python -u scripts/eval_groq.py` | `7/36 (19.4%)`, `write_leaks=0`, `provider_errors=29`, `privacy_ok=True` | Hit daily cap (`HTTP 429`, `Limit 100, Used 100`); `01–04` + 3 shortcuts passed |
+| 2026-12-24 | Live Groq eval (7 checkout cases) | Real Groq (`12s` pacing) | Targeted checkout subset | `1/7`, `write_leaks=0` | `'place my order'` → `checkout_request` passed; `2–7` hit rolling 24h `HTTP 429` |
+| Pending | Live dry-run in Telegram | `@Grocerr_bot` | Send `"place my order"` → tap **Place order** | Not yet run | Waiting for Groq 24h quota slot |
+
+---
+
+## Speed, Fewer API Calls & HTML Formatting (2026-12-24)
+
+| Date | Step | Env | Command / Action | Result | Notes |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| 2026-12-24 | Benchmark (before → after) | Disposable PG + synthetic HTTP | `python scripts/bench_local.py` | `hi`: `58.6→15.1 ms`, `cart`: `1015.3→992.8 ms`, `milk`: `2030.0→1006.6 ms`, `db/req`: `3–11→0.0` | Shortcuts + DB conn reuse + 5-min address cache |
+| 2026-12-24 | Full local suite | Disposable PG (`55081`) | `pytest -q` + `ruff check` | `288 passed`, Ruff `All checks passed!` | 2 cart-header assertions updated |
+
+---
+
+## Phase 6: Privacy & Data Cleanup (2026-12-24)
+
+| Date | Step | Env | Command / Action | Result | Notes |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| 2026-12-24 | Full local suite | Disposable PG (`55081`) | `pytest -q` + `ruff check` + `git diff --check` | `282 passed in 35.51s`, Ruff `All checks passed!`, diff exit `0` | 24h inbox purge, disconnect wipe, sign-in timer expiry |
+| 2026-12-24 | Live hosted verify | Vercel + Render (`dep-dcmhbtoae00c73ddkkc0`, `67e8355`) + Neon | Startup purge + live `/disconnect` | `older_than_24h`: `9→0`; `grocer_confirmed_connections`: `1→0` | Privacy page updated on Vercel |
+
+---
+
+## Phase 5: More Shopping — Parts 1 & 2 (2026-12-24)
+
+| Date | Step | Env | Command / Action | Result | Notes |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| 2026-12-24 | Part 1 — Probe (local + live) | Disposable PG + Render (`dep-dcm9siv40ujc73a73jf0`) | `POST /internal/phase5-probe` | `403` / `200 ok`, `tool_count: 17` | Zero `tools/call`; deleted in Ticket 04 (`404`) |
+| 2026-12-24 | Part 1 — Full local suite | Disposable PG (`56988`) | `pytest -q` + `ruff check` | `241 passed in 25.36s`, Ruff `All checks passed!` | Multi-item add/remove (1–3 items) |
+| 2026-12-24 | Part 1 — Live Groq eval (29 cases) | Real Groq (`25s` pacing) | `python -u scripts/eval_groq.py` | `29/29 (100.0%)`, `write_leaks=0`, `provider_errors=0`, `privacy_ok=True` | 11m41s total |
+| 2026-12-24 | Part 2 — Probe (local + live) | Disposable PG + Render (`dep-dcmfviv40ujc73arcfm0`) | `POST /internal/part2-probe` | `403` / `200 ok` | `get_addresses` has no `lat`/`lng`; deleted in Ticket 07 (`404`) |
+| 2026-12-24 | Part 2 — Full local suite | Disposable PG (`55081`) | `pytest -q` + `ruff check` | `262 passed in 52.57s`, Ruff `All checks passed!` | Addresses, orders, tracking, reorder preview, support handoff |
+| 2026-12-24 | Part 2 — Targeted live Groq eval | Real Groq (`12s` pacing) | 8-case subset after prompt fix | `8/8` | `milk and bread` → `clarify` fixed |
+
+---
+
+## Phases 1–4: Earlier Milestones (2026-12-21 to 2026-12-23)
+
+| Phase | Date | Key Evidence (from `STATUS.md`) |
+| :--- | :--- | :--- |
+| Phase 4 (Cart changes) | 2026-12-23 | Probe `200 ok` → deleted (`404`); full suite `218 passed in 20.42s`; live Groq eval `25/25 (100.0%)`, `write_leaks=0` |
+| Phase 3 (Cart & bill) | 2026-12-23 | Probe `200 ok` → deleted (`404`); full suite `185 passed in 14.76s`; live `"show my cart"` confirmed in `@Grocerr_bot` |
+| Phase 2 (Natural conversation) | 2026-12-23 | Full suite `160 passed in 13.43s`; live Groq eval `14/14 (100.0%)`, `write_leaks=0` |
+| Phase 1 (First journey) | 2026-12-23 | Live hosted connect, confirm, and product reply in `@Grocerr_bot`; live `/disconnect` & refresh confirmed 2026-12-24 |

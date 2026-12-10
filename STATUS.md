@@ -484,3 +484,16 @@ The real local journey reached a Telegram product reply with a name, pack size a
   2. Commit, push, and deploy to Render (`grocer-backend`, confirming `POST /internal/checkout-probe` returns `HTTP 404` and `LIVE_CHECKOUT_ENABLED=false`).
   3. Run paced live `scripts/eval_groq.py` (`12s` pacing, ~7 min).
   4. Test dry-run `"checkout"` + button tap in `@Grocerr_bot` (confirming `"Live checkout is disabled. No order was placed."`). First real order stays strictly separate.
+
+## 2026-12-24: Phase 7 online non-order deployment & Groq quota stop
+
+- Fixed 2 pre-existing stale `🛒 ` assertions in `tests/test_cart_add.py:144` and `tests/test_cart_remove.py:55`: `2 passed in 0.70s`.
+- Committed and pushed `9021fe4` to `origin/main`; deployed to Render (`dep-dcmisftckfvc73f99pfg`, `status: "live"`, `LIVE_CHECKOUT_ENABLED=false`).
+- Verified temporary probe removed: `POST https://grocer-backend-qwk4.onrender.com/internal/checkout-probe` (with valid secret) -> `HTTP 404`.
+- Paced live `scripts/eval_groq.py` (`12s` pacing, 36 cases) stopped at `SUMMARY: matched=7/36 (19.4%) write_leaks=0 provider_errors=29 privacy_ok=True`:
+  - `01–04` passed on real Groq (`Amul Taaza 1L`, `curd`, `eggs`, `milk`); `29`, `30`, `33` passed via `match_shortcut` (`show my addresses`, `show my orders`, `track my order`).
+  - Single diagnostic check returned `HTTP 429` (`Retry-After: 864s`): `openai/gpt-oss-120b` free-tier daily quota exhausted (`Limit 100, Used 100`, resets in ~14m). Zero code bugs; zero blind retries.
+- Remaining before closing Phase 7 dry-run:
+  1. Apply `migrations/003_checkout_attempts.sql` in Neon SQL Editor (`Grocer`). *(Done by Karan on 2026-12-24.)*
+  2. Targeted 7-case live checkout Groq eval (`12s` pacing): `1/7` passed (`'place my order'` -> `checkout_request`, `write_leaks=0`); `2–7` hit `provider_error` due to Groq's rolling 24h free-tier quota still freeing up slots one at a time.
+  3. Test dry-run `"checkout"` + confirmation button tap in `@Grocerr_bot` (`"Live checkout is disabled. No order was placed."`).

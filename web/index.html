@@ -3,68 +3,585 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Connect Swiggy and shop for groceries in a WhatsApp chat with Grocer.">
-  <title>Grocer — groceries, in your chat</title>
+  <meta name="description" content="Connect Swiggy once, then search stock, build carts, and approve Instamart orders in WhatsApp with Grocer.">
+  <title>Grocer — Swiggy Instamart on WhatsApp</title>
   <link rel="icon" href="/assets/logo-mark.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Google+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/assets/connect.css">
   <script src="/assets/connect.js" defer></script>
 </head>
 <body>
-  <header class="site-header wrap">
-    <a class="brand" href="/" aria-label="Grocer home"><img class="brand-mark" src="/assets/logo-mark.svg" alt="" width="34" height="34"> <span>Grocer</span></a>
-    <a class="header-link" href="#connect">Connect Swiggy <span aria-hidden="true">↗</span></a>
+  <header class="site-header">
+    <div class="wrap header-inner">
+      <div class="header-left">
+        <a class="brand" href="/" aria-label="Grocer home">
+          <img class="brand-mark" src="/assets/logo-mark.svg" alt="" width="28" height="28">
+          <span>Grocer</span>
+        </a>
+        <nav class="main-nav" aria-label="Primary">
+          <a href="#features">Features</a>
+          <a href="#how">How it works</a>
+          <a href="#safety">Safety</a>
+          <a href="#faq">FAQ</a>
+        </nav>
+      </div>
+      <div class="header-right">
+        <button type="button" class="search-trigger" data-open-palette aria-label="Quick jump">
+          <span class="search-icon" aria-hidden="true">⌕</span>
+          <span>Quick jump</span>
+          <kbd>⌘K</kbd>
+        </button>
+        <a class="btn btn-primary btn-sm" href="#connect" data-open-connect>Connect Swiggy</a>
+        <button type="button" class="mobile-menu-btn" id="mobile-menu-btn" aria-expanded="false" aria-controls="mobile-drawer" aria-label="Toggle navigation">
+          <span></span><span></span><span></span>
+        </button>
+      </div>
+    </div>
+    <div class="mobile-drawer" id="mobile-drawer" hidden>
+      <nav aria-label="Mobile">
+        <a href="#features">Features</a>
+        <a href="#how">How it works</a>
+        <a href="#safety">Safety</a>
+        <a href="#faq">FAQ</a>
+        <a href="#connect" class="btn btn-primary" data-open-connect>Connect Swiggy</a>
+      </nav>
+    </div>
   </header>
 
   <main>
-    <section class="hero wrap" aria-labelledby="hero-title">
-      <div class="hero-copy">
-        <h1 id="hero-title">Your Instamart shop,<br> <span class="hero-accent">in WhatsApp.</span></h1>
-        <p class="intro">Connect Swiggy once, then check what’s in stock and find the right pack in your Grocer chat.</p>
-      </div>
-      <div class="hero-panel">
-        <section class="connect-card" id="connect" aria-labelledby="connect-title" tabindex="-1">
-          <h2 id="connect-title">Connect Swiggy</h2>
-          <form id="connect-form" method="post" action="/api/connect/start" novalidate>
-            <label for="phone">WhatsApp number</label>
-            <div class="phone-field"><span aria-hidden="true">+91</span><input id="phone" name="phone" type="tel" inputmode="numeric" autocomplete="tel-national" maxlength="10" placeholder="10-digit mobile number" aria-describedby="phone-help form-error" required></div>
-            <p class="field-help" id="phone-help">Enter your 10-digit Indian mobile number. +91 is already included.</p>
-            <p class="form-error" id="form-error" role="alert"></p>
-            <button type="submit">Continue to WhatsApp <span aria-hidden="true">↗</span></button>
-            <p class="form-note">Send the prefilled message and wait for Grocer to reply.</p>
-          </form>
-        </section>
-        <div class="phone-stage" aria-hidden="true">
-          <div class="phone-frame">
-            <div class="phone-screen">
-              <span class="phone-camera"></span>
-              <div class="phone-content">
-                <img class="phone-logo" src="/assets/logo-mark.svg" alt="" width="56" height="56">
-                <span class="phone-name">Grocer</span>
+    <section class="hero" aria-labelledby="hero-title">
+      <div class="wrap hero-inner">
+        <h1 id="hero-title" class="hero-title">
+          Groceries on Instamart,<br>
+          <span class="hero-accent">just by chatting.</span>
+        </h1>
+        <p class="hero-subtitle">
+          Connect Swiggy in WhatsApp. The read-only preview checks saved addresses, stock, and prices. Checkout is still in development.
+        </p>
+        <div class="hero-actions">
+          <a class="btn btn-primary btn-lg" href="#connect" data-open-connect>Connect Swiggy</a>
+          <a class="btn btn-secondary btn-lg" href="#how">See how it works</a>
+        </div>
+
+        <div class="app-showcase" aria-hidden="true">
+          <div class="app-window">
+            <aside class="app-sidebar">
+              <div class="app-sidebar-brand">
+                <img src="/assets/logo-mark.svg" alt="" width="20" height="20">
+                <span>Grocer</span>
               </div>
-              <span class="phone-home"></span>
+              <div class="app-sidebar-search">
+                <span>Search chat…</span>
+                <kbd>⌘K</kbd>
+              </div>
+              <div class="app-sidebar-group">
+                <span class="app-sidebar-item is-active">WhatsApp Chat</span>
+              </div>
+              <div class="app-sidebar-label">Capabilities</div>
+              <ul class="app-sidebar-list">
+                <li>Product Search</li>
+                <li>Saved Addresses</li>
+                <li>Cart &amp; Diffs</li>
+                <li>Order History</li>
+                <li>Go-To Reorder</li>
+                <li>3-Lock Checkout</li>
+                <li>24h Privacy</li>
+              </ul>
+            </aside>
+            <div class="app-main">
+              <div class="app-main-header">
+                <div>
+                  <div class="app-main-title">Ready in one chat</div>
+                  <div class="app-main-sub">Live Swiggy Instamart tools inside WhatsApp</div>
+                </div>
+                <span class="app-main-link">Live store prices ›</span>
+              </div>
+              <div class="app-cards-row">
+                <div class="app-preview-card">
+                  <div class="app-card-top">
+                    <span class="app-card-num">1</span>
+                    <span class="app-card-tag">Search</span>
+                  </div>
+                  <div class="app-card-visual">
+                    <div class="mini-bubble user">find milk</div>
+                    <div class="mini-bubble bot">
+                      <strong>Chitale Full Cream Milk</strong>
+                      <span>500 ml · ₹40 · In stock</span>
+                    </div>
+                  </div>
+                </div>
+                <div class="app-preview-card">
+                  <div class="app-card-top">
+                    <span class="app-card-num">2</span>
+                    <span class="app-card-tag">Address</span>
+                  </div>
+                  <div class="app-card-visual">
+                    <div class="mini-chip-row">
+                      <span class="mini-chip is-green">Home</span>
+                      <span class="mini-chip">Work</span>
+                    </div>
+                    <div class="mini-diff">Rechecked: ₹40 → ₹42</div>
+                  </div>
+                </div>
+                <div class="app-preview-card">
+                  <div class="app-card-top">
+                    <span class="app-card-num">3</span>
+                    <span class="app-card-tag">Checkout</span>
+                  </div>
+                  <div class="app-card-visual">
+                    <div class="mini-total">Total ₹187 · Cap ₹1,000</div>
+                    <div class="mini-tap-btn">Tap to approve UPI</div>
+                  </div>
+                </div>
+              </div>
             </div>
           </div>
         </div>
       </div>
     </section>
 
-    <section class="how-section" aria-labelledby="how-title">
-      <div class="wrap how-layout">
-        <h2 id="how-title">Get connected</h2>
-        <div class="steps">
-          <article><span class="step-number">01</span><h3>Open WhatsApp</h3><p>Enter your WhatsApp number and continue to the chat.</p></article>
-          <article><span class="step-number">02</span><h3>Send the message</h3><p>Send the message we fill in for you so Grocer can verify your number.</p></article>
-          <article><span class="step-number">03</span><h3>Sign in to Swiggy</h3><p>Open the sign-in link Grocer sends you, then return to the WhatsApp chat.</p></article>
+    <section class="trust-band" aria-labelledby="trust-title">
+      <div class="wrap trust-inner">
+        <h2 id="trust-title" class="trust-heading">
+          Built for <span class="green-underline">real Instamart</span> runs.
+        </h2>
+        <p class="trust-sub">Direct Swiggy MCP connection — live prices, no markup, no extra app</p>
+        <div class="trust-grid">
+          <div class="trust-col">
+            <span class="trust-col-label">Shopping</span>
+            <div class="trust-items">
+              <span>Live Store Prices</span>
+              <span>Pack Size Match</span>
+              <span>Multi-Store Carts</span>
+              <span>15-Day History</span>
+              <span>Go-To Reorders</span>
+              <span>Support Reports</span>
+            </div>
+          </div>
+          <div class="trust-col">
+            <span class="trust-col-label">Safeguards</span>
+            <div class="trust-items">
+              <span>₹1,000 Order Cap</span>
+              <span>Button-Only Pay</span>
+              <span>10-Min Expiry</span>
+              <span>Encrypted Tokens</span>
+              <span>24h Chat Wipe</span>
+              <span>Delete Anytime</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="bento-section" id="features" aria-labelledby="bento-title">
+      <div class="wrap">
+        <div class="section-head-split">
+          <div>
+            <h2 id="bento-title" class="section-title">More than a grocery list</h2>
+            <p class="section-sub">A look at the full Grocer experience. Search and address checks are in preview. The other features shown are planned.</p>
+          </div>
+          <a class="btn btn-secondary" href="#connect" data-open-connect>Connect Swiggy</a>
+        </div>
+
+        <div class="bento-top">
+          <article class="bento-card">
+            <div class="bento-visual">
+              <div class="bento-tabs" role="tablist" aria-label="Search commands">
+                <button type="button" class="bento-tab is-active" role="tab" aria-selected="true" data-tab-group="search" data-tab="find">find milk</button>
+                <button type="button" class="bento-tab" role="tab" aria-selected="false" data-tab-group="search" data-tab="more">more options</button>
+                <button type="button" class="bento-tab" role="tab" aria-selected="false" data-tab-group="search" data-tab="keep">keep 2</button>
+              </div>
+              <div class="bento-stage" data-panel-group="search">
+                <div class="tab-pane is-active" data-panel="find">
+                  <div class="stage-row"><span>1. Chitale Full Cream Milk (500 ml)</span><strong>₹40</strong></div>
+                  <div class="stage-meta">Confirmed pack match · Cart unchanged until you keep</div>
+                </div>
+                <div class="tab-pane" data-panel="more" hidden>
+                  <div class="stage-row"><span>1. Chitale Full Cream Milk (500 ml)</span><strong>₹40</strong></div>
+                  <div class="stage-row"><span>2. Amul Taaza Toned Milk (1 L)</span><strong>₹74</strong></div>
+                  <div class="stage-meta">Reply “keep 1” or “keep 2” to save to your list</div>
+                </div>
+                <div class="tab-pane" data-panel="keep" hidden>
+                  <div class="stage-row"><span>Saved: Amul Taaza Toned Milk (1 L)</span><strong>₹74</strong></div>
+                  <div class="stage-meta">Added to your intended list · Ready for cart sync</div>
+                </div>
+              </div>
+            </div>
+            <div class="bento-copy">
+              <h3>Live stock &amp; pack search</h3>
+              <p>Brand, pack size and store price <a href="#connect" data-open-connect>Try it →</a></p>
+            </div>
+          </article>
+
+          <article class="bento-card">
+            <div class="bento-visual">
+              <div class="bento-tabs" role="tablist" aria-label="Address flows">
+                <button type="button" class="bento-tab is-active" role="tab" aria-selected="true" data-tab-group="address" data-tab="home">Home</button>
+                <button type="button" class="bento-tab" role="tab" aria-selected="false" data-tab-group="address" data-tab="work">Work</button>
+                <button type="button" class="bento-tab" role="tab" aria-selected="false" data-tab-group="address" data-tab="diff">Recheck diff</button>
+              </div>
+              <div class="bento-stage" data-panel-group="address">
+                <div class="tab-pane is-active" data-panel="home">
+                  <div class="stage-row"><span>Default store · Home</span><strong>Active</strong></div>
+                  <div class="stage-meta">Remembered automatically for every new chat</div>
+                </div>
+                <div class="tab-pane" data-panel="work" hidden>
+                  <div class="stage-row"><span>One-time switch · Work</span><strong>Active</strong></div>
+                  <div class="stage-meta">Applies to this shop only; default stays Home</div>
+                </div>
+                <div class="tab-pane" data-panel="diff" hidden>
+                  <div class="stage-row"><span>Milk 500 ml</span><strong>₹40 → ₹42</strong></div>
+                  <div class="stage-meta">Unavailable items flagged before replacing</div>
+                </div>
+              </div>
+            </div>
+            <div class="bento-copy">
+              <h3>Saved address switching</h3>
+              <p>Rechecks every item at the new store <a href="#how">How it works →</a></p>
+            </div>
+          </article>
+        </div>
+
+        <div class="bento-bottom">
+          <article class="bento-card">
+            <div class="bento-visual">
+              <div class="order-mini-card">
+                <div class="order-mini-head">
+                  <span>Go-To items</span>
+                  <span class="badge-green">Frequent</span>
+                </div>
+                <div class="stage-row"><span>Classic Eggs (6 pcs)</span><strong>₹51</strong></div>
+                <div class="stage-row"><span>Brown Bread (400 g)</span><strong>₹41</strong></div>
+              </div>
+            </div>
+            <div class="bento-copy">
+              <h3>Go-To reorder</h3>
+              <p>Rebuild from your regular staples <a href="#connect" data-open-connect>Connect →</a></p>
+            </div>
+          </article>
+
+          <article class="bento-card">
+            <div class="bento-visual">
+              <label class="sr-only" for="tool-filter">Filter capabilities</label>
+              <input id="tool-filter" class="mini-filter-input" type="search" placeholder="Filter: milk, cart, upi, privacy">
+              <div class="tool-chip-grid" id="tool-chip-grid">
+                <span>Search</span><span>Pack</span><span>Stock</span><span>Cart</span>
+                <span>Clear</span><span>Address</span><span>Recheck</span><span>History</span>
+                <span>Reorder</span><span>Track</span><span>UPI</span><span>Privacy</span>
+              </div>
+            </div>
+            <div class="bento-copy">
+              <h3>16 Instamart tools</h3>
+              <p>Honest replies for every action <a href="#faq">See scope →</a></p>
+            </div>
+          </article>
+
+          <article class="bento-card">
+            <div class="bento-visual">
+              <div class="order-mini-card">
+                <div class="order-mini-head">
+                  <span>Past 15 days</span>
+                  <span class="badge-green">Delivered</span>
+                </div>
+                <div class="order-mini-body">
+                  <div>Milk, Eggs &amp; Brown Bread</div>
+                  <strong>₹187 · Reorder ready</strong>
+                </div>
+              </div>
+            </div>
+            <div class="bento-copy">
+              <h3>Order history &amp; tracking</h3>
+              <p>Bills, milestones &amp; fast reorders <a href="#connect" data-open-connect>Connect →</a></p>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="workflow-section" id="how" aria-labelledby="workflow-title">
+      <div class="wrap">
+        <div class="section-head-center">
+          <h2 id="workflow-title" class="section-title">Built for how you shop</h2>
+          <p class="section-sub">Plain-English WhatsApp chat on top, deterministic Python guards underneath</p>
+        </div>
+
+        <div class="workflow-three">
+          <article class="wf-card wf-card-soft">
+            <div class="wf-preview">
+              <div class="wf-terminal">
+                <span class="wf-label">WhatsApp</span>
+                <span class="wf-code">connect 8f2k9a</span>
+                <span class="wf-arrow">→ Swiggy sign-in link</span>
+              </div>
+            </div>
+            <div class="wf-copy">
+              <h3>01. Connect once</h3>
+              <p>Verify your WhatsApp number and sign in on Swiggy’s own OAuth page.</p>
+            </div>
+          </article>
+
+          <article class="wf-card wf-card-mint">
+            <div class="wf-preview">
+              <div class="wf-diff-box">
+                <div class="diff-line add">+ Amul Milk 500ml · ₹40</div>
+                <div class="diff-line add">+ Brown Bread 400g · ₹41</div>
+                <div class="diff-line rem">− 1 item out of stock</div>
+              </div>
+            </div>
+            <div class="wf-copy">
+              <h3>02. Build your basket</h3>
+              <p>Send a list, swap pack sizes, or pull items from your recent Instamart orders.</p>
+            </div>
+          </article>
+
+          <article class="wf-card wf-card-ink">
+            <div class="wf-preview">
+              <div class="wf-tap-box">
+                <div class="wf-tap-total">To Pay: ₹187</div>
+                <div class="wf-tap-action">Approve UPI Checkout</div>
+              </div>
+            </div>
+            <div class="wf-copy">
+              <h3>03. Tap to pay</h3>
+              <p>Only a physical WhatsApp button tap approves checkout — typing “yes” never orders.</p>
+            </div>
+          </article>
+        </div>
+
+        <div class="workflow-two">
+          <article class="wf-wide-card">
+            <div class="wf-wide-top">
+              <div class="bento-tabs" role="tablist" aria-label="Architecture view">
+                <button type="button" class="bento-tab is-active" role="tab" aria-selected="true" data-tab-group="arch" data-tab="chat">Chat</button>
+                <button type="button" class="bento-tab" role="tab" aria-selected="false" data-tab-group="arch" data-tab="guards">Python Guards</button>
+              </div>
+              <div class="arch-stage" data-panel-group="arch">
+                <div class="tab-pane is-active" data-panel="chat">
+                  <div class="chat-sim-line user">“milk, 6 eggs and brown bread”</div>
+                  <div class="chat-sim-line bot">Matched 3 items at Home store · Total ₹187 (incl. ₹10.01 handling). Tap below to approve UPI.</div>
+                </div>
+                <div class="tab-pane" data-panel="guards" hidden>
+                  <div class="guard-list">
+                    <div class="stage-row"><span>Budget cap check</span><strong>₹187 ≤ ₹1,000</strong></div>
+                    <div class="stage-row"><span>Cart fingerprint</span><strong>SHA-256 locked</strong></div>
+                    <div class="stage-row"><span>Approval gate</span><strong>Button tap · 10m TTL</strong></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="wf-wide-copy">
+              <h3>Strict math, zero guesswork</h3>
+              <p>The language model handles conversation behind an adapter; Python enforces capabilities, ₹1,000 budget caps, and SHA-256 cart fingerprints.</p>
+            </div>
+          </article>
+
+          <article class="wf-wide-card connect-anchor-card" id="connect" tabindex="-1">
+            <div class="connect-panel-head">
+              <h3>Connect Swiggy</h3>
+              <p>Enter your 10-digit Indian mobile number to open WhatsApp with your verification message.</p>
+            </div>
+            <form class="connect-form" id="connect-form-inline" method="post" action="/api/connect/start" novalidate>
+              <label for="phone-inline">WhatsApp number</label>
+              <div class="phone-field">
+                <span class="phone-prefix" aria-hidden="true">+91</span>
+                <input id="phone-inline" name="phone" type="tel" inputmode="numeric" autocomplete="tel-national" maxlength="10" placeholder="10-digit mobile number" aria-describedby="help-inline error-inline" required>
+              </div>
+              <p class="field-help" id="help-inline">+91 is included. We never publish or store your number on the site.</p>
+              <p class="form-error" id="error-inline" role="alert"></p>
+              <button type="submit" class="btn btn-primary btn-full">Continue to WhatsApp ↗</button>
+              <p class="form-note">Send the prefilled message and wait for Grocer to reply with your personal Swiggy link.</p>
+            </form>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="tools-section" id="safety" aria-labelledby="safety-title">
+      <div class="wrap">
+        <h2 id="safety-title" class="section-title">Checkout and privacy roadmap</h2>
+        <div class="tools-grid">
+          <article class="tool-card">
+            <div class="tool-card-head">
+              <h3>3-Lock Checkout</h3>
+              <p>Physical button tap, 10-min expiry, exact cart hash</p>
+            </div>
+            <div class="tool-card-visual">
+              <div class="lock-pills">
+                <span class="lock-pill is-green">Button Tap</span>
+                <span class="lock-pill">10m Expiry</span>
+                <span class="lock-pill">Cart SHA-256</span>
+              </div>
+            </div>
+          </article>
+
+          <article class="tool-card">
+            <div class="tool-card-head">
+              <h3>₹1,000 Budget Cap</h3>
+              <p>Planned limit across items, fees, and stores</p>
+            </div>
+            <div class="tool-card-visual">
+              <div class="cap-meter">
+                <div class="cap-meter-top"><span>Cart + Fees</span><strong>₹187 / ₹1,000</strong></div>
+                <div class="cap-bar"><span class="cap-fill"></span></div>
+              </div>
+            </div>
+          </article>
+
+          <article class="tool-card">
+            <div class="tool-card-head">
+              <h3>24h Data Minimization</h3>
+              <p>Planned expiry for chat messages and shopping snapshots</p>
+            </div>
+            <div class="tool-card-visual">
+              <div class="retention-box">
+                <span>Retention window</span>
+                <strong>24 hours max</strong>
+              </div>
+            </div>
+          </article>
+
+          <article class="tool-card">
+            <div class="tool-card-head">
+              <h3>Instant Disconnect</h3>
+              <p>Planned chat command for clearing Grocer data</p>
+            </div>
+            <div class="tool-card-visual">
+              <div class="wipe-box">
+                <span class="wipe-cmd">delete my data</span>
+                <span>Tokens &amp; preferences cleared</span>
+              </div>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="faq-section" id="faq" aria-labelledby="faq-title">
+      <div class="wrap faq-layout">
+        <div class="faq-intro">
+          <h2 id="faq-title" class="section-title">Questions before you connect</h2>
+        </div>
+        <div class="faq-list">
+          <details class="faq-item">
+            <summary><span>How does Grocer connect to my Swiggy account?</span><span class="faq-plus" aria-hidden="true">+</span></summary>
+            <p>Enter your WhatsApp number here, send the prefilled verification message, and Grocer sends you Swiggy’s official OAuth sign-in link. Your Swiggy tokens are encrypted at rest.</p>
+          </details>
+          <details class="faq-item">
+            <summary><span>Can Grocer place an order if I just text “yes”?</span><span class="faq-plus" aria-hidden="true">+</span></summary>
+            <p>Checkout is locked in the preview. The planned flow requires a WhatsApp button tap to approve the exact items, address, UPI option, and final total.</p>
+          </details>
+          <details class="faq-item">
+            <summary><span>What is the ₹1,000 order cap?</span><span class="faq-plus" aria-hidden="true">+</span></summary>
+            <p>The planned checkout has a ₹1,000 cap for the complete bill, including fees. Checkout is locked in the preview.</p>
+          </details>
+          <details class="faq-item">
+            <summary><span>What happens to my chat messages and addresses?</span><span class="faq-plus" aria-hidden="true">+</span></summary>
+            <p>The preview encrypts shopping messages and sets a 24-hour expiry. A self-serve data deletion command is planned.</p>
+          </details>
+          <details class="faq-item">
+            <summary><span>What can’t Grocer do yet?</span><span class="faq-plus" aria-hidden="true">+</span></summary>
+            <p>Grocer supports only what Swiggy Instamart’s MCP tools expose. Cancellations, refunds, COD, Swiggy Food/Dineout, and direct address editing are out of scope—and Grocer tells you honestly when something isn’t supported.</p>
+          </details>
+        </div>
+      </div>
+    </section>
+
+    <section class="bottom-cta" aria-labelledby="bottom-cta-title">
+      <div class="wrap">
+        <div class="bottom-cta-card">
+          <h2 id="bottom-cta-title" class="bottom-cta-title">Start your next grocery run.</h2>
+          <div class="bottom-cta-actions">
+            <a class="btn btn-primary btn-lg" href="#connect" data-open-connect>Connect Swiggy</a>
+            <a class="btn btn-secondary btn-lg" href="https://grocerr.vercel.app/privacy">Privacy &amp; Proof</a>
+          </div>
         </div>
       </div>
     </section>
   </main>
-  <footer class="site-footer wrap">
-    <a class="brand" href="/"><img class="brand-mark" src="/assets/logo-mark.svg" alt="" width="34" height="34"> <span>Grocer</span></a>
-    <nav aria-label="Footer">
-      <a href="https://grocerr.vercel.app/privacy">Privacy</a>
-      <a href="https://grocerr.vercel.app/proof">Proof</a>
-    </nav>
+
+  <footer class="site-footer" id="site-footer">
+    <div class="wrap footer-top">
+      <div class="footer-brand-col">
+        <a class="brand" href="/">
+          <img class="brand-mark" src="/assets/logo-mark.svg" alt="" width="24" height="24">
+          <span>Grocer</span>
+        </a>
+        <p class="footer-meta">© 2026 Grocer · Swiggy Instamart on WhatsApp</p>
+      </div>
+
+      <div class="footer-cols">
+        <div>
+          <h3>Product</h3>
+          <ul>
+            <li><a href="#features">Features</a></li>
+            <li><a href="#how">How it works</a></li>
+            <li><a href="#connect" data-open-connect>Connect Swiggy</a></li>
+          </ul>
+        </div>
+        <div>
+          <h3>Protections</h3>
+          <ul>
+            <li><a href="#safety">3-Lock Checkout</a></li>
+            <li><a href="#safety">₹1,000 Cap</a></li>
+            <li><a href="#safety">24h Data Wipe</a></li>
+          </ul>
+        </div>
+        <div>
+          <h3>Trust</h3>
+          <ul>
+            <li><a href="https://grocerr.vercel.app/privacy">Privacy</a></li>
+            <li><a href="https://grocerr.vercel.app/proof">Proof</a></li>
+            <li><a href="#faq">FAQ</a></li>
+          </ul>
+        </div>
+      </div>
+    </div>
+
+    <div class="footer-wordmark" aria-hidden="true">
+      <span class="dot-g">G</span><span>ROCER</span>
+    </div>
   </footer>
+
+  <div class="modal-backdrop" id="connect-modal" hidden>
+    <div class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="modal-connect-title">
+      <div class="modal-head">
+        <h2 id="modal-connect-title">Connect Swiggy</h2>
+        <button type="button" class="modal-close" data-close-modal aria-label="Close modal">✕</button>
+      </div>
+      <p class="modal-sub">Enter your 10-digit WhatsApp number to get your personal Swiggy sign-in link.</p>
+      <form class="connect-form" id="connect-form" method="post" action="/api/connect/start" novalidate>
+        <label for="phone">WhatsApp number</label>
+        <div class="phone-field">
+          <span class="phone-prefix" aria-hidden="true">+91</span>
+          <input id="phone" name="phone" type="tel" inputmode="numeric" autocomplete="tel-national" maxlength="10" placeholder="10-digit mobile number" aria-describedby="phone-help form-error" required>
+        </div>
+        <p class="field-help" id="phone-help">Enter your 10-digit Indian mobile number. +91 is already included.</p>
+        <p class="form-error" id="form-error" role="alert"></p>
+        <button type="submit" class="btn btn-primary btn-full">Continue to WhatsApp ↗</button>
+        <p class="form-note">Send the prefilled message and wait for Grocer to reply.</p>
+      </form>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="palette-modal" hidden>
+    <div class="modal-dialog palette-dialog" role="dialog" aria-modal="true" aria-labelledby="palette-title">
+      <div class="modal-head">
+        <h2 id="palette-title" class="sr-only">Quick jump</h2>
+        <input id="palette-input" class="palette-input" type="search" placeholder="Jump to a section… (Features, Safety, Connect, FAQ)">
+        <button type="button" class="modal-close" data-close-palette aria-label="Close quick jump">Esc</button>
+      </div>
+      <ul class="palette-list" id="palette-list">
+        <li><a href="#connect" data-palette-item data-open-connect>Connect Swiggy <span>Action</span></a></li>
+        <li><a href="#features" data-palette-item>Live Stock &amp; Pack Search <span>Section</span></a></li>
+        <li><a href="#how" data-palette-item>How It Works <span>Workflow</span></a></li>
+        <li><a href="#safety" data-palette-item>3-Lock Checkout &amp; ₹1,000 Cap <span>Safety</span></a></li>
+        <li><a href="#faq" data-palette-item>Frequently Asked Questions <span>FAQ</span></a></li>
+        <li><a href="https://grocerr.vercel.app/privacy" data-palette-item>Privacy Policy <span>External</span></a></li>
+        <li><a href="https://grocerr.vercel.app/proof" data-palette-item>Verification Proof <span>External</span></a></li>
+      </ul>
+    </div>
+  </div>
 </body>
 </html>

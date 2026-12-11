@@ -24,8 +24,9 @@ from fastapi.responses import (
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from grocer_backend.addresses import AddressMessage, AddressWorker, is_shopping_message
+from grocer_backend.addresses import AddressMessage, AddressWorker
 from grocer_backend.connect import Connect, ConnectAttempt
+from grocer_backend.intent import GroqShoppingIntent
 from grocer_backend.swiggy_oauth import (
     OAuthExchangeFailed,
     OAuthRequestUnavailable,
@@ -57,6 +58,8 @@ class Settings:
     process_connect_after_webhook: bool = False
     preview_shopping_enabled: bool = False
     preview_shopper_number: str = field(default="", repr=False)
+    preview_groq_enabled: bool = False
+    groq_api_key: str = field(default="", repr=False)
 
     def __post_init__(self) -> None:
         if not re.fullmatch(r"[1-9][0-9]{7,14}", self.whatsapp_number):
@@ -77,6 +80,8 @@ class Settings:
             or not PHONE.fullmatch(self.preview_shopper_number)
         ):
             raise ValueError("Preview shopping requires a Meta test sender, verified DB TLS, and one tester.")
+        if self.preview_groq_enabled and (not self.preview_shopping_enabled or not self.groq_api_key):
+            raise ValueError("Preview Groq needs the existing shopping preview and a Groq key.")
 
 
 class StrictModel(BaseModel):
@@ -173,6 +178,7 @@ def create_app(
     token_transport: httpx.AsyncBaseTransport | None = None,
     whatsapp_transport: httpx.AsyncBaseTransport | None = None,
     address_transport: httpx.AsyncBaseTransport | None = None,
+    groq_transport: httpx.AsyncBaseTransport | None = None,
 ) -> FastAPI:
     encryption = Fernet(settings.token_encryption_key.encode()) if settings.token_encryption_key else None
 
@@ -201,11 +207,14 @@ def create_app(
         enabled = settings.preview_shopping_enabled or address_transport is not None
         if not enabled or db is None or reply_encryption is None:
             return None
+        use_groq = settings.preview_groq_enabled or groq_transport is not None
+        intent = GroqShoppingIntent(settings.groq_api_key, groq_transport) if use_groq else None
         return AddressWorker(
             db, settings.connect_secret, reply_encryption,
             SwiggyAuthorization(settings.swiggy_client_id, settings.connect_secret),
             address_transport,
             preview_shopper=settings.preview_shopper_number if settings.preview_shopping_enabled else None,
+            intent=intent,
         )
 
     addresses = make_addresses(pool)
@@ -326,7 +335,7 @@ def create_app(
             match = CONNECT_COMMAND.fullmatch(text)
             if match:
                 attempts.append(ConnectAttempt(event_id, sender, match[1]))
-            elif addresses is not None and addresses.accepts(sender) and is_shopping_message(text.lower()):
+            elif addresses is not None and addresses.accepts(sender) and addresses.accepts_message(text):
                 address_messages.append(AddressMessage(event_id, sender, text))
         if attempts:
             await store().save(attempts)
@@ -366,5 +375,7 @@ def create_from_env() -> FastAPI:
             process_connect_after_webhook=os.environ.get("GROCER_PREVIEW_AUTO_PROCESS") == "true",
             preview_shopping_enabled=os.environ.get("GROCER_PREVIEW_SHOPPING_ENABLED") == "true",
             preview_shopper_number=os.environ.get("GROCER_PREVIEW_SHOPPER_NUMBER", "").removeprefix("+"),
+            preview_groq_enabled=os.environ.get("GROCER_PREVIEW_GROQ_ENABLED") == "true",
+            groq_api_key=os.environ.get("GROQ_API_KEY", ""),
         )
     )

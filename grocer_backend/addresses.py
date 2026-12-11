@@ -21,6 +21,7 @@ from pydantic import (
     ValidationError,
 )
 
+from grocer_backend.intent import GroqShoppingIntent, can_classify
 from grocer_backend.products import (
     KEEP,
     MAX_LIST_ITEMS,
@@ -203,12 +204,14 @@ class AddressWorker:
         transport: httpx.AsyncBaseTransport | None,
         *,
         preview_shopper: str | None = None,
+        intent: GroqShoppingIntent | None = None,
     ) -> None:
         self._pool = pool
         self._key = secret.encode()
         self._encryption = encryption
         self._authorization = authorization
         self._transport = transport
+        self._intent = intent
         self._preview_shopper_hash = self._sender_hash(preview_shopper) if preview_shopper else None
         self._retry_until = 0.0
 
@@ -219,6 +222,9 @@ class AddressWorker:
         return self._preview_shopper_hash is None or hmac.compare_digest(
             self._sender_hash(sender), self._preview_shopper_hash,
         )
+
+    def accepts_message(self, text: str) -> bool:
+        return is_shopping_message(text.lower()) or (self._intent is not None and can_classify(text))
 
     async def save(self, messages: list[AddressMessage]) -> None:
         await self._pool.executemany(
@@ -299,8 +305,26 @@ class AddressWorker:
                 )
 
     async def _respond(self, db: asyncpg.Connection, row: asyncpg.Record, body: str) -> str:
-        if search_query(body) == "":
-            return "What product should I look for? Try ‘find milk’."
+        query = search_query(body)
+        if not is_shopping_message(body.lower()):
+            if self._intent is None or not can_classify(body):
+                return "Tell me which grocery to find, for example ‘find milk’."
+            try:
+                preferred = await self._intent.classify(body)
+            except (httpx.HTTPError, ValidationError):
+                return "I couldn’t read that request. Try ‘find milk’ to look for a product."
+            if preferred.action == "search":
+                query = (preferred.query or "").strip()
+            elif preferred.action in {"addresses", "change_address"}:
+                body = preferred.action.replace("_", " ")
+            elif preferred.action == "clarify":
+                return "What product should I look for?"
+            else:
+                return "I can look for products and show saved delivery addresses in this preview."
+        if query == "":
+            return "What product should I look for?"
+        if query is not None and (len(query) > 120 or not can_classify(query)):
+            return "Please send only the product name and pack size."
         now = time.monotonic()
         if self._retry_until > now:
             return retry_message(self._retry_until - now)
@@ -313,12 +337,12 @@ class AddressWorker:
             if refreshed:
                 tokens = await self._refresh(client, db, row["sender_hash"], tokens)
             try:
-                return await self._shop(db, row["sender_hash"], body, client, tokens.access_token)
+                return await self._shop(db, row["sender_hash"], body, client, tokens.access_token, query)
             except ReconnectRequired:
                 if refreshed:
                     raise
                 tokens = await self._refresh(client, db, row["sender_hash"], tokens)
-                return await self._shop(db, row["sender_hash"], body, client, tokens.access_token)
+                return await self._shop(db, row["sender_hash"], body, client, tokens.access_token, query)
 
     async def _refresh(
         self, client: httpx.AsyncClient, db: asyncpg.Connection, sender: bytes, tokens: TokenResponse
@@ -387,7 +411,8 @@ class AddressWorker:
         return SearchPage.model_validate(data)
 
     async def _shop(
-        self, db: asyncpg.Connection, sender: bytes, body: str, client: httpx.AsyncClient, token: str,
+        self, db: asyncpg.Connection, sender: bytes, body: str, client: httpx.AsyncClient,
+        token: str, query: str | None,
     ) -> str:
         state = await db.fetchrow(
             """
@@ -410,7 +435,6 @@ class AddressWorker:
         if session.active_id not in current:
             session.active_id = None
         address = current.get(session.active_id or saved or "")
-        query = search_query(body)
         if query is not None:
             session.pending_query = query
             session.search = None

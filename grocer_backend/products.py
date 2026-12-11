@@ -9,38 +9,12 @@ SEARCH = re.compile(r"(?:find|search(?: for)?)(?:\s+(.{1,120}))?", re.IGNORECASE
 KEEP = re.compile(r"keep(?: ([1-3]))?", re.IGNORECASE)
 PACK = re.compile(r"(?<!\w)(\d+(?:\.\d+)?)\s*(kg|g|ml|l|pcs?|pieces?)\b", re.IGNORECASE)
 MAX_LIST_ITEMS = 8
-GROCERY_PREFIX = re.compile(r"^(?:please\s+)?i\s+(?:want|need|would like)\b\s*", re.IGNORECASE)
-GROCERY_NAME = re.compile(r"[a-z]+(?:[ -][a-z]+){0,4}", re.IGNORECASE)
-GROCERY_ENDINGS = {
-    "apple", "apples", "atta", "banana", "bananas", "bread", "butter", "cabbage", "carrot",
-    "carrots", "cheese", "chicken", "coffee", "curd", "dal", "eggs", "flour", "ghee", "milk",
-    "oil", "onion", "onions", "paneer", "potato", "potatoes", "rice", "salt", "sugar", "tea",
-    "tomato", "tomatoes", "water", "yogurt",
-}
-NON_PRODUCT_WORDS = {
-    "add", "and", "cancel", "change", "checkout", "delete", "for", "he", "her", "his",
-    "i", "is", "me", "my", "need", "on", "order", "our", "pay", "remove", "she", "their",
-    "them", "they", "to", "track", "want", "we", "where", "with", "you", "your",
-}
 
 
 def search_query(message: str) -> str | None:
-    """Recognize a deliberate lookup or a short, recognizable grocery request."""
+    """Keep an explicit search shortcut available during provider downtime."""
     explicit = SEARCH.fullmatch(message)
-    if explicit is not None:
-        return (explicit[1] or "").strip()
-    candidate = " ".join(message.rstrip("!?. ").split())
-    candidate = GROCERY_PREFIX.sub("", candidate, count=1)
-    candidate = re.sub(r"\s+please$", "", candidate, flags=re.IGNORECASE)
-    if len(candidate) > 120:
-        return None
-    name = " ".join(PACK.sub(" ", candidate).split())
-    if not GROCERY_NAME.fullmatch(name):
-        return None
-    words = re.findall(r"[a-z]+", name.casefold())
-    if words[-1] in GROCERY_ENDINGS and NON_PRODUCT_WORDS.isdisjoint(words):
-        return candidate
-    return None
+    return (explicit[1] or "").strip() if explicit else None
 
 
 class Strict(BaseModel):

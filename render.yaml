@@ -15,6 +15,10 @@ services:
         value: "true"
       - key: GROCER_PREVIEW_SHOPPING_ENABLED
         value: "false"
+      - key: GROCER_PREVIEW_GROQ_ENABLED
+        value: "false"
+      - key: GROQ_API_KEY
+        sync: false
       - key: GROCER_PREVIEW_SHOPPER_NUMBER
         sync: false
       - key: GROCER_DATABASE_TLS_VERIFY

@@ -64,6 +64,9 @@ async def local_app(request: pytest.FixtureRequest):
             if callable(token_handler):
                 oauth_settings["token_encryption_key"] = TOKEN_KEY
             address_transport = getattr(message_transport, "address_transport", None)
+            intent_transport = getattr(message_transport, "intent_transport", None)
+            if intent_transport is not None:
+                oauth_settings["groq_api_key"] = "local-groq-key"
             if address_transport is not None:
                 await app_pool.execute(Path("db/local-shopping.sql").read_text(encoding="utf-8"))
             app = create_app(
@@ -78,6 +81,7 @@ async def local_app(request: pytest.FixtureRequest):
                 app_pool,
                 whatsapp_transport=message_transport,
                 **({"address_transport": address_transport} if address_transport else {}),
+                **({"groq_transport": intent_transport} if intent_transport else {}),
                 token_transport=httpx.MockTransport(token_handler) if callable(token_handler) else None,
             )
             async with httpx.AsyncClient(
@@ -616,7 +620,31 @@ async def test_saved_address_through_signed_whatsapp_and_worker(local_app):
     ADDRESS_PREVIEW.saved = [("other-id", "Other")]
     assert "Using Other" in await chat("address", "wamid.only-address")
 
-PRODUCT_PREVIEW = AddressPreview()
+class ShoppingConversationPreview(AddressPreview):
+    def __init__(self) -> None:
+        super().__init__()
+        self.intent_messages: list[str] = []
+        self.intent_transport = httpx.MockTransport(self.classify)
+
+    def classify(self, request: httpx.Request) -> httpx.Response:
+        assert str(request.url) == "https://api.groq.com/openai/v1/chat/completions"
+        assert request.headers["Authorization"] == "Bearer local-groq-key"
+        payload = json.loads(request.content)
+        assert payload["model"] == "openai/gpt-oss-120b"
+        assert payload["response_format"]["json_schema"]["strict"] is True
+        [customer_text] = [item["content"] for item in payload["messages"] if item["role"] == "user"]
+        assert self.saved[0][0] not in customer_text
+        self.intent_messages.append(customer_text)
+        if customer_text in {"milk", "I want milk"}:
+            intent = {"action": "search", "query": "milk"}
+        elif customer_text == "Could you see if eggs are available for breakfast?":
+            intent = {"action": "search", "query": "eggs"}
+        else:
+            intent = {"action": "cancel_order", "query": None}
+        return httpx.Response(200, json={"choices": [{"message": {"content": json.dumps(intent)}}]})
+
+
+PRODUCT_PREVIEW = ShoppingConversationPreview()
 
 
 @pytest.mark.asyncio
@@ -644,13 +672,18 @@ async def test_search_resumes_after_selection_and_rechecks_exact_packs(local_app
     assert all(value in first for value in ("Home", "Farm", "Milk", "1 L", "₹60"))
     assert "₹60" in await chat("milk")
     assert "₹60" in await chat("I want milk")
-    reply_count, search_count = len(PRODUCT_PREVIEW.texts), len(PRODUCT_PREVIEW.search_calls)
-    assert (await deliver(client, PHONE, "I want to cancel my milk order", event="wamid.not-search")).status_code == 200
+    assert PRODUCT_PREVIEW.intent_messages == ["milk", "I want milk"]
+    search_count = len(PRODUCT_PREVIEW.search_calls)
+    assert "look for" in await chat("I want to cancel my milk order")
+    assert len(PRODUCT_PREVIEW.search_calls) == search_count
+    intent_count = len(PRODUCT_PREVIEW.intent_messages)
+    assert (await deliver(client, PHONE, "My OTP is 123456", event="wamid.private")).status_code == 200
     await process(client)
-    assert (len(PRODUCT_PREVIEW.texts), len(PRODUCT_PREVIEW.search_calls)) == (reply_count, search_count)
+    assert len(PRODUCT_PREVIEW.intent_messages) == intent_count
     assert "500 ml" in await chat("more options")
     assert "on your list" in await chat("keep")
-    assert "6 pcs" in await chat("find eggs")
+    assert "6 pcs" in await chat("Could you see if eggs are available for breakfast?")
+    assert PRODUCT_PREVIEW.intent_messages[-1] == "Could you see if eggs are available for breakfast?"
     assert "on your list" in await chat("keep")
 
     alternative = await chat("find milk 2 L")

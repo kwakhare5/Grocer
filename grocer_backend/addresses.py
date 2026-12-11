@@ -321,6 +321,7 @@ class AddressWorker:
         intent: GroqShoppingIntent | None = None,
         cart_writes_enabled: bool = False,
         address_writes_enabled: bool = False,
+        preview_writes_until: datetime | None = None,
     ) -> None:
         self._pool = pool
         self._key = secret.encode()
@@ -328,10 +329,26 @@ class AddressWorker:
         self._authorization = authorization
         self._transport = transport
         self._intent = intent
-        self._cart_writes_enabled = cart_writes_enabled
-        self._address_writes_enabled = address_writes_enabled
+        self._local_cart_writes_enabled = cart_writes_enabled
+        self._local_address_writes_enabled = address_writes_enabled
+        self._preview_writes_until = preview_writes_until
         self._preview_shopper_hash = self._sender_hash(preview_shopper) if preview_shopper else None
         self._retry_until = 0.0
+
+    @property
+    def _preview_writes_open(self) -> bool:
+        return (
+            self._preview_shopper_hash is not None and self._preview_writes_until is not None
+            and datetime.now(UTC) < self._preview_writes_until
+        )
+
+    @property
+    def _cart_writes_enabled(self) -> bool:
+        return self._local_cart_writes_enabled or self._preview_writes_open
+
+    @property
+    def _address_writes_enabled(self) -> bool:
+        return self._local_address_writes_enabled or self._preview_writes_open
 
     def _sender_hash(self, sender: str) -> bytes:
         return hmac.digest(self._key, f"sender:{sender}".encode(), hashlib.sha256)

@@ -8,6 +8,7 @@ import ssl
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Annotated
 
@@ -62,8 +63,15 @@ class Settings:
     preview_groq_enabled: bool = False
     groq_api_key: str = field(default="", repr=False)
     recovery: QStashRecovery | None = None
+    preview_writes_until: datetime | None = None
 
     def __post_init__(self) -> None:
+        deadline = self.preview_writes_until
+        if deadline is not None and (
+            not self.preview_shopping_enabled or self.recovery is None
+            or deadline.utcoffset() is None or deadline > datetime.now(UTC) + timedelta(minutes=30)
+        ):
+            raise ValueError("Preview writes require one tester, scheduled recovery, and a deadline within 30 minutes.")
         if not re.fullmatch(r"[1-9][0-9]{7,14}", self.whatsapp_number):
             raise ValueError("Set a valid international WhatsApp business number in configuration.")
         if not all((self.app_secret, self.connect_secret, self.job_secret, self.verify_token)):
@@ -221,6 +229,7 @@ def create_app(
             intent=intent,
             cart_writes_enabled=cart_writes_enabled,
             address_writes_enabled=address_writes_enabled,
+            preview_writes_until=settings.preview_writes_until,
         )
 
     addresses = make_addresses(pool)
@@ -367,6 +376,7 @@ def create_app(
 
 
 def create_from_env() -> FastAPI:
+    deadline = os.environ.get("GROCER_PREVIEW_WRITES_UNTIL", "")
     recovery = (
         os.environ.get("GROCER_QSTASH_RECOVERY_URL", ""),
         os.environ.get("QSTASH_CURRENT_SIGNING_KEY", ""),
@@ -391,5 +401,6 @@ def create_from_env() -> FastAPI:
             preview_groq_enabled=os.environ.get("GROCER_PREVIEW_GROQ_ENABLED") == "true",
             groq_api_key=os.environ.get("GROQ_API_KEY", ""),
             recovery=QStashRecovery(*recovery) if any(recovery) else None,
+            preview_writes_until=datetime.fromisoformat(deadline) if deadline else None,
         )
     )

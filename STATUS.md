@@ -231,3 +231,11 @@ Updated: 2026-12-08
 - Configured both signing keys on the Render preview using project-local Upstash OAuth. The unsigned recovery endpoint returned HTTP 403. QStash Free US schedule `scd_5BvxhRq1KSDnTqCrnjPxfajWRReK` runs every five minutes. QStash logs show both the one-time and scheduled calls `DELIVERED` with HTTP 204.
 - The approved tester's live cart check used the same durable claim, shopper lock, read-before-write and readback path as the worker. Swiggy confirmed a bounded quantity edit and confirmed the original basket and delivery address restored. This was direct worker verification, not real incoming WhatsApp. No checkout, payment, order or address write ran.
 - Address recovery plus the local reorder and checkout preparation passed 58 tests in 10.97s on disposable PostgreSQL. Ruff and diff check passed. Address and cart writes remain disabled in the hosted app.
+
+- Address recovery deployed successfully at `0242e03` on Render. Landing HTTP 200, unsigned recovery HTTP 403, and a fresh signed QStash wake was delivered with HTTP 204 after the deploy.
+- Grocer redesign's project-only Upstash MCP and QStash skill are installed locally. OAuth succeeded and `redis_list_databases` passed. The global Codex configuration has no Upstash server entry.
+
+## Real WhatsApp cart reply (2026-12-11)
+
+- The approved tester's real incoming `cart` event was accepted and processed. Meta accepted the outbound cart reply about two seconds later. It included the complete bill, with no discrepancy warning. A separate live Swiggy read also returned HTTP 200 and its fee lines summed to the provider payable amount on this cart.
+- Prior mismatching provider bills remain ineligible for checkout. The preview can open a tester-only edit window with an explicit deadline, configured signed recovery and the existing preview account.

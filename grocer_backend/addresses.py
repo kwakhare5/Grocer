@@ -12,7 +12,14 @@ from email.utils import parsedate_to_datetime
 import asyncpg
 import httpx
 from cryptography.fernet import Fernet, InvalidToken
-from pydantic import BaseModel, ConfigDict, Field, JsonValue, ValidationError
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    JsonValue,
+    TypeAdapter,
+    ValidationError,
+)
 
 from grocer_backend.products import (
     KEEP,
@@ -37,8 +44,7 @@ ADDRESS_CHOICE = re.compile(r"(?:use )?([1-9][0-9]?)(?: (today|as default))?")
 SWIGGY_URL = "https://mcp.swiggy.com/im"
 UNAVAILABLE = "I couldn’t check your saved addresses. Please try again in a moment."
 STOCK_UNKNOWN = "I couldn’t check stock or prices. Please try again in a moment."
-PREVIEW_ACTION_GAP = 25
-DEFAULT_RETRY_DELAY = 60
+DEFAULT_RETRY_DELAY = 30
 
 
 def retry_delay(header: str | None) -> float:
@@ -118,7 +124,7 @@ class TextContent(Strict):
 
 class ToolResult(Strict):
     isError: bool = False
-    structuredContent: ToolData | None = None
+    structuredContent: dict[str, JsonValue] | None = None
     content: list[TextContent] = Field(default_factory=list)
 
 
@@ -174,9 +180,15 @@ def tool_data(response: httpx.Response) -> JsonValue:
         if data is None and len(result.content) == 1:
             [content] = result.content
             if content.type == "text" and content.text is not None:
-                data = ToolData.model_validate_json(content.text)
-        if data is not None and data.success and data.data is not None:
-            return data.data
+                data = TypeAdapter(dict[str, JsonValue]).validate_json(content.text)
+        if data is None or data.get("error") is not None:
+            break
+        if "success" not in data:
+            # Instamart can return tool fields directly in structuredContent.
+            return data
+        wrapped = ToolData.model_validate(data)
+        if wrapped.success and wrapped.data is not None:
+            return wrapped.data
         break
     raise SavedAddressesUnavailable
 
@@ -198,7 +210,6 @@ class AddressWorker:
         self._authorization = authorization
         self._transport = transport
         self._preview_shopper_hash = self._sender_hash(preview_shopper) if preview_shopper else None
-        self._next_preview_action = 0.0
         self._retry_until = 0.0
 
     def _sender_hash(self, sender: str) -> bytes:
@@ -279,8 +290,9 @@ class AddressWorker:
                     reply = f"Please reconnect Swiggy to check your addresses: {link}"
                 except (httpx.HTTPError, ValidationError, InvalidToken, UnicodeError, SavedAddressesUnavailable):
                     reply = UNAVAILABLE
-                if self._retry_until > last_rate_limit:
-                    reply += "\n" + retry_message(self._retry_until - time.monotonic())
+                remaining = self._retry_until - time.monotonic()
+                if self._retry_until > last_rate_limit and remaining > 0:
+                    reply += "\n" + retry_message(remaining)
                 await queue_reply(db, recipient, reply, self._encryption)
                 await db.execute(
                     "UPDATE shopping_inbox SET processed_at = clock_timestamp() WHERE id = $1", row["id"]
@@ -291,11 +303,8 @@ class AddressWorker:
         if search is not None and not (search[1] or "").strip():
             return "What product should I look for? Try ‘find milk’."
         now = time.monotonic()
-        wait_until = max(self._next_preview_action, self._retry_until)
-        if wait_until > now:
-            return retry_message(wait_until - now)
-        if self._preview_shopper_hash is not None:
-            self._next_preview_action = now + PREVIEW_ACTION_GAP
+        if self._retry_until > now:
+            return retry_message(self._retry_until - now)
         try:
             tokens = TokenResponse.model_validate_json(self._encryption.decrypt(row["encrypted_tokens"]))
         except (InvalidToken, ValidationError):
@@ -339,7 +348,7 @@ class AddressWorker:
             raise httpx.RequestError("Swiggy shopping is waiting after a rate limit")
         response = await client.post(url, headers=headers, json=body)
         if response.status_code == 429 and self._preview_shopper_hash is not None:
-            delay = max(PREVIEW_ACTION_GAP, retry_delay(response.headers.get("retry-after")))
+            delay = retry_delay(response.headers.get("retry-after"))
             self._retry_until = time.monotonic() + delay
         return response
 

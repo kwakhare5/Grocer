@@ -741,6 +741,12 @@ async def test_native_preview_admits_only_test_sender_and_shopper(local_app):
 
     def swiggy(request: httpx.Request) -> httpx.Response:
         calls.append(json.loads(request.content)["params"]["name"])
+        if len(calls) == 1:
+            return httpx.Response(200, json={"jsonrpc": "2.0", "id": 1, "result": {
+                "structuredContent": {
+                    "addresses": [], "pagination": {"total": 0, "hasMore": False},
+                },
+            }})
         return httpx.Response(429, headers={"Retry-After": "120"})
 
     def whatsapp(request: httpx.Request) -> httpx.Response:
@@ -761,8 +767,11 @@ async def test_native_preview_admits_only_test_sender_and_shopper(local_app):
     )
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=limited), base_url="http://test") as client:
         await process(client)
+        assert "add a delivery address" in replies[-1]
+        assert (await deliver(client, PHONE, "address", event="wamid.immediate")).status_code == 200
+        await process(client)
         assert (await deliver(client, PHONE, "address", event="wamid.too-soon")).status_code == 200
         await process(client)
-    assert calls == ["get_addresses"]
+    assert calls == ["get_addresses", "get_addresses"]
     assert "2 minutes" in replies[-2]
     assert "2 minutes" in replies[-1]

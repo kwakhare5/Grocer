@@ -63,6 +63,9 @@ async def local_app(request: pytest.FixtureRequest):
                 token_handler, message_transport = handler, None
             if callable(token_handler):
                 oauth_settings["token_encryption_key"] = TOKEN_KEY
+            address_transport = getattr(message_transport, "address_transport", None)
+            if address_transport is not None:
+                await app_pool.execute(Path("db/local-shopping.sql").read_text(encoding="utf-8"))
             app = create_app(
                 Settings(
                     whatsapp_number="15550000000",
@@ -74,6 +77,7 @@ async def local_app(request: pytest.FixtureRequest):
                 ),
                 app_pool,
                 whatsapp_transport=message_transport,
+                **({"address_transport": address_transport} if address_transport else {}),
                 token_transport=httpx.MockTransport(token_handler) if callable(token_handler) else None,
             )
             async with httpx.AsyncClient(
@@ -97,9 +101,10 @@ async def start(client: httpx.AsyncClient) -> str:
 
 
 async def deliver(
-    client: httpx.AsyncClient, sender: str, text: str, *, event: str = "wamid.local"
+    client: httpx.AsyncClient, sender: str, text: str, *, event: str = "wamid.local",
+    phone_number_id: str = "123456789",
 ) -> httpx.Response:
-    value = {"metadata": {"phone_number_id": "123456789"}, "messages": [{"id": event, "from": sender, "type": "text", "text": {"body": text}}]}
+    value = {"metadata": {"phone_number_id": phone_number_id}, "messages": [{"id": event, "from": sender, "type": "text", "text": {"body": text}}]}
     payload = {"object": "whatsapp_business_account", "entry": [{"changes": [{"value": value}]}]}
     raw = json.dumps(payload).encode()
     digest = hmac.new(APP_SECRET.encode(), raw, hashlib.sha256).hexdigest()
@@ -401,3 +406,363 @@ async def test_preview_webhook_wakes_the_worker(local_app):
     assert (await deliver(client, PHONE, command)).status_code == 200
     assert await pool.fetchval("SELECT outcome FROM connect_outbound") == "sent"
     assert (await process(client))["sent"] == 0
+
+@pytest.mark.asyncio
+async def test_local_shopping_storage_scopes_state_and_deduplicates_events(local_app):
+    _, pool = local_app
+    await pool.execute(Path("db/local-shopping.sql").read_text(encoding="utf-8"))
+    sender = bytes.fromhex("11" * 32)
+    other_sender = bytes.fromhex("22" * 32)
+    key = Fernet(TOKEN_KEY.encode())
+    default = key.encrypt(b"synthetic-address-id")
+    message = key.encrypt(b"find milk")
+
+    with pytest.raises(asyncpg.ForeignKeyViolationError):
+        await pool.execute(
+            "INSERT INTO shopping_state (sender_hash, encrypted_default_address) VALUES ($1, $2)",
+            sender, default,
+        )
+
+    await pool.executemany(
+        "INSERT INTO swiggy_connections VALUES ($1, $2, now() + interval '1 hour')",
+        [(sender, key.encrypt(b"local-demo-token")), (other_sender, key.encrypt(b"local-demo-token"))],
+    )
+    await pool.execute(
+        "INSERT INTO shopping_state (sender_hash, encrypted_default_address) VALUES ($1, $2)",
+        sender, default,
+    )
+    stored = await pool.fetchval(
+        "SELECT encrypted_default_address FROM shopping_state WHERE sender_hash = $1", sender,
+    )
+    assert stored != b"synthetic-address-id"
+    assert key.decrypt(stored) == b"synthetic-address-id"
+    assert await pool.fetchval(
+        "SELECT encrypted_default_address FROM shopping_state WHERE sender_hash = $1", other_sender,
+    ) is None
+
+    await pool.execute(
+        """
+        UPDATE shopping_state SET encrypted_session = $2, session_saved_at = now(),
+            session_expires_at = now() + interval '24 hours' WHERE sender_hash = $1
+        """,
+        sender, key.encrypt(b"one-time-address-id"),
+    )
+    assert await pool.fetchval(
+        "SELECT encrypted_default_address FROM shopping_state WHERE sender_hash = $1", sender,
+    ) == default
+
+    with pytest.raises(asyncpg.CheckViolationError):
+        await pool.execute(
+            "UPDATE shopping_state SET session_expires_at = now() + interval '25 hours'"
+        )
+
+    insert = """
+        INSERT INTO shopping_inbox (event_id, sender_hash, encrypted_message)
+        VALUES ($1, $2, $3) ON CONFLICT (event_id) DO NOTHING RETURNING received_at, expires_at
+    """
+    first = await pool.fetchrow(insert, "wamid.synthetic", sender, message)
+    assert (first["expires_at"] - first["received_at"]).total_seconds() == 86400
+    assert await pool.fetchrow(insert, "wamid.synthetic", sender, message) is None
+
+    with pytest.raises(asyncpg.CheckViolationError):
+        await pool.execute(
+            """
+            INSERT INTO shopping_inbox (event_id, sender_hash, encrypted_message, expires_at)
+            VALUES ($1, $2, $3, now() + interval '25 hours')
+            """,
+            "wamid.too-long", sender, message,
+        )
+
+    await pool.execute("DELETE FROM swiggy_connections WHERE sender_hash = $1", sender)
+    assert await pool.fetchval("SELECT count(*) FROM shopping_state") == 0
+    assert await pool.fetchval("SELECT count(*) FROM shopping_inbox") == 0
+    assert await pool.fetchval(
+        "SELECT count(*) FROM swiggy_connections WHERE sender_hash = $1", other_sender,
+    ) == 1
+
+
+class AddressPreview(httpx.AsyncBaseTransport):
+    def __init__(self) -> None:
+        self.texts: list[str] = []
+        self.saved = [("home-id", "Home"), ("work-id", "Work")]
+        self.calls: list[str] = []
+        self.address_status = 200
+        self.product_status = 200
+        self.search_calls: list[tuple[str, str]] = []
+        self.address_transport = httpx.MockTransport(self.get_addresses)
+
+    def get_addresses(self, request: httpx.Request) -> httpx.Response:
+        if str(request.url) == "https://mcp.swiggy.com/auth/token":
+            self.calls.append("refresh")
+            assert json.loads(request.content) == {
+                "grant_type": "refresh_token",
+                "refresh_token": "synthetic-refresh",
+            }
+            return httpx.Response(200, json={
+                "access_token": "refreshed-access",
+                "refresh_token": "rotated-refresh",
+                "token_type": "Bearer",
+                "expires_in": 3600,
+            })
+        assert str(request.url) == "https://mcp.swiggy.com/im"
+        self.calls.append(request.headers["Authorization"])
+        if self.address_status != 200:
+            return httpx.Response(self.address_status, json={"providerDetail": "private failure"})
+        if self.calls[-1] == "Bearer synthetic-access" and "refresh" not in self.calls:
+            return httpx.Response(401)
+        assert self.calls[-1] == "Bearer refreshed-access"
+        body = json.loads(request.content)
+        assert body["method"] == "tools/call"
+        if body["params"]["name"] == "search_products":
+            return self.search_products(body["params"]["arguments"])
+        assert body["params"]["name"] == "get_addresses"
+        return httpx.Response(200, json={"jsonrpc": "2.0", "id": 1, "result": {
+            "structuredContent": {"success": True, "data": {
+                "addresses": [
+                    {"id": address_id, "addressLine": "private test street", "addressTag": label}
+                    for address_id, label in self.saved
+                ],
+                "pagination": {"total": len(self.saved), "hasMore": False},
+            }},
+        }})
+
+    def search_products(self, args: dict[str, str]) -> httpx.Response:
+        address, query = args["addressId"], args["query"]
+        assert address in {"home-id", "work-id"}
+        self.search_calls.append((address, query))
+        if self.product_status != 200:
+            return httpx.Response(self.product_status, json={"detail": "private stock system failure"})
+
+        def product(name: str, sku: str, pack: str, price: int, available: bool = True):
+            return {"displayName": name, "brand": "Farm", "inStock": available, "isAvail": True,
+                    "variations": [{"spinId": "spin-" + sku, "skuId": sku, "quantityDescription": pack,
+                                    "displayName": name, "price": {"offerPrice": price},
+                                    "isInStockAndAvailable": available}]}
+
+        products = []
+        if query.startswith("milk"):
+            products = [product("Milk", "milk-1", "1 L", 60 if address == "home-id" else 65),
+                        product("Milk", "milk-500", "500 ml", 35)]
+        if query == "eggs":
+            products = [product("Eggs", "eggs-6", "6 pcs", 80, available=address == "home-id"),
+                        product("Eggs", "eggs-12", "12 pcs", 150)]
+        return httpx.Response(200, json={"jsonrpc": "2.0", "id": 1, "result": {
+            "structuredContent": {"success": True, "data": {"products": products, "nextOffset": ""}},
+        }})
+
+    async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+        payload = json.loads(request.content)
+        assert payload["to"] == PHONE
+        self.texts.append(payload["text"]["body"])
+        return httpx.Response(200, json={"messages": [{"id": "wamid.ack"}]})
+
+
+ADDRESS_PREVIEW = AddressPreview()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("local_app", [(exchange, ADDRESS_PREVIEW)], indirect=True)
+async def test_saved_address_through_signed_whatsapp_and_worker(local_app):
+    client, pool = local_app
+    command = await start(client)
+    await deliver(client, PHONE, command)
+    await process(client)
+    [state] = parse_qs(urlsplit(ADDRESS_PREVIEW.texts[-1].split()[-1]).query)["state"]
+    assert (await client.get("/", params={"state": state, "code": "valid"})).status_code == 200
+    await process(client)
+
+    async def chat(message: str, event: str) -> str:
+        assert (await deliver(client, PHONE, message, event=event)).status_code == 200
+        await process(client)
+        return ADDRESS_PREVIEW.texts[-1]
+
+    choices = await chat("address", "wamid.options")
+    assert "1. Home" in choices and "2. Work" in choices
+    assert ADDRESS_PREVIEW.calls == ["Bearer synthetic-access", "refresh", "Bearer refreshed-access"]
+    assert "private test street" not in choices
+    assert "default is Home" in await chat("1", "wamid.home")
+    count = len(ADDRESS_PREVIEW.texts)
+    await chat("1", "wamid.home")
+    assert len(ADDRESS_PREVIEW.texts) == count
+    assert "Using Home" in await chat("address", "wamid.return")
+    ADDRESS_PREVIEW.address_status = 429
+    try:
+        failure = await chat("address", "wamid.provider-busy")
+        assert "couldn’t check your saved addresses" in failure
+        assert "private failure" not in failure
+    finally:
+        ADDRESS_PREVIEW.address_status = 200
+    assert "Using Home" in await chat("address", "wamid.after-failure")
+    assert "2. Work" in await chat("change address", "wamid.change")
+    assert "Using Work for this shop" in await chat("2", "wamid.work")
+    assert "Using Work" in await chat("address", "wamid.active")
+    await pool.execute(
+        """
+        UPDATE shopping_state SET session_saved_at = now() - interval '2 hours',
+            session_expires_at = now() - interval '1 hour'
+        """
+    )
+    await pool.execute(
+        """
+        UPDATE shopping_inbox SET received_at = now() - interval '2 hours',
+            expires_at = now() - interval '1 hour' WHERE event_id = 'wamid.work'
+        """
+    )
+    assert "Using Home" in await chat("address", "wamid.expired")
+    assert await pool.fetchval("SELECT encrypted_session FROM shopping_state") is None
+    assert not await pool.fetchval("SELECT true FROM shopping_inbox WHERE event_id = 'wamid.work'")
+    ADDRESS_PREVIEW.saved = []
+    assert "add a delivery address in Swiggy" in await chat("address", "wamid.no-address")
+    ADDRESS_PREVIEW.saved = [("other-id", "Other")]
+    assert "Using Other" in await chat("address", "wamid.only-address")
+
+PRODUCT_PREVIEW = AddressPreview()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("local_app", [(exchange, PRODUCT_PREVIEW)], indirect=True)
+async def test_search_resumes_after_selection_and_rechecks_exact_packs(local_app):
+    client, _ = local_app
+    command = await start(client)
+    await deliver(client, PHONE, command)
+    await process(client)
+    [state] = parse_qs(urlsplit(PRODUCT_PREVIEW.texts[-1].split()[-1]).query)["state"]
+    assert (await client.get("/", params={"state": state, "code": "valid"})).status_code == 200
+    await process(client)
+
+    async def chat(message: str) -> str:
+        count = len(PRODUCT_PREVIEW.texts)
+        assert (await deliver(client, PHONE, message, event=f"wamid.search-{count}")).status_code == 200
+        await process(client)
+        assert len(PRODUCT_PREVIEW.texts) == count + 1
+        return PRODUCT_PREVIEW.texts[-1]
+
+    assert "What product" in await chat("find")
+    assert "1. Home" in await chat("find milk")
+    assert PRODUCT_PREVIEW.search_calls == []
+    first = await chat("1")
+    assert all(value in first for value in ("Home", "Farm", "Milk", "1 L", "₹60"))
+    assert "500 ml" in await chat("more options")
+    assert "on your list" in await chat("keep")
+    assert "6 pcs" in await chat("find eggs")
+    assert "on your list" in await chat("keep")
+
+    alternative = await chat("find milk 2 L")
+    assert "alternative" in alternative.lower() and "1 L" in alternative
+    assert "No available match" in await chat("find dragonfruit")
+    PRODUCT_PREVIEW.product_status = 429
+    try:
+        failure = await chat("find milk")
+        assert "couldn’t check stock or prices" in failure
+        assert "private stock" not in failure
+    finally:
+        PRODUCT_PREVIEW.product_status = 200
+    assert "2. Work" in await chat("Change Address")
+    PRODUCT_PREVIEW.product_status = 429
+    try:
+        uncertain = await chat("Use 2")
+        assert "Using Work" in uncertain and "couldn’t recheck" in uncertain
+        assert "unavailable here" not in uncertain
+    finally:
+        PRODUCT_PREVIEW.product_status = 200
+    recheck = await chat("address")
+    assert all(value in recheck for value in ("Work", "Milk", "₹60", "₹65", "Eggs", "unavailable"))
+    assert "12 pcs" not in recheck
+    assert "Search first" in await chat("keep 1")
+    assert ("work-id", "milk") in PRODUCT_PREVIEW.search_calls
+    assert ("work-id", "eggs") in PRODUCT_PREVIEW.search_calls
+    assert "Work" in await chat("change address")
+    back = await chat("1")
+    assert "available again" in back
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("local_app", [(exchange, AddressPreview())], indirect=True)
+async def test_native_preview_admits_only_test_sender_and_shopper(local_app):
+    from grocer_backend.app import Settings, create_app
+
+    _, pool = local_app
+    other = "916000000002"
+    settings = {
+        "whatsapp_number": "15550000000",
+        "app_secret": APP_SECRET,
+        "connect_secret": "local-connect-signing-secret",
+        "job_secret": JOB_SECRET,
+        "verify_token": "local-webhook-verification",
+        "verify_database_tls": True,
+        "swiggy_client_id": "local-swiggy-client",
+        "token_encryption_key": TOKEN_KEY,
+        "whatsapp_access_token": "local-meta-token",
+        "whatsapp_phone_number_id": "123456789",
+    }
+
+    def sender_hash(number: str) -> bytes:
+        return hmac.digest(
+            settings["connect_secret"].encode(), f"sender:{number}".encode(), hashlib.sha256,
+        )
+
+    encryption = Fernet(TOKEN_KEY.encode())
+    await pool.executemany(
+        "INSERT INTO swiggy_connections VALUES ($1, $2, now() + interval '1 hour')",
+        [(sender_hash(number), encryption.encrypt(b"never used")) for number in (PHONE, other)],
+    )
+    await pool.execute(
+        "INSERT INTO shopping_inbox (event_id, sender_hash, encrypted_message) VALUES ($1, $2, $3)",
+        "wamid.older-tester", sender_hash(other), encryption.encrypt(b"never used"),
+    )
+    with pytest.raises(ValueError, match="one tester"):
+        Settings(**settings, preview_shopping_enabled=True)
+    with pytest.raises(ValueError, match="verified DB TLS"):
+        Settings(
+            **(settings | {"verify_database_tls": False}), preview_shopping_enabled=True,
+            preview_shopper_number=PHONE,
+        )
+
+    off = create_app(Settings(**settings, preview_shopper_number=PHONE), pool)
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=off), base_url="http://test") as client:
+        assert (await deliver(client, PHONE, "find milk", event="wamid.disabled")).status_code == 200
+    assert await pool.fetchval("SELECT count(*) FROM shopping_inbox") == 1
+
+    on = create_app(Settings(**settings, preview_shopping_enabled=True, preview_shopper_number=PHONE), pool)
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=on), base_url="http://test") as client:
+        assert (await deliver(client, other, "find milk", event="wamid.other")).status_code == 200
+        assert (await deliver(
+            client, PHONE, "find milk", event="wamid.wrong-meta", phone_number_id="111111111",
+        )).status_code == 200
+        assert await process(client) == {"verified": 0, "rejected": 0, "sent": 0, "unconfirmed": 0}
+        assert await pool.fetchval("SELECT count(*) FROM shopping_inbox WHERE processed_at IS NULL") == 1
+        assert (await deliver(client, PHONE, "find milk", event="wamid.allowed")).status_code == 200
+    assert await pool.fetchval("SELECT count(*) FROM shopping_inbox") == 2
+    assert await pool.fetchval(
+        "SELECT sender_hash FROM shopping_inbox WHERE event_id = 'wamid.allowed'",
+    ) == sender_hash(PHONE)
+
+    calls = []
+    replies = []
+
+    def swiggy(request: httpx.Request) -> httpx.Response:
+        calls.append(json.loads(request.content)["params"]["name"])
+        return httpx.Response(429, headers={"Retry-After": "120"})
+
+    def whatsapp(request: httpx.Request) -> httpx.Response:
+        replies.append(json.loads(request.content)["text"]["body"])
+        return httpx.Response(200, json={"messages": [{"id": "wamid.reply"}]})
+
+    tokens = {
+        "access_token": "synthetic-access", "refresh_token": "synthetic-refresh",
+        "token_type": "Bearer", "expires_in": 3600,
+    }
+    await pool.execute(
+        "UPDATE swiggy_connections SET encrypted_tokens = $2 WHERE sender_hash = $1",
+        sender_hash(PHONE), encryption.encrypt(json.dumps(tokens).encode()),
+    )
+    limited = create_app(
+        Settings(**settings, preview_shopping_enabled=True, preview_shopper_number=PHONE),
+        pool, address_transport=httpx.MockTransport(swiggy), whatsapp_transport=httpx.MockTransport(whatsapp),
+    )
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=limited), base_url="http://test") as client:
+        await process(client)
+        assert (await deliver(client, PHONE, "address", event="wamid.too-soon")).status_code == 200
+        await process(client)
+    assert calls == ["get_addresses"]
+    assert "2 minutes" in replies[-2]
+    assert "2 minutes" in replies[-1]

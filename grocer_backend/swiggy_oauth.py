@@ -80,6 +80,12 @@ class TokenResponse(BaseModel):
     expires_in: int = Field(gt=0, le=2_147_483_647)
 
 
+async def lock_shopper_connection(connection: asyncpg.Connection, sender_hash: bytes) -> None:
+    # Acquire before OAuth or connection row locks. Both writers use the same order.
+    key = int.from_bytes(sender_hash[:4], "big", signed=True)
+    await connection.execute("SELECT pg_advisory_xact_lock(638541072, $1)", key)
+
+
 class SwiggyCallback:
     def __init__(
         self,
@@ -130,6 +136,7 @@ class SwiggyCallback:
 
         encrypted = self._encryption.encrypt(tokens.model_dump_json().encode())
         async with self._pool.acquire() as connection, connection.transaction():
+            await lock_shopper_connection(connection, sender)
             # Serialize with a newer sign-in for the same sender. An older exchange
             # that finishes later must not overwrite the shopper's new connection.
             current = await connection.fetchval(

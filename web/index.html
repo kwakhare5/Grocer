@@ -5,12 +5,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Connect Swiggy and shop for groceries in a WhatsApp chat with Grocer.">
   <title>Grocer — groceries, in your chat</title>
+  <link rel="icon" href="/assets/logo-mark.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/assets/connect.css">
   <script src="/assets/connect.js" defer></script>
 </head>
 <body>
   <header class="site-header wrap">
-    <a class="brand" href="/" aria-label="Grocer home"><span class="brand-mark" aria-hidden="true">g<span>.</span></span> grocer</a>
+    <a class="brand" href="/" aria-label="Grocer home"><img class="brand-mark" src="/assets/logo-mark.svg" alt="" width="34" height="34"> <span>Grocer</span></a>
     <a class="header-link" href="#connect">Connect Swiggy <span aria-hidden="true">↗</span></a>
   </header>
 
@@ -18,51 +19,51 @@
     <section class="hero wrap" aria-labelledby="hero-title">
       <div class="hero-copy">
         <p class="eyebrow"><span class="eyebrow-dot"></span> SWIGGY INSTAMART</p>
-        <h1 id="hero-title">Shop for groceries <em>in WhatsApp.</em></h1>
-        <p class="intro">Meet Grocer. Shop Swiggy Instamart right from your WhatsApp chat, one message at a time.</p>
-        <a class="primary-link" href="#connect">Get started <span aria-hidden="true">↗</span></a>
+        <h1 id="hero-title">Shop for groceries <span class="hero-accent">in WhatsApp.</span></h1>
+        <p class="intro">Grocer brings Swiggy Instamart to WhatsApp. Connect your account to get started.</p>
+        <a class="primary-link" href="#connect">Connect Swiggy <span aria-hidden="true">↗</span></a>
       </div>
-      <div class="chat-scene" aria-label="An illustration of a grocery conversation">
-        <div class="scene-label">SAMPLE CONVERSATION <span aria-hidden="true">✳</span></div>
-        <div class="chat-card" aria-hidden="true">
-          <div class="chat-header"><span class="chat-avatar">g.</span><span><strong>Grocer</strong><small>Your grocery companion</small></span><span class="chat-sparkle">✳</span></div>
-          <div class="chat-body">
-            <div class="message message-out">We’re out of milk and eggs 🥛</div>
-            <div class="message message-in">Got it! Let’s find what you need.</div>
-            <div class="list-card"><span>YOUR LIST</span><p>🥛 &nbsp; Milk</p><p>🥚 &nbsp; Eggs</p><small>Made for your everyday</small></div>
-            <div class="chat-input">Message Grocer <span>↗</span></div>
+      <div class="phone-stage" aria-hidden="true">
+        <div class="phone-frame">
+          <div class="phone-screen">
+            <span class="phone-camera"></span>
+            <div class="phone-content">
+              <img class="phone-logo" src="/assets/logo-mark.svg" alt="" width="56" height="56">
+              <span class="phone-name">Grocer</span>
+              <p class="phone-caption">Your grocery shop.<br>One WhatsApp chat.</p>
+            </div>
+            <span class="phone-home"></span>
           </div>
         </div>
       </div>
     </section>
 
-    <section class="how-section" aria-labelledby="how-title">
-      <div class="wrap how-layout">
-        <div><p class="eyebrow">HOW IT WORKS</p><h2 id="how-title">From grocery list to delivery.</h2></div>
-        <div class="steps">
-          <article><span class="step-number">01</span><h3>Just say what you need</h3><p>Search for groceries and put together your cart in a conversation.</p></article>
-          <article><span class="step-number">02</span><h3>Take a look before you pay</h3><p>Review your cart and total. You decide when to approve an order and pay.</p></article>
-          <article><span class="step-number">03</span><h3>Keep your details yours</h3><p>Grocer is designed to check your WhatsApp number before sending a Swiggy sign-in link.</p></article>
-        </div>
-      </div>
-    </section>
-
-    <section class="connect-section wrap" id="connect" aria-labelledby="connect-title">
-      <div class="connect-copy"><p class="eyebrow">CONNECT YOUR ACCOUNT</p><h2 id="connect-title">Start in WhatsApp.</h2><p>Enter your WhatsApp number to start. This preview opens a chat for the number check.</p></div>
+    <section class="connect-section wrap" id="connect" aria-labelledby="connect-title" tabindex="-1">
+      <div class="connect-copy"><p class="eyebrow">CONNECT YOUR ACCOUNT</p><h2 id="connect-title">Start in WhatsApp.</h2><p>Grocer will send your Swiggy sign-in link to this chat after you verify your number.</p></div>
       <div class="connect-card">
         <h3>Connect Swiggy</h3>
-        <p>Use the number you use on WhatsApp.</p>
         <form id="connect-form" method="post" action="/api/connect/start" novalidate>
           <label for="phone">WhatsApp number</label>
           <div class="phone-field"><span aria-hidden="true">+91</span><input id="phone" name="phone" type="tel" inputmode="numeric" autocomplete="tel-national" maxlength="10" placeholder="10-digit mobile number" aria-describedby="phone-help form-error" required></div>
-          <p class="field-help" id="phone-help">Enter your 10-digit Indian mobile number.</p>
+          <p class="field-help" id="phone-help">Enter your 10-digit Indian mobile number. +91 is already included.</p>
           <p class="form-error" id="form-error" role="alert"></p>
           <button type="submit">Continue to WhatsApp <span aria-hidden="true">↗</span></button>
-          <p class="form-note">The local preview stops after checking your WhatsApp number.</p>
+          <p class="form-note">Send the prefilled message and wait for Grocer to reply.</p>
         </form>
       </div>
     </section>
+
+    <section class="how-section" aria-labelledby="how-title">
+      <div class="wrap how-layout">
+        <div><p class="eyebrow">HOW IT WORKS</p><h2 id="how-title">How to connect Swiggy.</h2></div>
+        <div class="steps">
+          <article><span class="step-number">01</span><h3>Open WhatsApp</h3><p>Enter your WhatsApp number and continue to the chat.</p></article>
+          <article><span class="step-number">02</span><h3>Send the message</h3><p>Send the message we fill in for you so Grocer can verify your number.</p></article>
+          <article><span class="step-number">03</span><h3>Sign in to Swiggy</h3><p>Open the sign-in link Grocer sends you, then return to the WhatsApp chat.</p></article>
+        </div>
+      </div>
+    </section>
   </main>
-  <footer class="site-footer wrap"><a class="brand" href="/">grocer<span class="footer-dot">.</span></a></footer>
+  <footer class="site-footer wrap"><a class="brand" href="/"><img class="brand-mark" src="/assets/logo-mark.svg" alt="" width="34" height="34"> <span>Grocer</span></a></footer>
 </body>
 </html>

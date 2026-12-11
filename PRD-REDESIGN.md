@@ -4,15 +4,30 @@
 
 Grocer lets regular Swiggy Instamart shoppers build, pay for, and track a grocery order in English over WhatsApp. It makes repeat grocery shopping easier by preserving what the shopper asked for and making reordering simple. The full scope ships together. Start with a small invite list after the first verified order and expand toward 35 users based on actual pilot results.
 
+## Keep shopping easy
+
+Across the website, WhatsApp, and the backend, use sensible defaults and carry forward choices shoppers have already made. Show the choice and make it easy to change. Ask only when Grocer cannot make useful progress safely, or when the shopper needs to give approval or consent.
+
+## Landing page preview
+
+Give Karan one stable, bookmarkable Vercel URL to start Swiggy Connect independently. The hero says that Grocer brings Instamart shopping to WhatsApp and gives **Connect Swiggy** the main action. Keep Grocer's original logo, blue and white palette, Fraunces, and Golos Text. Use [21st.dev](https://21st.dev/) as inspiration for a hero that puts the product in view.
+
+For this version, use a static phone visual and show the steps to connect. Defer the shopping conversation demo until the full project is complete. Then have the messages animate automatically, with a readable static view for people who prefer reduced motion.
+
+The connection form opens WhatsApp with the existing prefilled message. The shopper sends it to receive their personal sign-in link. The existing allowlisted Swiggy callback remains at `https://grocerr.vercel.app/`. Keep the preview entry separate from the current production landing. Shopper-facing errors should explain how to retry the connection without exposing account details or sign-in codes.
+
 ## Connect and manage addresses
 
+- The website explains what Grocer does and starts Swiggy Connect. Shopping and account management happen in WhatsApp.
+
 - Connect the shopper's own Swiggy account through the allowlisted Grocer Vercel URL. Refresh the session when possible, otherwise offer a new connect link.
+- Remember the shopper's chosen default delivery address in Grocer and name it when shopping starts. If there is no usable default, use the only saved address if there is one. If several remain, ask once and remember the choice. If there are none, direct the shopper to add one in Swiggy until address management is available in Grocer. An address switch applies to the current shop unless the shopper asks to make it the default.
 - List, select, add, and delete saved addresses. Explain that changing an existing address requires adding a new one and then deleting the old one.
 - When the address changes, preserve the intended list, recheck stock and prices, and show the differences. Ask before replacing any item.
 
 ## Shop and reorder
 
-- Search by product and pack size. Show live price and availability for the selected address.
+- Search by product and pack size. Lead with the most relevant available result when the request is broad. If the requested product or pack has no confirmed match, say so and show the best available alternative as an option. Show the brand, pack size, and live price for the selected address. Offer more options on request. If there is too little information to search, ask one focused question. A search suggestion never changes the intended list or cart by itself.
 - Add, remove, change quantities, and clear the cart. Read the current cart before writing because the update replaces the full cart. If an outside edit is detected during the flow, pause and show the latest cart before overwriting anything.
 - Show items, quantities, delivery address, all fees, and the full total before asking for approval.
 - Let shoppers look up past orders and build a cart from past orders or Swiggy's frequently ordered items. Verify current prices and availability.

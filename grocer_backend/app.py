@@ -7,7 +7,7 @@ import re
 import ssl
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Annotated
 
@@ -24,6 +24,7 @@ from fastapi.responses import (
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
+from grocer_backend.addresses import AddressMessage, AddressWorker, is_shopping_message
 from grocer_backend.connect import Connect, ConnectAttempt
 from grocer_backend.swiggy_oauth import (
     OAuthExchangeFailed,
@@ -54,6 +55,8 @@ class Settings:
     whatsapp_access_token: str = ""
     whatsapp_phone_number_id: str = ""
     process_connect_after_webhook: bool = False
+    preview_shopping_enabled: bool = False
+    preview_shopper_number: str = field(default="", repr=False)
 
     def __post_init__(self) -> None:
         if not re.fullmatch(r"[1-9][0-9]{7,14}", self.whatsapp_number):
@@ -69,6 +72,11 @@ class Settings:
             self.token_encryption_key, self.swiggy_client_id,
         )):
             raise ValueError("Set both WhatsApp credentials, the Swiggy client ID, and encryption.")
+        if self.preview_shopping_enabled and (
+            not self.whatsapp_phone_number_id or not self.verify_database_tls
+            or not PHONE.fullmatch(self.preview_shopper_number)
+        ):
+            raise ValueError("Preview shopping requires a Meta test sender, verified DB TLS, and one tester.")
 
 
 class StrictModel(BaseModel):
@@ -121,10 +129,12 @@ async def webhook_body(request: Request) -> bytes:
     return bytes(body)
 
 
-def connect_attempts(envelope: WhatsAppEnvelope, phone_number_id: str) -> list[ConnectAttempt]:
+def verified_text_messages(
+    envelope: WhatsAppEnvelope, phone_number_id: str
+) -> list[tuple[str, str, str]]:
     if envelope.object != "whatsapp_business_account":
         return []
-    attempts: list[ConnectAttempt] = []
+    messages: list[tuple[str, str, str]] = []
     for entry in envelope.entry:
         for change in entry.changes:
             metadata = change.value.metadata
@@ -133,10 +143,9 @@ def connect_attempts(envelope: WhatsAppEnvelope, phone_number_id: str) -> list[C
             for message in change.value.messages:
                 if message.type != "text" or message.text is None:
                     continue
-                match = CONNECT_COMMAND.fullmatch(message.text.body.strip())
-                if match and PHONE.fullmatch(message.sender):
-                    attempts.append(ConnectAttempt(message.id, message.sender, match[1]))
-    return attempts
+                if PHONE.fullmatch(message.sender):
+                    messages.append((message.id, message.sender, message.text.body.strip()))
+    return messages
 
 
 def callback_page(message: str, status: int) -> HTMLResponse:
@@ -163,6 +172,7 @@ def create_app(
     *,
     token_transport: httpx.AsyncBaseTransport | None = None,
     whatsapp_transport: httpx.AsyncBaseTransport | None = None,
+    address_transport: httpx.AsyncBaseTransport | None = None,
 ) -> FastAPI:
     encryption = Fernet(settings.token_encryption_key.encode()) if settings.token_encryption_key else None
 
@@ -187,13 +197,25 @@ def create_app(
     def make_connect(db: asyncpg.Pool) -> Connect:
         return Connect(db, settings.connect_secret, settings.swiggy_client_id, reply_encryption)
 
+    def make_addresses(db: asyncpg.Pool | None) -> AddressWorker | None:
+        enabled = settings.preview_shopping_enabled or address_transport is not None
+        if not enabled or db is None or reply_encryption is None:
+            return None
+        return AddressWorker(
+            db, settings.connect_secret, reply_encryption,
+            SwiggyAuthorization(settings.swiggy_client_id, settings.connect_secret),
+            address_transport,
+            preview_shopper=settings.preview_shopper_number if settings.preview_shopping_enabled else None,
+        )
+
+    addresses = make_addresses(pool)
     callback = make_callback(pool)
     connect = make_connect(pool) if pool is not None else None
     delivery = make_delivery(pool)
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
-        nonlocal connect, callback, delivery
+        nonlocal connect, callback, delivery, addresses
         if pool is not None:
             yield
             return
@@ -201,8 +223,17 @@ def create_app(
         async with asyncpg.create_pool(
             settings.database_url, min_size=1, max_size=5, ssl=db_tls
         ) as live_pool:
+            if settings.preview_shopping_enabled and not await live_pool.fetchval(
+                """
+                SELECT current_schema() = 'grocer_preview'
+                    AND to_regclass('grocer_preview.shopping_state') IS NOT NULL
+                    AND to_regclass('grocer_preview.shopping_inbox') IS NOT NULL
+                """
+            ):
+                raise RuntimeError("Apply the reviewed shopping migration to the preview schema first.")
             connect = make_connect(live_pool)
             delivery = make_delivery(live_pool)
+            addresses = make_addresses(live_pool)
             callback = make_callback(live_pool)
             try:
                 yield
@@ -210,6 +241,7 @@ def create_app(
                 connect = None
                 callback = None
                 delivery = None
+                addresses = None
 
     def store() -> Connect:
         if connect is None:
@@ -218,6 +250,8 @@ def create_app(
 
     async def run_connect_queue() -> dict[str, int | list[str]]:
         result = await store().process_pending()
+        if addresses is not None:
+            await addresses.process_pending()
         if delivery is not None:
             result.update(await delivery.deliver_pending())
         return result
@@ -286,11 +320,20 @@ def create_app(
             envelope = WhatsAppEnvelope.model_validate_json(body)
         except ValidationError as exc:
             raise HTTPException(status_code=400, detail="Webhook payload invalid.") from exc
-        attempts = connect_attempts(envelope, settings.whatsapp_phone_number_id)
+        attempts = []
+        address_messages = []
+        for event_id, sender, text in verified_text_messages(envelope, settings.whatsapp_phone_number_id):
+            match = CONNECT_COMMAND.fullmatch(text)
+            if match:
+                attempts.append(ConnectAttempt(event_id, sender, match[1]))
+            elif addresses is not None and addresses.accepts(sender) and is_shopping_message(text.lower()):
+                address_messages.append(AddressMessage(event_id, sender, text))
         if attempts:
             await store().save(attempts)
-            if settings.process_connect_after_webhook and delivery is not None:
-                background.add_task(run_connect_queue)
+        if addresses is not None and address_messages:
+            await addresses.save(address_messages)
+        if (attempts or address_messages) and settings.process_connect_after_webhook and delivery is not None:
+            background.add_task(run_connect_queue)
         return {"accepted": True}
 
     @app.post("/internal/connect/process")
@@ -321,5 +364,7 @@ def create_from_env() -> FastAPI:
             whatsapp_access_token=os.environ.get("WHATSAPP_ACCESS_TOKEN", ""),
             whatsapp_phone_number_id=os.environ.get("WHATSAPP_PHONE_NUMBER_ID", ""),
             process_connect_after_webhook=os.environ.get("GROCER_PREVIEW_AUTO_PROCESS") == "true",
+            preview_shopping_enabled=os.environ.get("GROCER_PREVIEW_SHOPPING_ENABLED") == "true",
+            preview_shopper_number=os.environ.get("GROCER_PREVIEW_SHOPPER_NUMBER", "").removeprefix("+"),
         )
     )

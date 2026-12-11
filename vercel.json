@@ -1,0 +1,22 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "buildCommand": "",
+  "outputDirectory": "web",
+  "rewrites": [
+    {
+      "source": "/api/connect/start",
+      "destination": "https://grocer-redesign-preview.onrender.com/api/connect/start",
+      "missing": [
+        {
+          "type": "host",
+          "value": "^grocerr\\.vercel\\.app$"
+        }
+      ]
+    },
+    {
+      "source": "/assets/:path*",
+      "destination": "/:path*"
+    }
+  ]
+}

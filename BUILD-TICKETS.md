@@ -13,6 +13,21 @@ Status: approved by Karan on 2026-12-08. All tickets belong to one release. Each
 | 7 | Delete data and get help | 4, 5, 6 | Enforce 24-hour retention and the active-order deletion exception. Prepare a report for the shopper to send and give an honest unsupported reply where needed. |
 | 8 | Prove and open the invite pilot | 1–7 | Record end-to-end results, provider access, free-tier headroom, and cold-start/recovery proof. Karan completes the first real order before invites. |
 
+## Ticket 2 first slice — approved build order
+
+1. **Website handoff (implemented locally).** Make the existing Connect action the clear next step and explain that shopping continues in WhatsApp. Keep the restored Grocer branding and existing connection flow.
+2. **Remember the delivery choice (tested locally).** Verify the default against the shopper's live saved addresses. Cover no address, a single address, multiple addresses with no valid default, a returning shopper, and a one-time switch in local tests.
+3. **Show the best live match (tested locally).** Use the selected address for stock and price. Cover a specific match, a broad request, a labeled alternative, no useful result, and a provider failure. Resume the original search after address selection. Keep result suggestions separate from draft choices and cart writes.
+4. **Recheck after an address change (tested locally).** Keep the intended list, clear results tied to the old address, and show confirmed availability and price changes. Ask before replacing an item. Verify with synthetic WhatsApp events, disposable PostgreSQL, and scripted provider responses.
+
+Adding and deleting addresses remains in the release scope and follows this slice. Cart edits follow under ticket 3. Live search proof follows verified live Swiggy sign-in and separate approval to use the live account. Checkout stays locked during development.
+
+### Saved-address storage (tested on disposable PostgreSQL)
+
+- Add a shopping state record keyed by the existing verified shopper ID. Keep the default Swiggy address reference encrypted. Use Swiggy to check that it still exists and read the current label. Keep full address details out of stored shopping state. Clear the default on disconnect or data deletion.
+- Persist verified shopping events once before acknowledging them. Encrypt pending shopper text and any temporary choice or draft data, and expire it within 24 hours. Reuse the existing WhatsApp delivery path for replies. A one-time switch updates the current shop without changing the default.
+- The approved schema lives in `db/local-shopping.sql` and is applied by the shopping storage test. The local WhatsApp worker encrypts shopping data and purges expired rows at each worker run. Hosted schema changes and live provider use require separate approval.
+
 ## How we verify behavior
 
 Use a few representative tests for each durable rule. Add a new case when it catches a different broken rule or reproduces a discovered bug.
@@ -22,4 +37,22 @@ Use a few representative tests for each durable rule. Add a new case when it cat
 - **Accuracy and consent.** Show what changed in the cart and why. Require consent for substitutions and for suggestions from order history.
 - **Privacy.** Expire chat content and delete user data as specified, with only the active-order exception.
 
-Keep live verification separate. Record the first verified order and measure whether pilot shoppers can make an accurate cart without help and come back for another shop.
+Use real WhatsApp and read-only Swiggy MCP calls by default for shopper-facing acceptance. Use the approved tester and preview, record what the shopper sees, and use local checks for unsafe or difficult failure cases and UI work that cannot reach Swiggy. For a live shopping check, run one journey at a time, pace test actions at least 25 seconds apart, and stop checks on rate limits. The single preview worker also enforces the space between actions and honors Swiggy’s Retry-After. If Render restarts after a rate limit, wait out the original interval before continuing. Checkout remains locked.
+
+Karan reported successful live Swiggy sign-in. The next backend live check is saved addresses and read-only product search on the existing preview. Verify the selected address, the product and pack, the live price, and what happens when switching between already saved addresses. Review the preview schema and release changes before applying them. Record the first verified order separately and measure whether pilot shoppers can make an accurate cart without help and come back for another shop.
+
+## Read-only live shopping preview (prepared for review)
+
+1. Live sign-in was reported successful by Karan using the existing [Grocer preview](https://grocer-redesign-preview.onrender.com/#connect). Use this entry until the Vercel landing is approved. Confirm the connected account before shopping.
+2. Verify the approved Neon project, the existing `grocer_preview` schema, and the dedicated Meta test sender ID. After approval, use the preview schema owner to run `psql -X -f db/neon-preview-shopping.sql` against the preview database. Verify that Render's restricted login can use the two new tables and identity sequence and cannot create schema objects. The app startup check verifies schema and table presence.
+3. After push and deploy approval, deploy only to the existing Render preview. Set `GROCER_PREVIEW_SHOPPER_NUMBER` privately to the approved WhatsApp tester's international number and enable `GROCER_PREVIEW_SHOPPING_ENABLED=true` for the supervised run. Shopping reads saved addresses and searches only. Leave checkout locked.
+4. In WhatsApp send `find milk`, then try `change address` with a second saved address. If you want to verify a recheck, first use `keep` on a pack. Compare the address, pack, price, and availability with Swiggy. Record what happened without recording personal addresses or credentials.
+5. If a reply is missing, check the phone and use the existing authenticated `POST /internal/connect/process` to recover queued work. Leave uncertain send claims alone. Finish sign-in before shopping. Callback finalization and the shopping worker take the same shopper lock before touching account rows. Arrange authenticated recovery and expiry cleanup before leaving shopping enabled beyond the supervised run.
+
+## Vercel landing for self-service Connect
+
+1. **Build the landing (implemented locally).** Adapt the existing redesign page with a clear Connect action, a static phone visual, and short sign-in instructions. Reuse the existing form and original brand assets. Check that the action and form work on mobile and desktop, including keyboard use and retry after a failed request.
+2. **Publish the landing on the current site.** An authenticated Vercel preview is ready for review. Keep its protection. For the public page, first deploy the landing to the existing Render redesign service with shopping disabled. Verify the updated root and five exact static asset paths there. Add host-scoped Vercel routing for the normal root, those five assets, and Connect. Keep the existing OAuth routes first and exclude `state`, `code`, and `error` from the new normal-root rule. Keep `/privacy` and `/proof` on the existing site. Restore the prior route version if a routing probe fails.
+3. **Verify from the Vercel URL.** Karan opens the same bookmark on a fresh visit, sends the prefilled WhatsApp message, completes Swiggy sign-in, and sees the result. Record this separately from the already reported sign-in from Render.
+
+After the full project is complete, replace the static hero visual with the automatically animated shopping conversation. Use product behavior verified by then for the demo story.

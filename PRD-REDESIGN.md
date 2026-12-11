@@ -10,7 +10,7 @@ Across the website, WhatsApp, and the backend, use sensible defaults and carry f
 
 ## Landing page preview
 
-Give Karan one stable, bookmarkable Vercel URL to start Swiggy Connect independently. The hero says that Grocer brings Instamart shopping to WhatsApp and gives **Connect Swiggy** the main action. Keep Grocer's original logo, blue and white palette, Fraunces, and Golos Text. Use [21st.dev](https://21st.dev/) as inspiration for a hero that puts the product in view.
+Give Karan one stable, bookmarkable Vercel URL to start Swiggy Connect independently. The hero says that Grocer brings Instamart shopping to WhatsApp and gives **Connect Swiggy** the main action. Keep the Grocer bag shape and use the green accent, light surfaces, and system sans defined in [DESIGN.md](DESIGN.md). Use [21st.dev](https://21st.dev/) as inspiration for a hero that puts the product in view.
 
 For this version, use a static phone visual and show the steps to connect. Defer the shopping conversation demo until the full project is complete. Then have the messages animate automatically, with a readable static view for people who prefer reduced motion.
 

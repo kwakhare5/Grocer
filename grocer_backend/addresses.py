@@ -24,12 +24,12 @@ from pydantic import (
 from grocer_backend.products import (
     KEEP,
     MAX_LIST_ITEMS,
-    SEARCH,
     ListedPack,
     SearchChoices,
     SearchPage,
     describe_changes,
     rank,
+    search_query,
 )
 from grocer_backend.swiggy_oauth import (
     TOKEN_URL,
@@ -84,7 +84,7 @@ def is_shopping_message(body: str) -> bool:
     return (
         body in ADDRESS_COMMANDS or ADDRESS_CHOICE.fullmatch(body) is not None
         or body == "more options" or KEEP.fullmatch(body) is not None
-        or SEARCH.fullmatch(body) is not None
+        or search_query(body) is not None
     )
 
 
@@ -299,8 +299,7 @@ class AddressWorker:
                 )
 
     async def _respond(self, db: asyncpg.Connection, row: asyncpg.Record, body: str) -> str:
-        search = SEARCH.fullmatch(body)
-        if search is not None and not (search[1] or "").strip():
+        if search_query(body) == "":
             return "What product should I look for? Try ‘find milk’."
         now = time.monotonic()
         if self._retry_until > now:
@@ -411,9 +410,9 @@ class AddressWorker:
         if session.active_id not in current:
             session.active_id = None
         address = current.get(session.active_id or saved or "")
-        search = SEARCH.fullmatch(body)
-        if search is not None:
-            session.pending_query = (search[1] or "").strip()
+        query = search_query(body)
+        if query is not None:
+            session.pending_query = query
             session.search = None
         if not current:
             session.search = None

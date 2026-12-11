@@ -642,6 +642,12 @@ async def test_search_resumes_after_selection_and_rechecks_exact_packs(local_app
     assert PRODUCT_PREVIEW.search_calls == []
     first = await chat("1")
     assert all(value in first for value in ("Home", "Farm", "Milk", "1 L", "₹60"))
+    assert "₹60" in await chat("milk")
+    assert "₹60" in await chat("I want milk")
+    reply_count, search_count = len(PRODUCT_PREVIEW.texts), len(PRODUCT_PREVIEW.search_calls)
+    assert (await deliver(client, PHONE, "I want to cancel my milk order", event="wamid.not-search")).status_code == 200
+    await process(client)
+    assert (len(PRODUCT_PREVIEW.texts), len(PRODUCT_PREVIEW.search_calls)) == (reply_count, search_count)
     assert "500 ml" in await chat("more options")
     assert "on your list" in await chat("keep")
     assert "6 pcs" in await chat("find eggs")

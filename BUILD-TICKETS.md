@@ -17,7 +17,7 @@ Status: approved by Karan on 2026-12-08. All tickets belong to one release. Each
 
 1. **Website handoff (implemented locally).** Make the existing Connect action the clear next step and explain that shopping continues in WhatsApp. Keep the restored Grocer branding and existing connection flow.
 2. **Remember the delivery choice (tested locally).** Verify the default against the shopper's live saved addresses. Cover no address, a single address, multiple addresses with no valid default, a returning shopper, and a one-time switch in local tests.
-3. **Show the best live match (tested locally).** Use the selected address for stock and price. Cover a specific match, a broad request, a labeled alternative, no useful result, and a provider failure. Resume the original search after address selection. Keep result suggestions separate from draft choices and cart writes.
+3. **Show the best live match (tested locally).** Use the selected address for stock and price. Cover a specific match, a broad request, a labeled alternative, no useful result, and a provider failure. Resume the original search after address selection. Accept explicit search and short requests for recognizable staples, such as `milk` and `I want milk`. Keep result suggestions separate from draft choices and cart writes.
 4. **Recheck after an address change (tested locally).** Keep the intended list, clear results tied to the old address, and show confirmed availability and price changes. Ask before replacing an item. Verify with synthetic WhatsApp events, disposable PostgreSQL, and scripted provider responses.
 
 Adding and deleting addresses remains in the release scope and follows this slice. Cart edits follow under ticket 3. Live search proof follows verified live Swiggy sign-in and separate approval to use the live account. Checkout stays locked during development.
@@ -37,11 +37,11 @@ Use a few representative tests for each durable rule. Add a new case when it cat
 - **Accuracy and consent.** Show what changed in the cart and why. Require consent for substitutions and for suggestions from order history.
 - **Privacy.** Expire chat content and delete user data as specified, with only the active-order exception.
 
-Use real WhatsApp and read-only Swiggy MCP calls by default for shopper-facing acceptance. Use the approved tester and preview, record what the shopper sees, and use local checks for unsafe or difficult failure cases and UI work that cannot reach Swiggy. For a live shopping check, run one journey at a time, pace test actions at least 25 seconds apart, and stop checks on rate limits. The single preview worker also enforces the space between actions and honors Swiggy’s Retry-After. If Render restarts after a rate limit, wait out the original interval before continuing. Checkout remains locked.
+Use real WhatsApp and read-only Swiggy MCP calls by default for shopper-facing acceptance. Use the approved tester and preview, record what the shopper sees, and use local checks for unsafe or difficult failure cases and UI work that cannot reach Swiggy. For live shopping checks, run one bounded journey at a time. Swiggy does not publish numeric caps or quota headers. Continue normally on success, and stop on HTTP 429 and honor its Retry-After. If the header is absent, pause for 30 seconds before a new attempt. The worker adds no fixed delay on successful requests. If Render restarts during an active provider limit, honor the original Retry-After interval. Checkout remains locked.
 
 Karan reported successful live Swiggy sign-in. The next backend live check is saved addresses and read-only product search on the existing preview. Verify the selected address, the product and pack, the live price, and what happens when switching between already saved addresses. Review the preview schema and release changes before applying them. Record the first verified order separately and measure whether pilot shoppers can make an accurate cart without help and come back for another shop.
 
-## Read-only live shopping preview (prepared for review)
+## Read-only live shopping preview (enabled for one tester)
 
 1. Live sign-in was reported successful by Karan using the existing [Grocer preview](https://grocer-redesign-preview.onrender.com/#connect). Use this entry until the Vercel landing is approved. Confirm the connected account before shopping.
 2. Verify the approved Neon project, the existing `grocer_preview` schema, and the dedicated Meta test sender ID. After approval, use the preview schema owner to run `psql -X -f db/neon-preview-shopping.sql` against the preview database. Verify that Render's restricted login can use the two new tables and identity sequence and cannot create schema objects. The app startup check verifies schema and table presence.
@@ -56,3 +56,11 @@ Karan reported successful live Swiggy sign-in. The next backend live check is sa
 3. **Verify from the Vercel URL.** Karan opens the same bookmark on a fresh visit, sends the prefilled WhatsApp message, completes Swiggy sign-in, and sees the result. Record this separately from the already reported sign-in from Render.
 
 After the full project is complete, replace the static hero visual with the automatically animated shopping conversation. Use product behavior verified by then for the demo story.
+
+## Green landing refresh
+
+Use [21st.dev](https://21st.dev/) as a reference for the bold headline, quiet navigation and prominent product visual. Give Grocer its own layout and brand. Keep the Grocer bag shape, use a bold system sans, and use the light green palette in [DESIGN.md](DESIGN.md). The green matches the visual weight of the current blue.
+
+1. **Implemented locally.** Lead with “Your Instamart shop, in WhatsApp.” Put the Connect form beside a static upright Grocer phone. Put the form first on mobile. Keep the sign-in steps and links to Privacy and Proof.
+2. **Desktop and mobile verified locally.** Review the preview for publishing. Preserve the current Vercel entry, Render Connect endpoint, WhatsApp handoff and OAuth callback. Verify the new landing by completing the real Connect flow from the public site.
+3. Keep the animated WhatsApp conversation demo for the end of the project. Remove obsolete preview font assets only as part of the approved landing rollout, after checking their callers.

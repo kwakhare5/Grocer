@@ -27,6 +27,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from grocer_backend.addresses import AddressMessage, AddressWorker
 from grocer_backend.connect import Connect, ConnectAttempt
 from grocer_backend.intent import GroqShoppingIntent
+from grocer_backend.scheduled_recovery import QStashRecovery, make_recovery_router
 from grocer_backend.swiggy_oauth import (
     OAuthExchangeFailed,
     OAuthRequestUnavailable,
@@ -60,6 +61,7 @@ class Settings:
     preview_shopper_number: str = field(default="", repr=False)
     preview_groq_enabled: bool = False
     groq_api_key: str = field(default="", repr=False)
+    recovery: QStashRecovery | None = None
 
     def __post_init__(self) -> None:
         if not re.fullmatch(r"[1-9][0-9]{7,14}", self.whatsapp_number):
@@ -179,6 +181,8 @@ def create_app(
     whatsapp_transport: httpx.AsyncBaseTransport | None = None,
     address_transport: httpx.AsyncBaseTransport | None = None,
     groq_transport: httpx.AsyncBaseTransport | None = None,
+    cart_writes_enabled: bool = False,
+    address_writes_enabled: bool = False,
 ) -> FastAPI:
     encryption = Fernet(settings.token_encryption_key.encode()) if settings.token_encryption_key else None
 
@@ -215,6 +219,8 @@ def create_app(
             address_transport,
             preview_shopper=settings.preview_shopper_number if settings.preview_shopping_enabled else None,
             intent=intent,
+            cart_writes_enabled=cart_writes_enabled,
+            address_writes_enabled=address_writes_enabled,
         )
 
     addresses = make_addresses(pool)
@@ -266,6 +272,8 @@ def create_app(
         return result
 
     app = FastAPI(lifespan=lifespan)
+    if settings.recovery is not None:
+        app.include_router(make_recovery_router(settings.recovery, run_connect_queue))
     app.mount("/assets", StaticFiles(directory=WEB), name="assets")
 
     @app.get("/", include_in_schema=False, response_model=None)
@@ -359,6 +367,11 @@ def create_app(
 
 
 def create_from_env() -> FastAPI:
+    recovery = (
+        os.environ.get("GROCER_QSTASH_RECOVERY_URL", ""),
+        os.environ.get("QSTASH_CURRENT_SIGNING_KEY", ""),
+        os.environ.get("QSTASH_NEXT_SIGNING_KEY", ""),
+    )
     return create_app(
         Settings(
             whatsapp_number=os.environ["NEXT_PUBLIC_WHATSAPP_NUMBER"].removeprefix("+"),
@@ -377,5 +390,6 @@ def create_from_env() -> FastAPI:
             preview_shopper_number=os.environ.get("GROCER_PREVIEW_SHOPPER_NUMBER", "").removeprefix("+"),
             preview_groq_enabled=os.environ.get("GROCER_PREVIEW_GROQ_ENABLED") == "true",
             groq_api_key=os.environ.get("GROQ_API_KEY", ""),
+            recovery=QStashRecovery(*recovery) if any(recovery) else None,
         )
     )

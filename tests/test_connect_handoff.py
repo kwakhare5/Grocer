@@ -69,6 +69,8 @@ async def local_app(request: pytest.FixtureRequest):
                 oauth_settings["groq_api_key"] = "local-groq-key"
             if address_transport is not None:
                 await app_pool.execute(Path("db/local-shopping.sql").read_text(encoding="utf-8"))
+            if getattr(message_transport, "cart_writes_enabled", False):
+                await app_pool.execute(Path("db/local-cart-claims.sql").read_text(encoding="utf-8"))
             app = create_app(
                 Settings(
                     whatsapp_number="15550000000",
@@ -80,6 +82,8 @@ async def local_app(request: pytest.FixtureRequest):
                 ),
                 app_pool,
                 whatsapp_transport=message_transport,
+                cart_writes_enabled=getattr(message_transport, "cart_writes_enabled", False),
+                address_writes_enabled=getattr(message_transport, "address_writes_enabled", False),
                 **({"address_transport": address_transport} if address_transport else {}),
                 **({"groq_transport": intent_transport} if intent_transport else {}),
                 token_transport=httpx.MockTransport(token_handler) if callable(token_handler) else None,
@@ -674,7 +678,7 @@ async def test_search_resumes_after_selection_and_rechecks_exact_packs(local_app
     assert "₹60" in await chat("I want milk")
     assert PRODUCT_PREVIEW.intent_messages == ["milk", "I want milk"]
     search_count = len(PRODUCT_PREVIEW.search_calls)
-    assert "look for" in await chat("I want to cancel my milk order")
+    assert "080-67466729" in await chat("I want to cancel my milk order")
     assert len(PRODUCT_PREVIEW.search_calls) == search_count
     intent_count = len(PRODUCT_PREVIEW.intent_messages)
     assert (await deliver(client, PHONE, "My OTP is 123456", event="wamid.private")).status_code == 200

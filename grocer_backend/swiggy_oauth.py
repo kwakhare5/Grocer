@@ -80,6 +80,14 @@ class TokenResponse(BaseModel):
     expires_in: int = Field(gt=0, le=2_147_483_647)
 
 
+class StoredTokens(TokenResponse):
+    cart_generation: str | None = Field(default=None, pattern=r"^[a-f0-9]{32}$", repr=False)
+
+    @classmethod
+    def from_provider(cls, tokens: TokenResponse, generation: str | None) -> "StoredTokens":
+        return cls(**tokens.model_dump(exclude={"cart_generation"}), cart_generation=generation)
+
+
 async def lock_shopper_connection(connection: asyncpg.Connection, sender_hash: bytes) -> None:
     # Acquire before OAuth or connection row locks. Both writers use the same order.
     key = int.from_bytes(sender_hash[:4], "big", signed=True)
@@ -134,7 +142,8 @@ class SwiggyCallback:
         except (httpx.HTTPError, ValidationError):
             raise OAuthExchangeFailed from None
 
-        encrypted = self._encryption.encrypt(tokens.model_dump_json().encode())
+        stored = StoredTokens.from_provider(tokens, secrets.token_hex(16))
+        encrypted = self._encryption.encrypt(stored.model_dump_json().encode())
         async with self._pool.acquire() as connection, connection.transaction():
             await lock_shopper_connection(connection, sender)
             # Serialize with a newer sign-in for the same sender. An older exchange

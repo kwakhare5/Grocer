@@ -1519,3 +1519,141 @@ A chronological record of project milestones, architectural decisions, and verif
 - **Change**: Verified Neon with Python over TLS, required certificate verification in the Render blueprint, and drafted the preview schema and access group.
 - **Proof**: A read-only Neon query succeeded. The local migration smoke test, all 15 tests, and Ruff passed.
 - **Next**: Review and apply the preview schema, provision a restricted login, and configure deployment secrets.
+
+## 2026-12-08 — Live WhatsApp preview connected
+- **Problem**: Karan needed a real phone test without changing main or its webhook.
+- **Change**: Applied the isolated Neon schema, deployed the redesign on Render Free, and routed the dedicated Meta test sender to it.
+- **Proof**: Render returned the landing and signed webhook checks successfully. Meta verified the sender-specific override. All 16 local tests and Ruff passed.
+- **Next**: Karan sends a connect message, then we prove the Swiggy callback route separately.
+
+## 2026-12-08 — Original landing brand restored
+- **Problem**: The preview linked to a pending Meta sender and had a different visual style.
+- **Change**: Restored the original logo, fonts, palette and prepared Vercel preview routing.
+- **Proof**: Meta returned the pending sender status. Browser and config checks passed.
+- **Next**: Confirm an active Meta sender and review Swiggy callback routing.
+
+## 2026-12-08 — Existing Meta app moved to the redesign
+- **Problem**: The existing Meta app still sent its default WhatsApp webhook to the backend on main.
+- **Change**: Updated the default webhook to the redesign's Render service and retained the same Meta app.
+- **Proof**: The new endpoint passed Meta verification. A follow-up read confirmed the new callback and messages subscription.
+- **Next**: Confirm an active sender and complete a phone test.
+
+## 2026-12-08 — WhatsApp test sender activated
+- **Problem**: Meta rejected sends because the test sender had not been registered.
+- **Change**: Registered the existing sender and used the verified test recipient.
+- **Proof**: Meta reports CONNECTED and returned HTTP 200 for the test message.
+- **Next**: Send the real connect message from WhatsApp to verify Grocer's reply.
+
+## 2026-12-08 — Swiggy callback routed to the redesign
+- **Problem**: Swiggy returns to the allowlisted Vercel root while account linking runs on Render.
+- **Change**: Published narrow Vercel rewrites for redesign callback state and its URL-cleanup script.
+- **Proof**: The live callback reached Render and rejected unknown states. Legacy and ordinary traffic stayed on the existing deployment.
+- **Next**: Complete a fresh sign-in on the pilot phone. Address and search follow a confirmed connection.
+
+#### Work Card: Make repeat shopping easier — 2026-12-11
+- **Problem**: Asking for an address or product choice every time adds steps to routine shopping.
+- **Change**: Record the project-wide usability rule, the saved default address, and the best live search result. Draft ordered checks for ticket 2.
+- **Proof**: Documentation review only. No application behavior was tested.
+- **Pending**: Approve the first slice and verify live Swiggy sign-in.
+
+#### Work Card: Clarify the WhatsApp handoff — 2026-12-11
+- **Problem**: The landing page led with shopping features and left part of the sign-in process implicit.
+- **Change**: Make Connect Swiggy the main action, explain the three sign-in steps, and point readers to three active planning and status files.
+- **Proof**: The local landing and brand assets returned HTTP 200. Ruff, JavaScript syntax and whitespace checks passed. See STATUS.md.
+- **Pending**: Review shopping storage before building the saved-address ticket.
+
+#### Work Card: Add local shopping storage — 2026-12-11
+- **Problem**: The backend needs to remember a default address and temporary shopping state for each connected shopper.
+- **Change**: Add separate local SQL for encrypted shopping state and an inbox with duplicate and expiry constraints.
+- **Proof**: Disposable PostgreSQL 16 suite passed all 17 tests. Ruff passed.
+- **Pending**: Wire in address selection and expiry cleanup through the WhatsApp worker.
+
+#### Work Card: Remember the delivery address in WhatsApp — 2026-12-11
+- **Problem**: The shopping tables were in place, but a shopper could not select or reuse an address in chat.
+- **Change**: Route signed address messages to the local worker, check the provider’s saved addresses, and reuse or change the selection. Expire temporary shopping data each run.
+- **Proof**: 18 tests passed on disposable PostgreSQL 16, including the signed WhatsApp journey. Ruff passed.
+- **Pending**: Product search and rechecking the intended list after an address switch.
+
+#### Work Card: Find products and recheck saved packs — 2026-12-11
+- **Problem**: Shoppers could choose a delivery address but could not see what it meant for stock or price.
+- **Change**: Show the best matching pack, allow shoppers to keep packs on a temporary list, and recheck those exact packs after an address change.
+- **Proof**: 19 tests passed on disposable PostgreSQL 16, including the signed WhatsApp search and address change journey. Ruff and whitespace checks passed.
+- **Pending**: Live Swiggy sign-in and shopping verification, then the cart and bill slice.
+
+#### Work Card: Prepare real shopping verification — 2026-12-11
+- **Problem**: The existing hosted preview could sign shoppers in but had no native shopping worker or shopping tables.
+- **Change**: Add the preview gate and incremental schema, and record the supervised live test steps.
+- **Proof**: Independent worker and SQL reviews and 20 passing tests on disposable PostgreSQL 16.
+- **Pending**: Karan's live sign-in, approval of the preview rollout, and read-only shopping verification.
+
+#### Work Card: Specify the self-service Vercel landing — 2026-12-11
+- **Problem**: Karan needs a stable page to start Swiggy Connect without asking for an entry link each time.
+- **Change**: Specify the branded landing and stable preview entry. Defer the animated phone demo until the full project is complete.
+- **Proof**: Karan reported a successful real Swiggy sign-in from the existing hosted preview. This update changed documentation only.
+- **Pending**: Approve the landing spec and separately review the preview rollout.
+
+#### Work Card: Build the branded Connect landing — 2026-12-11
+- **Problem**: Karan needs a stable landing that makes it obvious how to connect through WhatsApp.
+- **Change**: Put Connect first and replace the sample conversation with a static Grocer phone visual.
+- **Proof**: Local desktop and mobile Edge checks passed. The existing hosted Render and Vercel pages both returned HTTP 200.
+- **Pending**: Approve the Vercel preview and verify a real sign-in from its stable URL.
+
+#### Work Card: Pace the real shopping preview — 2026-12-11
+- **Problem**: Queued shopping requests could hit Swiggy again after a rate limit, and sign-in could contend with shopping for account locks.
+- **Change**: Pace preview actions, pause on HTTP 429, and serialize account updates per shopper.
+- **Proof**: The targeted rate-limit check observed one provider call after the fix. All 20 local tests passed.
+- **Pending**: Deploy and approve the hosted database rollout before real WhatsApp shopping verification.
+
+#### Work Card: Publish self-service Connect — 2026-12-11
+- **Problem**: The finished landing was behind preview authentication and Karan needed a permanent entry.
+- **Change**: Deploy the redesign branch to the existing Render preview and route the public Vercel landing, its assets and Connect to it.
+- **Proof**: Public landing and asset bytes match commit 0de264c. Existing callback, privacy and proof paths passed live checks.
+- **Pending**: Verify a real sign-in from the public landing and approve the hosted shopping migration and one-tester run.
+
+#### Work Card: Enable the live shopping preview — 2026-12-11
+- **Problem**: Shoppers could sign in on the live preview but could not ask it to search Swiggy.
+- **Change**: Apply the preview shopping migration and enable the Render worker for the one verified tester.
+- **Proof**: Restricted role grants passed, Render deployment went live, and the two hosted landings returned HTTP 200.
+- **Pending**: Verify a real WhatsApp search and address switch. Review the proposed light landing refresh separately.
+
+#### Work Card: Honor Swiggy limits during live checks — 2026-12-11
+- **Problem**: A fixed delay slowed the tester down. Real MCP calls also returned a direct tool-data shape that the parser rejected.
+- **Change**: Remove the fixed delay, honor Retry-After, and support both documented and observed tool response forms.
+- **Proof**: Real address and product requests each returned HTTP 200. A milk price and pack were parsed successfully. All 20 local checks passed.
+- **Pending**: Confirm the real WhatsApp reply using the updated deployed worker.
+
+#### Work Card: Apply the Grocer green design — 2026-12-11
+- **Problem**: The reference design needed to become a practical Grocer guide and the old landing used blue and two webfonts.
+- **Change**: Document the Grocer tokens and apply a light, green, system-font layout with Connect in the hero.
+- **Proof**: Edge checks passed on desktop and mobile, and the primary button passed its text contrast check.
+- **Pending**: Review the new layout for publishing. The animated phone demo remains a later task.
+
+#### Work Card: Use the new landing and wire Groq intent — 2026-12-11
+- **Problem**: The preview relied on explicit shopping commands and a shortcut list. Karan supplied a separate landing worktree.
+- **Change**: Wire typed model intent, remove the grocery keyword list and import only the three changed web files.
+- **Proof**: Twenty local tests passed and the imported landing passed Edge checks at 360px and 1365px.
+- **Pending**: Approve and enable the live one-tester Groq release, then verify a real free-text WhatsApp search.
+
+#### Work Card: Release conversational search and the imported landing — 2026-12-11
+- **Problem**: The preview required explicit commands, and the alternate landing was still local.
+- **Change**: Publish the updated landing and enable Groq intent for the one approved preview tester.
+- **Proof**: Render is live. The public landing bytes match Git. Real Groq plus real read-only Swiggy returned a live milk pack and price.
+- **Pending**: Confirm a real WhatsApp reply to prose and agree on the cart and bill slice.
+
+## 2026-12-11 — cart and address local work
+- Added local cart/bill and address conversation paths, with provider writes disabled by default.
+- Added rollback-safe cart claim schema and simulated recovery checks.
+- Disposable PostgreSQL: 38 tests passed; Ruff and diff check passed.
+- Hosted rollout, scheduled cleanup, live checks, and durable address-write recovery remain open.
+
+## 2026-12-11 — redesign cleanup and release plan
+- Removed unused font files and the unserved legacy logo from the redesign.
+- Updated the preview README and drafted the remaining parallel release waves.
+- Disposable PostgreSQL: 38 passed. Ruff and diff check passed.
+- Hosted cart rollout awaits secure access and the scheduled scrub.
+
+## 2026-12-11 — first parallel release wave
+- Integrated support drafts, order history, and signed scheduled recovery routing.
+- Validated a real tester cart read and made numeric store IDs compatible.
+- Disposable PostgreSQL suite passed 49 tests. Ruff and diff check passed.
+- Hosted cart write recovery still needs Neon owner login and durable cleanup.

@@ -78,6 +78,14 @@ class Connect:
             )
             await connection.execute("DELETE FROM swiggy_oauth_requests WHERE expires_at <= now()")
             await connection.execute("DELETE FROM connect_outbound WHERE expires_at <= now()")
+            # Expire cart comparison material independently of the cart feature flags.
+            if await connection.fetchval("SELECT to_regclass('shopping_cart_claim') IS NOT NULL"):
+                await connection.execute(
+                    """
+                    UPDATE shopping_cart_claim SET target_digest = NULL, target_expires_at = NULL
+                    WHERE target_expires_at <= clock_timestamp()
+                    """
+                )
             inbox = await connection.fetch(
                 """
                 SELECT event_id, sender_hash, code_hash, received_at, encrypted_recipient

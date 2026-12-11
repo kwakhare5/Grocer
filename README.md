@@ -24,19 +24,19 @@ The old application remains available in Git history.
 
 ## Swiggy callback
 
-Keep the registered redirect URI at `https://grocerr.vercel.app/`. FastAPI handles OAuth query parameters at the root path. A future live setup needs to forward those requests from Vercel to FastAPI without logging query parameters or caching responses. Keep Uvicorn access logs off and verify that the hosting layers do not retain callback codes.
+Keep the registered redirect URI at `https://grocerr.vercel.app/`. FastAPI handles OAuth query parameters at the root path. The live Vercel routes forward redesign sign-ins to the Render preview. See STATUS.md for the route and callback checks. Keep Uvicorn access logs off and verify that the hosting layers do not retain callback codes.
 
 Enable sign-in with `SWIGGY_CLIENT_ID` and `GROCER_TOKEN_ENCRYPTION_KEY`, a dedicated Fernet key stored in the host's secret settings. Keep the key stable across restarts. The callback claims state before calling Swiggy and displays success only after saving the encrypted credentials.
 
-The local schema is for disposable PostgreSQL. Review the Neon schema and app role before applying them. Live WhatsApp setup and hosting are still pending.
+The local schema is for disposable PostgreSQL. Review the Neon schema and app role before applying them. The single-tester preview and its verification are recorded in STATUS.md.
 
 ## Render preview deployment
 
 [render.yaml](render.yaml) defines a separate Free service named `grocer-redesign-preview` that tracks `codex/grocer-redesign`. Deploy it separately from the live service that tracks `main`. The Grocer Meta app's WhatsApp callback now points to the separate redesign service.
 
-Before creating the preview service, configure a connection to the reviewed Neon preview schema. Use a restricted app role and set the connection string in the preview service's `DATABASE_URL`. Keep the existing database settings on the live Render service in place. The local schema file is for disposable tests.
+The preview service connects to the reviewed Neon preview schema. Use a restricted app role and set the connection string in the preview service's `DATABASE_URL`. Keep the existing database settings on the live Render service in place. The local schema file is for disposable tests.
 
-Use a dedicated WhatsApp test sender with access confirmed in Meta. Set its Phone Number ID and access token as `WHATSAPP_PHONE_NUMBER_ID` and `WHATSAPP_ACCESS_TOKEN`. The backend checks the webhook's Phone Number ID against that setting. The preview only accepts events tagged with its configured test sender's Phone Number ID. The Render preview uses `GROCER_PREVIEW_AUTO_PROCESS=true` to wake the worker after responding to a webhook or completed callback. The authenticated job endpoint, `POST /internal/connect/process`, can recover pending work. An external recovery schedule is still needed for the pilot. An uncertain send is not retried automatically. Keep the shared website on its current deployment while testing. A complete test of the allowlisted Swiggy callback still requires a way to route only preview sign-ins to the preview backend.
+Use a dedicated WhatsApp test sender with access confirmed in Meta. Set its Phone Number ID and access token as `WHATSAPP_PHONE_NUMBER_ID` and `WHATSAPP_ACCESS_TOKEN`. The backend checks the webhook's Phone Number ID against that setting. The preview only accepts events tagged with its configured test sender's Phone Number ID. The Render preview uses `GROCER_PREVIEW_AUTO_PROCESS=true` to wake the worker after responding to a webhook or completed callback. The authenticated job endpoint, `POST /internal/connect/process`, can recover pending work. An external recovery schedule is still needed for the pilot. An uncertain send is not retried automatically.
 
 ## Neon preview schema
 
@@ -46,6 +46,6 @@ Python connects to Neon PostgreSQL using `asyncpg`. Use the direct Neon endpoint
 
 ## Vercel frontend preview
 
-[vercel.json](vercel.json) serves `web/` and forwards Connect requests to the Render preview. The preview rewrite excludes the allowlisted production host. The Swiggy redirect remains `https://grocerr.vercel.app/`. Completing Swiggy sign-in from the preview needs a separately allowlisted callback or reviewed routing on the approved domain.
+[vercel.json](vercel.json) serves `web/` and forwards Connect requests to the Render preview. The preview rewrite excludes the allowlisted production host. The Swiggy redirect remains `https://grocerr.vercel.app/`. The approved domain has routes for redesign sign-ins.
 
-The landing uses the original logo and brand tokens from `main`. The Fraunces and Golos Text web fonts and their licenses are in `web/fonts/`.
+The landing serves its logo from `web/logo-mark.svg` and loads Google Sans with system font fallbacks.

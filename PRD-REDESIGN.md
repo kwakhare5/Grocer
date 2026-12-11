@@ -71,3 +71,22 @@ The [Swiggy Instamart reference](https://mcp.swiggy.com/builders/docs/reference/
 - Record proof for each agreed journey. Test reconnect, address changes, outside cart edits, stale approvals, the cap, duplicate taps, pending and failed UPI, uncertain results, partial orders, duplicate delivery events, opt-out, data expiry, and deletion during an active order.
 - Karan completes the first real order and checks the bill, UPI payment, receipt, and tracking before invitations begin. Confirm that invited shoppers can connect under the approved Swiggy setup.
 - During the pilot, measure whether shoppers can build an accurate cart and complete an order without help, and whether they return for a second shop.
+
+## Cart and full bill — approved slice (2026-12-11)
+
+A shopper can view the current Swiggy cart, add a chosen available pack, remove an item, change its quantity, or clear the cart in WhatsApp. A search result is only a suggestion until the shopper explicitly chooses an action. Identify the item and quantity clearly; ask when the request is ambiguous. Show confirmed changes and report an uncertain outcome honestly.
+
+Swiggy remains authoritative for the cart, stock, address, prices, fees and total. Before each replacement write, read the current cart and build the replacement from that fresh state, preserving unrelated items. Process each shopper's accepted requests in order and serialize writes. Compare the fresh cart with the last relevant snapshot; if an outside change is detected, stop, show the latest cart and obtain the shopper's direction before another write. Ask the shopper to repeat the edit against the latest cart. A read immediately before a write cannot prevent an outside edit in the intervening provider call; use a provider conditional-write mechanism if available, and otherwise state this limitation rather than claiming perfect conflict detection.
+
+After an unconfirmed write, read the cart before any retry or later write; do not blindly repeat it. If the outcome cannot be established, pause writes and explain how to retry safely. Respect Swiggy's rate limits and reconnect rules. Never invent a fee or total: show the current address, each item and quantity, all returned fees and the provider's full total, including store breakdowns where returned. If the complete bill is unavailable, say so and do not present a partial amount as the final total.
+
+Finish the remaining address-management work from ticket 2: list, select, add and delete saved addresses; changing an address means adding a new one and deleting the old one. Confirm a deletion with the shopper, and preserve the intended shopping list and recheck availability and prices after a switch. Do not replace an item without consent. Validate provider capabilities and required address fields before finalizing the interaction; explain any unavailable action honestly.
+
+Checkout, payment, checkout approval and orders are outside this slice and stay locked. Verify normal safe flows using the approved tester and providers after the necessary permissions are granted; use local tests for conflicts, uncertain outcomes, concurrency and other difficult failures. Ask separately before any live Swiggy cart access or changes and before any order. Do not store addresses or cart snapshots longer than required by the existing privacy rules.
+
+## Further planning decisions (2026-12-11)
+
+- If live ETA is unavailable, show the latest confirmed status, explain that the ETA is unavailable, and direct the shopper to Swiggy for more detail.
+- For a reorder into an existing cart, preview current matches and skipped items; merge after explicit acceptance and keep unrelated cart items. Never silently substitute.
+- Begin the pilot with up to five invited shoppers. Review cart accuracy, completed orders, repeat use, and unresolved errors before expanding toward 35. Karan still places the first real order before invitations.
+- If payment remains unclear after permitted provider checks, explain that the result is unknown, direct the shopper to Swiggy for help, and keep checkout attempts blocked until reliable evidence resolves it.

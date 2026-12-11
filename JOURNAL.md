@@ -1657,3 +1657,9 @@ A chronological record of project milestones, architectural decisions, and verif
 - Validated a real tester cart read and made numeric store IDs compatible.
 - Disposable PostgreSQL suite passed 49 tests. Ruff and diff check passed.
 - Hosted cart write recovery still needs Neon owner login and durable cleanup.
+
+## 2026-12-11 — live cart recovery verification
+- Applied both approved recovery schemas and verified their restricted grants.
+- Verified signed QStash one-time and scheduled recovery wakes on Render.
+- Confirmed a bounded live cart edit and restoration on the tester account.
+- Address recovery is tested locally. Live address writes stay disabled.

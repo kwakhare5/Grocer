@@ -2,6 +2,7 @@
 
 import hashlib
 import hmac
+import json
 import math
 import re
 import secrets
@@ -62,14 +63,17 @@ LAST_ORDER_COMMANDS = {"last order", "my last order"}
 
 ADDRESS_COMMANDS = {"address", "addresses", "change address"}
 ADDRESS_CHOICE = re.compile(r"(?:use )?([1-9][0-9]?)(?: (today|as default))?")
+ADDRESS_CHECK = "check address change"
 ADDRESS_ADD = "add address"
 ADDRESS_DELETE = "delete address"
 ADDRESS_DETAILS = "address details "
 ADDRESS_CONFIRM = re.compile(r"confirm address ([a-f0-9]{12})")
 ADDRESS_DELETE_CHOICE = re.compile(r"delete address ([1-9][0-9]?)")
 ADDRESS_WRITE_UNCERTAIN = (
-    "I couldn’t confirm the address change. Check your saved addresses in Swiggy before trying again."
+    "I couldn’t confirm the address change. Address edits here are paused. "
+    "Check your saved addresses in Swiggy or send ‘check address change’ to check again."
 )
+ADDRESS_WRITE_DENIED = "Swiggy declined the address change. Send ‘check address change’ to refresh your saved list."
 CART_READ = {"cart", "show cart", "bill", "show bill"}
 CART_ADD = re.compile(r"add ([1-3])(?: x ?([1-9][0-9]?))?(?: ([a-f0-9]{12}))?")
 CART_REMOVE = re.compile(r"remove ([1-9][0-9]{0,2})(?: ([a-f0-9]{12}))?")
@@ -129,7 +133,7 @@ def is_cart_message(body: str) -> bool:
 
 def is_address_management_message(body: str) -> bool:
     return (
-        body in {ADDRESS_ADD, ADDRESS_DELETE, "cancel address"} or body.startswith(ADDRESS_DETAILS)
+        body in {ADDRESS_ADD, ADDRESS_CHECK, ADDRESS_DELETE, "cancel address"} or body.startswith(ADDRESS_DETAILS)
         or ADDRESS_DELETE_CHOICE.fullmatch(body) is not None or ADDRESS_CONFIRM.fullmatch(body) is not None
     )
 
@@ -161,6 +165,8 @@ class SavedAddress(Strict):
 class Pagination(Strict):
     total: int = Field(ge=0)
     hasMore: bool
+    page: int | None = Field(default=None, ge=1)
+    totalPages: int | None = Field(default=None, ge=0)
 
 
 class AddressPage(Strict):
@@ -216,6 +222,16 @@ class AddressConfirmation(Strict):
     new_address: NewAddress | None = None
     delete_id: str | None = None
     delete_fingerprint: str | None = None
+
+
+@dataclass(frozen=True)
+class AddressWriteClaim:
+    write_denied: bool
+    operation: str | None
+    generation_digest: bytes | None
+    target_digest: bytes | None
+    line_digest: bytes | None
+    prior_matches_digest: bytes | None
 
 
 @dataclass(frozen=True)
@@ -434,9 +450,21 @@ class AddressWorker:
                 reply = await self._finish_cart_edit(db, sender, current, receipt)
                 await self._queue_shopping_reply(db, recipient, reply, last_rate_limit)
         elif isinstance(result, PreparedAddressEdit):
-            reply = await self._send_address_edit(result)
+            reply, denied = await self._send_address_edit(result)
             async with db.transaction():
-                await self._queue_shopping_reply(db, recipient, reply, last_rate_limit)
+                if denied:
+                    await db.execute(
+                        """
+                        UPDATE shopping_address_claim SET write_denied = true, operation = NULL,
+                            generation_digest = NULL, target_digest = NULL, line_digest = NULL,
+                            prior_matches_digest = NULL, expires_at = NULL
+                        WHERE sender_hash = $1
+                        """, sender,
+                    )
+                    reply = ADDRESS_WRITE_DENIED
+                elif reply is not None:
+                    await db.execute("DELETE FROM shopping_address_claim WHERE sender_hash = $1", sender)
+                await self._queue_shopping_reply(db, recipient, reply or ADDRESS_WRITE_UNCERTAIN, last_rate_limit)
         return True
 
     async def _queue_shopping_reply(
@@ -547,15 +575,36 @@ class AddressWorker:
 
     async def _list(self, client: httpx.AsyncClient, token: str) -> list[SavedAddress]:
         addresses: dict[str, SavedAddress] = {}
-        # Never guess a default from an incomplete set.
+        # Never infer a default or recover a write from an incomplete list.
+        expected_total = None
+        expected_pages = None
         for page in range(1, 6):
             data = await self._call(client, token, "get_addresses", {"page": page, "pageSize": 10})
             result = AddressPage.model_validate(data)
-            addresses.update((item.id, item) for item in result.addresses)
+            pagination = result.pagination
+            if pagination.page is not None and pagination.page != page:
+                break
+            if pagination.totalPages is not None:
+                if (
+                    (expected_pages is not None and pagination.totalPages != expected_pages)
+                    or pagination.hasMore != (page < pagination.totalPages)
+                    or (page > pagination.totalPages and pagination.total != 0)
+                ):
+                    break
+                expected_pages = pagination.totalPages
+            if expected_total is not None and pagination.total != expected_total:
+                break
+            expected_total = pagination.total
+            for item in result.addresses:
+                if item.id in addresses:
+                    raise SavedAddressesUnavailable
+                addresses[item.id] = item
             if not result.pagination.hasMore:
-                if len(addresses) != result.pagination.total:
+                if len(addresses) != expected_total:
                     break
                 return list(addresses.values())
+            if not result.addresses or len(addresses) >= expected_total:
+                break
         raise SavedAddressesUnavailable
 
     async def _search(
@@ -606,8 +655,7 @@ class AddressWorker:
         if is_cart_message(body.lower()):
             return await self._prepare_cart(db, sender, saved, session, body.lower(), client, token)
         if is_address_management_message(body.lower()):
-            account = hmac.digest(self._key, b"address-account:" + tokens.refresh_token.encode(), "sha256").hex()
-            return await self._prepare_address_edit(db, sender, saved, session, body, client, token, account)
+            return await self._prepare_address_edit(db, sender, saved, session, body, client, token)
         current = {item.id: item for item in await self._list(client, token)}
         if saved is not None and saved not in current:
             saved = None
@@ -678,9 +726,78 @@ class AddressWorker:
         payload = address.model_dump_json().encode()
         return hmac.digest(self._key, b"address-delete:" + payload, "sha256").hex()
 
+    def _address_claim_digest(self, sender: bytes, generation: str, purpose: str, value: object) -> bytes:
+        payload = json.dumps([sender.hex(), generation, purpose, value], separators=(",", ":")).encode()
+        return hmac.digest(self._key, b"address-recovery:v1:" + payload, "sha256")
+
+    def _matching_address_ids(
+        self, sender: bytes, generation: str, current: list[SavedAddress],
+        target: bytes, line: bytes,
+    ) -> list[str] | None:
+        matches = []
+        for address in current:
+            if not address.addressLine:
+                return None
+            if self._address_claim_digest(sender, generation, "line", address.addressLine) != line:
+                continue
+            if not address.phoneNumber or not address.addressCategory:
+                return None
+            fields = [address.addressLine, address.phoneNumber, address.addressCategory]
+            if self._address_claim_digest(sender, generation, "create", fields) == target:
+                matches.append(address.id)
+        return sorted(matches)
+
+    @staticmethod
+    async def _get_address_claim(db: asyncpg.Connection, sender: bytes) -> AddressWriteClaim | None:
+        row = await db.fetchrow(
+            """
+            SELECT CASE WHEN expires_at > clock_timestamp() THEN operation END AS operation,
+                   write_denied, generation_digest, target_digest, line_digest, prior_matches_digest
+            FROM shopping_address_claim WHERE sender_hash = $1
+            """, sender,
+        )
+        return AddressWriteClaim(**dict(row)) if row is not None else None
+
+    async def _recover_address_edit(
+        self, db: asyncpg.Connection, sender: bytes, client: httpx.AsyncClient, token: str,
+        generation: str | None, claim: AddressWriteClaim,
+    ) -> str:
+        if claim.write_denied:
+            await self._list(client, token)
+            await db.execute("DELETE FROM shopping_address_claim WHERE sender_hash = $1", sender)
+            return "I checked your saved addresses. Swiggy declined the earlier change, so it didn’t apply."
+        if claim.operation is None:
+            return (
+                "I can’t verify the earlier change anymore. Address edits here are paused. "
+                "Please review your addresses in Swiggy or contact Swiggy support."
+            )
+        if generation is None or self._address_claim_digest(sender, generation, "generation", None) != claim.generation_digest:
+            return ADDRESS_WRITE_UNCERTAIN
+        if claim.operation == "delete":
+            current = await self._list(client, token)
+            if any(
+                self._address_claim_digest(sender, generation, "delete", address.id) == claim.target_digest
+                for address in current
+            ):
+                return ADDRESS_WRITE_UNCERTAIN
+            reply = "Swiggy’s saved address list confirmed the address was deleted."
+        elif claim.target_digest is not None and claim.line_digest is not None and claim.prior_matches_digest is not None:
+            current = await self._list(client, token)
+            matching = self._matching_address_ids(sender, generation, current, claim.target_digest, claim.line_digest)
+            if matching is None or sum(
+                self._address_claim_digest(sender, generation, "prior matches", matching[:i] + matching[i + 1:])
+                == claim.prior_matches_digest for i in range(len(matching))
+            ) != 1:
+                return ADDRESS_WRITE_UNCERTAIN
+            reply = "Swiggy’s saved address list confirmed a new matching address."
+        else:
+            return ADDRESS_WRITE_UNCERTAIN
+        await db.execute("DELETE FROM shopping_address_claim WHERE sender_hash = $1", sender)
+        return reply
+
     async def _prepare_address_edit(
         self, db: asyncpg.Connection, sender: bytes, saved: str | None, session: AddressSession,
-        body: str, client: httpx.AsyncClient, token: str, account: str,
+        body: str, client: httpx.AsyncClient, token: str,
     ) -> str | PreparedAddressEdit:
         if not self._address_writes_enabled:
             return (
@@ -688,6 +805,17 @@ class AddressWorker:
                 "add the new one in Swiggy, then delete the old one."
             )
         command = body.lower()
+        claim = await self._get_address_claim(db, sender)
+        if claim is not None:
+            if command != ADDRESS_CHECK:
+                return ADDRESS_WRITE_DENIED if claim.write_denied else ADDRESS_WRITE_UNCERTAIN
+            account = await self._get_cart_generation(db, sender)
+            return await self._recover_address_edit(db, sender, client, token, account, claim)
+        if command == ADDRESS_CHECK:
+            return "There is no address change waiting for confirmation from Swiggy."
+        account = await self._get_cart_generation(db, sender, initialize=True)
+        if account is None:
+            raise ReconnectRequired
         if command == "cancel address":
             session.adding_address = False
             session.address_flow_account = None
@@ -743,10 +871,10 @@ class AddressWorker:
                 or pending.account != account
             ):
                 return "That address confirmation isn’t current. Start again with ‘add address’ or ‘delete address’."
+            addresses = await self._list(client, token)
+            line_digest = prior_digest = None
             if pending.delete_id is not None:
-                current = next(
-                    (item for item in await self._list(client, token) if item.id == pending.delete_id), None,
-                )
+                current = next((item for item in addresses if item.id == pending.delete_id), None)
                 if (
                     current is None or pending.delete_fingerprint is None
                     or self._address_fingerprint(current) != pending.delete_fingerprint
@@ -754,6 +882,34 @@ class AddressWorker:
                     session.address_confirmation = None
                     await self._save_state(db, sender, saved, session)
                     return "That saved address changed in Swiggy. Send ‘delete address’ to review it again."
+                operation = "delete"
+                target = self._address_claim_digest(sender, account, operation, pending.delete_id)
+            elif (new := pending.new_address) is not None:
+                operation = "create"
+                fields = [new.full_address, new.user_phone, new.category]
+                target = self._address_claim_digest(sender, account, operation, fields)
+                line_digest = self._address_claim_digest(sender, account, "line", new.full_address)
+                prior = self._matching_address_ids(sender, account, addresses, target, line_digest)
+                if prior is None:
+                    session.address_confirmation = None
+                    await self._save_state(db, sender, saved, session)
+                    return (
+                        "Swiggy didn’t provide enough saved address details to check for an existing match. "
+                        "Please add this address in Swiggy."
+                    )
+                prior_digest = self._address_claim_digest(sender, account, "prior matches", prior)
+            else:
+                return "That address confirmation isn’t current. Start again with ‘add address’ or ‘delete address’."
+            await db.execute(
+                """
+                INSERT INTO shopping_address_claim
+                    (sender_hash, operation, generation_digest, target_digest, line_digest,
+                     prior_matches_digest, expires_at)
+                VALUES ($1, $2, $3, $4, $5, $6, clock_timestamp() + interval '23 hours 30 minutes')
+                """,
+                sender, operation, self._address_claim_digest(sender, account, "generation", None),
+                target, line_digest, prior_digest,
+            )
             session.address_confirmation = None
             await self._save_state(db, sender, saved, session)
             return PreparedAddressEdit(token, pending)
@@ -793,7 +949,7 @@ class AddressWorker:
             f"Reply ‘confirm address {confirmation.code}’ or ‘cancel address’."
         )
 
-    async def _send_address_edit(self, edit: PreparedAddressEdit) -> str:
+    async def _send_address_edit(self, edit: PreparedAddressEdit) -> tuple[str | None, bool]:
         async with httpx.AsyncClient(transport=self._transport, timeout=5, follow_redirects=False) as client:
             async def call(name: str, arguments: dict[str, JsonValue]) -> JsonValue:
                 return await self._call(client, edit.token, name, arguments)
@@ -802,14 +958,18 @@ class AddressWorker:
             try:
                 if edit.confirmation.new_address is not None:
                     await addresses.create(edit.confirmation.new_address)
-                    return "Swiggy saved your address. Send ‘addresses’ to choose where to shop."
+                    return "Swiggy saved your address. Send ‘addresses’ to choose where to shop.", False
                 if edit.confirmation.delete_id is not None:
                     address_id = edit.confirmation.delete_id
                     await addresses.delete(address_id, confirmed_address_id=address_id)
-                    return "Swiggy deleted that address. Send ‘addresses’ to choose where to shop."
-            except (ReconnectRequired, httpx.HTTPError, ValidationError, SavedAddressesUnavailable):
-                pass
-        return ADDRESS_WRITE_UNCERTAIN
+                    return "Swiggy deleted that address. Send ‘addresses’ to choose where to shop.", False
+            except ReconnectRequired:
+                return None, True
+            except httpx.HTTPStatusError as error:
+                return None, error.response.status_code == 403
+            except (httpx.HTTPError, ValidationError, SavedAddressesUnavailable):
+                return None, False
+        return None, False
 
     def _cart(self, client: httpx.AsyncClient, token: str) -> SwiggyCart:
         async def call(name: str, arguments: dict[str, JsonValue]) -> JsonValue:

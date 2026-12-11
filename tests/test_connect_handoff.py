@@ -71,6 +71,8 @@ async def local_app(request: pytest.FixtureRequest):
                 await app_pool.execute(Path("db/local-shopping.sql").read_text(encoding="utf-8"))
             if getattr(message_transport, "cart_writes_enabled", False):
                 await app_pool.execute(Path("db/local-cart-claims.sql").read_text(encoding="utf-8"))
+            if getattr(message_transport, "address_writes_enabled", False):
+                await app_pool.execute(Path("db/local-address-claims.sql").read_text(encoding="utf-8"))
             app = create_app(
                 Settings(
                     whatsapp_number="15550000000",

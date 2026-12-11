@@ -86,6 +86,15 @@ class Connect:
                     WHERE target_expires_at <= clock_timestamp()
                     """
                 )
+            if await connection.fetchval("SELECT to_regclass('shopping_address_claim') IS NOT NULL"):
+                await connection.execute(
+                    """
+                    UPDATE shopping_address_claim
+                    SET operation = NULL, generation_digest = NULL, target_digest = NULL, line_digest = NULL,
+                        prior_matches_digest = NULL, expires_at = NULL
+                    WHERE expires_at <= clock_timestamp()
+                    """
+                )
             inbox = await connection.fetch(
                 """
                 SELECT event_id, sender_hash, code_hash, received_at, encrypted_recipient

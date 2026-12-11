@@ -67,7 +67,7 @@ def confirmation(reply: str) -> str:
 @pytest.mark.asyncio
 @pytest.mark.parametrize("local_app", [(exchange, PROVIDER)], indirect=True)
 async def test_address_writes_require_confirmation_and_never_replay_lost_reply(local_app):
-    client, _ = local_app
+    client, pool = local_app
     command = await start(client)
     await deliver(client, PHONE, command)
     await process(client)
@@ -104,7 +104,179 @@ async def test_address_writes_require_confirmation_and_never_replay_lost_reply(l
     assert "Edited test street" in current_prompt
     to_delete = confirmation(current_prompt)
     assert "Check your saved addresses" in await chat(to_delete, "wamid.address-delete")
+    assert await pool.fetchval("SELECT count(*) FROM shopping_address_claim") == 1
+    assert "confirmed the address was deleted" in await chat("check address change", "wamid.address-check-delete")
+    assert await pool.fetchval("SELECT count(*) FROM shopping_address_claim") == 0
     assert "isn’t current" in await chat(to_delete, "wamid.address-repeat-delete")
     assert [operation["name"] for operation in PROVIDER.writes] == ["create_address", "delete_address"]
     assert PROVIDER.writes[-1]["arguments"] == {"addressId": "new-address"}
     assert "New Home" not in await chat("addresses", "wamid.address-list-after")
+
+
+class InterruptedCreate(AddressPreview):
+    address_writes_enabled = True
+
+    def __init__(self, denial=None):
+        super().__init__()
+        self.address_transport = httpx.MockTransport(self.handle)
+        self.denial = denial
+        self.read_status = 200
+        self.mislabel_page = False
+        self.saved_rows = [self.address_row("same-address-before", "1 Sample Road, Test City 560001")]
+        self.pool = None
+        self.pages = []
+        self.writes = 0
+
+    @staticmethod
+    def address_row(address_id, line):
+        return {
+            "id": address_id, "addressLine": line, "phoneNumber": "9000000000", "addressCategory": "HOME",
+        }
+
+    async def handle(self, request):
+        params = json.loads(request.content)["params"]
+        if params["name"] == "get_addresses":
+            if self.read_status != 200:
+                return httpx.Response(self.read_status)
+            page = params["arguments"]["page"]
+            self.pages.append(page)
+            return httpx.Response(200, json={
+                "jsonrpc": "2.0", "id": 1, "result": {"structuredContent": {
+                    "addresses": self.saved_rows[page - 1:page],
+                    "pagination": {
+                        "page": page + int(self.mislabel_page), "totalPages": len(self.saved_rows),
+                        "total": len(self.saved_rows), "hasMore": page < len(self.saved_rows),
+                    },
+                }},
+            })
+        assert params["name"] == "create_address"
+        assert self.pool is not None
+        record = await self.pool.fetchrow(
+            "SELECT operation, octet_length(target_digest) AS target_size FROM shopping_address_claim",
+        )
+        assert record and dict(record) == {"operation": "create", "target_size": 32}
+        assert await self.pool.fetchval(
+            "SELECT processed_at IS NOT NULL FROM shopping_inbox WHERE event_id = 'wamid.address-save-crash'",
+        )
+        self.writes += 1
+        if self.denial is not None:
+            return httpx.Response(self.denial)
+        self.saved_rows.append(self.address_row("created-address", params["arguments"]["fullAddress"]))
+        raise RuntimeError("synthetic crash after provider mutation")
+
+
+CRASH_PROVIDER = InterruptedCreate()
+RECONNECT_PROVIDER = InterruptedCreate()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("local_app,provider,reconnect", [
+    ((exchange, CRASH_PROVIDER), CRASH_PROVIDER, False),
+    ((exchange, RECONNECT_PROVIDER), RECONNECT_PROVIDER, True),
+], indirect=["local_app"])
+async def test_committed_address_create_claim_recovers_only_a_proven_change(local_app, provider, reconnect):
+    client, pool = local_app
+    provider.pool = pool
+
+    async def authorize(event):
+        command = await start(client)
+        await deliver(client, PHONE, command, event=event)
+        await process(client)
+        [state] = parse_qs(urlsplit(provider.texts[-1].split()[-1]).query)["state"]
+        assert (await client.get("/", params={"state": state, "code": "valid"})).status_code == 200
+        await process(client)
+
+    async def chat(body, event):
+        assert (await deliver(client, PHONE, body, event=event)).status_code == 200
+        await process(client)
+        return provider.texts[-1]
+
+    await authorize("wamid.address-connect")
+    await chat("add address", "wamid.address-add")
+    details = "address details 1 Sample Road, Test City 560001 | Test Shopper | 9000000000 | HOME"
+    to_save = confirmation(await chat(details, "wamid.address-enter"))
+    assert (await deliver(client, PHONE, to_save, event="wamid.address-save-crash")).status_code == 200
+    with pytest.raises(RuntimeError, match="synthetic crash"):
+        await process(client)
+
+    assert "edits here are paused" in await chat("add address", "wamid.address-no-retry")
+    if reconnect:
+        await authorize("wamid.address-reconnect")
+        pages_before = len(provider.pages)
+        assert "edits here are paused" in await chat("check address change", "wamid.address-check-new-session")
+        assert len(provider.pages) == pages_before
+
+        await pool.execute("UPDATE shopping_address_claim SET expires_at = now() - interval '1 minute'")
+        assert "can’t verify the earlier change" in await chat("check address change", "wamid.address-expired")
+        claim = await pool.fetchrow("SELECT * FROM shopping_address_claim")
+        assert claim is not None and claim["write_denied"] is False
+        assert all(value is None for key, value in claim.items() if key not in {"sender_hash", "write_denied"})
+        await pool.execute("DELETE FROM swiggy_connections")
+    else:
+        actual = provider.saved_rows.pop()
+        assert "edits here are paused" in await chat("check address change", "wamid.address-old-only")
+        provider.saved_rows.append({**actual, "addressLine": actual["addressLine"].upper()})
+        assert "edits here are paused" in await chat("check address change", "wamid.address-normalized")
+        provider.saved_rows[-1] = actual
+        provider.saved_rows.append({**actual, "id": "another-matching-address"})
+        assert "edits here are paused" in await chat("check address change", "wamid.address-duplicates")
+        provider.saved_rows.pop()
+        provider.mislabel_page = True
+        await chat("check address change", "wamid.address-mislabeled-page")
+        assert await pool.fetchval("SELECT count(*) FROM shopping_address_claim") == 1
+        provider.mislabel_page = False
+        assert "confirmed a new matching address" in await chat("check address change", "wamid.address-recovered")
+        assert provider.pages[-2:] == [1, 2]
+
+    assert provider.writes == 1
+    assert await pool.fetchval("SELECT count(*) FROM shopping_address_claim") == 0
+
+
+DENIED_401 = InterruptedCreate(denial=401)
+DENIED_403 = InterruptedCreate(denial=403)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("local_app,provider", [
+    ((exchange, DENIED_401), DENIED_401),
+    ((exchange, DENIED_403), DENIED_403),
+], indirect=["local_app"])
+async def test_address_create_requires_provable_baseline_and_recovers_authoritative_denial(local_app, provider):
+    client, pool = local_app
+    provider.pool = pool
+    connect_command = await start(client)
+    await deliver(client, PHONE, connect_command, event="wamid.address-connect")
+    await process(client)
+    [state] = parse_qs(urlsplit(provider.texts[-1].split()[-1]).query)["state"]
+    assert (await client.get("/", params={"state": state, "code": "valid"})).status_code == 200
+    await process(client)
+
+    async def chat(body, event):
+        assert (await deliver(client, PHONE, body, event=event)).status_code == 200
+        await process(client)
+        return provider.texts[-1]
+
+    details = "address details 1 Sample Road, Test City 560001 | Test Shopper | 9000000000 | HOME"
+    complete = provider.saved_rows[0]
+    provider.saved_rows[0] = {k: v for k, v in complete.items() if k != "phoneNumber"}
+    await chat("add address", "wamid.address-add")
+    to_save = confirmation(await chat(details, "wamid.address-enter"))
+    assert "didn’t provide enough saved address details" in await chat(to_save, "wamid.address-incomplete")
+    assert provider.writes == 0
+    assert await pool.fetchval("SELECT count(*) FROM shopping_address_claim") == 0
+
+    provider.saved_rows[0] = complete
+    await chat("add address", "wamid.address-add-confirm")
+    to_save = confirmation(await chat(details, "wamid.address-enter-complete"))
+    assert "Swiggy declined" in await chat(to_save, "wamid.address-save-crash")
+    claim = await pool.fetchrow("SELECT * FROM shopping_address_claim")
+    assert claim is not None and claim["write_denied"] is True and claim["target_digest"] is None
+    assert provider.writes == 1
+
+    provider.read_status = 503
+    await chat("check address change", "wamid.address-check-unavailable")
+    assert await pool.fetchval("SELECT count(*) FROM shopping_address_claim") == 1
+    provider.read_status = 200
+    assert "didn’t apply" in await chat("check address change", "wamid.address-check-denied")
+    assert await pool.fetchval("SELECT count(*) FROM shopping_address_claim") == 0
+    assert provider.writes == 1

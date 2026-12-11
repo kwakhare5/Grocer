@@ -212,3 +212,22 @@ Updated: 2026-12-08
 - Authorized tester's direct Swiggy `get_cart` returned HTTP 200. Native numeric store IDs initially failed validation. After the parser fix the cart validated. The provider supplied a payable amount, but its listed charges did not sum to it, so the reply labels the discrepancy and withholds a complete bill.
 - Disposable PostgreSQL 16: `python -m pytest -q -p no:cacheprovider tests/ --tb=short` returned `49 passed in 8.36s`. Ruff reported `All checks passed!`. `git diff --check` exited 0 with line-ending notices.
 - Preview Neon TLS and schema checks passed through the Render app role. That role cannot create tables and the claim table is absent. The saved Neon CLI access token returned HTTP 401. Cart and address writes stay disabled, and the cart migration and hosted scheduler remain pending.
+
+## Hosted read-only preview (2026-12-11)
+
+- Render deploy `dep-dce269qfngtc739t01a0` reports `live` at `8dc26bb`. Terminal HTTP checks returned 200 for the Render landing, CSS, logo and public Vercel landing. The unauthenticated worker returned 403. QStash wake returned 404 as expected with no scheduler configuration.
+- The Swiggy cart test was a direct read using the approved tester's connected account. A real incoming WhatsApp cart or order-history reply remains unverified. No Swiggy cart write, address write, payment or order was performed.
+- GitHub `main` remains `cb74348`. The Neon schema still needs owner access, and the independent scheduled digest scrub has not run in the hosted environment.
+
+## Local reorder and checkout preparation (2026-12-11)
+
+- Added exact-pack reorder preview and merge planning. It rechecks the accepted preview before producing quantities, preserves unrelated cart items and lists skipped items. WhatsApp acceptance and cart execution still need integration.
+- Added the checkout approval validator for complete bills, shopper-bound WhatsApp taps, fresh account/cart/address/payment details, ten-minute expiry and the ₹1,000 cap. Durable checkout claims, UPI reconciliation and shopper routing still need integration.
+- Disposable PostgreSQL 16: `python -m pytest -q -p no:cacheprovider tests/ --tb=short` returned `54 passed in 8.29s`. Ruff reported `All checks passed!` and `git diff --check` exited 0 with line-ending notices.
+
+## Hosted cart recovery and bounded live write (2026-12-11)
+
+- The Neon owner migration matched the existing Render preview connection over verified TLS. Applied the cart and address claim migrations to `grocer_preview`. Verified the restricted app role has SELECT, INSERT, UPDATE and DELETE on the new tables and lacks TRUNCATE and schema CREATE.
+- Configured both signing keys on the Render preview using project-local Upstash OAuth. The unsigned recovery endpoint returned HTTP 403. QStash Free US schedule `scd_5BvxhRq1KSDnTqCrnjPxfajWRReK` runs every five minutes. QStash logs show both the one-time and scheduled calls `DELIVERED` with HTTP 204.
+- The approved tester's live cart check used the same durable claim, shopper lock, read-before-write and readback path as the worker. Swiggy confirmed a bounded quantity edit and confirmed the original basket and delivery address restored. This was direct worker verification, not real incoming WhatsApp. No checkout, payment, order or address write ran.
+- Address recovery plus the local reorder and checkout preparation passed 58 tests in 10.97s on disposable PostgreSQL. Ruff and diff check passed. Address and cart writes remain disabled in the hosted app.

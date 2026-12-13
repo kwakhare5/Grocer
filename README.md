@@ -1,14 +1,17 @@
 <p align="center">
-  <img src="app/site/logo.svg" alt="Grocer logo" width="64" height="64">
+  <img src="app/site/logo.svg" alt="Grocer logo" width="80" height="80">
 </p>
 
 <h1 align="center">Grocer</h1>
 
-<p align="center">Swiggy Instamart on Telegram. Everyday grocery shopping by text.</p>
+<p align="center"><b>Swiggy Instamart on Telegram. Everyday grocery shopping by text.</b></p>
 
-- **Website:** https://grocerr.vercel.app
-- **Bot:** https://t.me/Grocerr_bot
-- **Status:** Search, cart, addresses, orders, tracking, reorder preview, support handoff, and dry-run checkout review are live. Live ordering stays locked (`LIVE_CHECKOUT_ENABLED=false`).
+<p align="center">
+  <a href="https://grocerr.vercel.app"><img src="https://img.shields.io/badge/Website-grocerr.vercel.app-000?style=flat-square" alt="Website"></a>
+  <a href="https://t.me/Grocerr_bot"><img src="https://img.shields.io/badge/Telegram-@Grocerr__bot-26A5E4?style=flat-square&logo=telegram&logoColor=white" alt="Telegram Bot"></a>
+  <img src="https://img.shields.io/badge/Live%20checkout-locked-orange?style=flat-square" alt="Live checkout locked">
+  <img src="https://img.shields.io/badge/Tests-338%20passed-brightgreen?style=flat-square" alt="Tests">
+</p>
 
 ## How it works
 
@@ -27,17 +30,22 @@
 - **Support:** Honest handoff to the Swiggy app for refunds, cancellations, and order issues.
 - **Disconnect:** Send `/disconnect` in Telegram and tap confirm.
 
-## Safety
+<details>
+<summary><b>Safety & Architecture</b></summary>
+
+### Safety
 
 - **No invented data:** Products, prices, bills, orders, and tracking come strictly from Swiggy — never written by the LLM (`openai/gpt-oss-120b` on Groq).
 - **No blind retries:** Unconfirmed cart updates are reported as uncertain and never retried automatically.
 - **Privacy:** Credentials stay encrypted in Neon PostgreSQL; addresses and order history are fetched live and never stored or sent to Groq. Phone numbers and emails are blocked before reaching the LLM.
 
-## Architecture
+### Architecture
 
 <p align="center">
   <img src="docs/flow.svg" alt="Grocer architecture flow" width="100%">
 </p>
+
+</details>
 
 ## Performance
 

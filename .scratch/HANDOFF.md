@@ -1,3 +1,13 @@
+# Resume note — live preview and pause, 2026-12-13
+
+Karan asked to pause because limits were nearly over. Continue only when asked. Integration checkout is C:/Users/kwakh/.codex/worktrees/grocer-redesign/Grocer, branch codex/grocer-redesign. Preserve .agents/skills/upstash-qstash-js and .codex local settings. Checkout remains locked and Karan places the first real order.
+
+Render preview deployment dep-dcfdl0rl550s738q8o30 is live at commit 5278c3c. Approved release schema is applied to Neon grocer_preview and restricted role grants verified. Tester-only shopping and Groq enabled, write deadline expired. User sent a natural-language milk query and address selection, then confirmed receiving a priced result. Real WhatsApp cart request was processed, Meta accepted a complete-bill reply without copied codes. Separate safe cart read HTTP 200 confirmed nonempty, safely replaceable cart with full bill. A local fingerprint exists, but is stale once the cart changes. Recapture and compare a fresh baseline before future live writes.
+
+A signed local recovery probe returned 403 first, then a second locally validated signed probe returned 204. The reason for the first result is unconfirmed. A signed probe does not prove the recurring QStash schedule is firing. Preview root and public Vercel landing/privacy/proof returned 200; Render /privacy and /proof returned 404 because public pages are served by Vercel. See STATUS.md for details.
+
+Next, when Karan is ready, recheck the cart, establish a short tester-only write window, verify one WhatsApp quantity change and exact restoration, then the approved throwaway address create/delete. Respect provider pacing and never place an order. Prove scheduled wake delivery, real WhatsApp order history, privacy, support, recovery, and first-order gates. Last-order exact reorder needs real provider evidence because recent history was empty; skip unidentifiable packs. The first real order is Karan’s responsibility. Do not invite shoppers until acceptance gates pass. If an unknown checkout has no verified order ID, keep it blocked and direct the shopper to Swiggy; no reliable automated resolution was established. No live cart/address/payment/order writes in this session.
+
 # Resume note — 2026-12-13 release integration
 
 Use this existing redesign worktree and branch. Preserve local Upstash settings under .agents and .codex. The seven release tables were applied to the existing grocer_preview schema with approved permissions. No provider write or real order has been made. Checkout stays locked and Karan places the first real order.

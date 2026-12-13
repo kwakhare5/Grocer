@@ -357,3 +357,15 @@ exit 0, LF-to-CRLF warnings
 The additive release migration was tested on disposable PostgreSQL in a rolled-back transaction. With Karan’s approval, it was then applied to the existing Grocer Neon `grocer_preview` schema. The restricted preview login has SELECT, INSERT, UPDATE and DELETE on seven new tables, no TRUNCATE and no schema CREATE. Historical migrations were unchanged.
 
 Authorized read-only Swiggy checks on the tester account returned `get_orders HTTP 200` with zero recent orders and `get_addresses HTTP 200`, `your_go_to_items HTTP 200` with 17 available packs. No provider write or personal details were printed. Empty history cannot establish whether real past-order entries carry both exact pack IDs. The tester’s first order, complete WhatsApp qualification, live write restoration, milestone delivery, monitoring and pilot gates remain open. A provider result with no reliable order ID remains blocked pending reliable evidence or Swiggy support. No claim of full launch readiness is made.
+
+### Hosted preview verification — 2026-12-13
+
+Preview branch commit `5278c3c` was pushed and Render deployment `dep-dcfdl0rl550s738q8o30` reached `live`. The existing tester-only shopping and Groq flags are enabled, the cart/address write deadline is expired, and live checkout remains locked. The Render root and public Vercel landing, privacy and proof pages returned HTTP 200. The Render service itself returned 404 for `/privacy` and `/proof`, which are served by the public Vercel site. Unsigned recovery and WhatsApp webhook POSTs returned HTTP 403.
+
+A signed preview recovery probe initially returned HTTP 403. A second independently signed probe passed local validation and returned HTTP 204. The difference is not established, and this proves the handler accepts a signed wake, not that the external recurring schedule fired.
+
+The tester’s WhatsApp milk message and address reply were recorded and processed. Meta accepted the address-selection question, and Karan confirmed that the subsequent milk result included a price. No cart, address, payment or order write was made in this verification. Read-only `get_orders` returned no recent orders, and `your_go_to_items` returned 17 available packs for a saved address.
+
+### Cart-read checkpoint — 2026-12-13
+
+Karan sent a natural-language cart request. The signed event was processed, Meta accepted the cart reply, and the delivered response contained a full bill without code-based edit instructions. A separate authorized read returned HTTP 200, an editable nonempty cart and a complete bill. A local fingerprint was recorded for comparison, but must be refreshed before any later test because the cart can change outside Grocer. No live cart or address write was made. Karan asked to pause before opening the tester-only write window.

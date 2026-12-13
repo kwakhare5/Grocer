@@ -133,7 +133,10 @@ def rank(query: str, address_id: str, page: SearchPage) -> SearchChoices:
         matches = (
             index < len(primary)
             and requested_words <= words(f"{pack.name} {pack.brand}")
-            and (not requested_sizes or requested_sizes <= pack_sizes(pack.size))
+            and (
+                not requested_sizes
+                or (PACK.fullmatch(pack.size.strip()) and requested_sizes == pack_sizes(pack.size))
+            )
         )
         (exact if matches else alternatives).append(pack)
     return SearchChoices(

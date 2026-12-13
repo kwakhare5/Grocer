@@ -12,6 +12,7 @@ from cryptography.fernet import Fernet
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 AUTHORIZATION_URL = "https://mcp.swiggy.com/auth/authorize"
+from grocer_backend.privacy import deletion_pending
 from grocer_backend.whatsapp_delivery import queue_reply
 
 TOKEN_URL = "https://mcp.swiggy.com/auth/token"
@@ -156,7 +157,7 @@ class SwiggyCallback:
                 sender,
                 state_hash,
             )
-            if not current:
+            if not current or await deletion_pending(connection, sender):
                 raise OAuthRequestUnavailable
             await connection.execute(
                 """

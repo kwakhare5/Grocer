@@ -18,6 +18,16 @@ Status: approved by Karan on 2026-12-08. Product requirements: [PRD-REDESIGN.md]
 4. PostgreSQL owns pending work and its due time. QStash sends signed wake-ups. The handler claims due work atomically. A periodic recovery job picks up missed work, including jobs saved before a wake-up could be sent. Reclaiming work does not authorize repeating an external write with an uncertain outcome.
 5. If refreshing the Swiggy connection fails, reconnect can restore the temporary draft. Re-read the current cart, show the current bill, and require a fresh tap before checkout. Never resume an old approval automatically.
 
+## Natural language and verified advice
+
+Route supported shopper prose through one typed interpretation boundary with the minimum relevant conversation state. Represent independently actionable steps, dependencies, unresolved references and missing fields. Python binds each request to verified shopper state and exact provider entities before choosing a permitted action. The model cannot invent entity IDs, execute tools, grant consent, or authorize checkout. Keep transport validation, prefilled ownership handoff, OAuth, interactive callback validation, deduplication and write claims deterministic.
+
+Use the last relevant shown results or active question to resolve natural follow-ups. Keep selection, confirmation and snapshot identifiers internal or in opaque interactive payloads. Validate references again after queued messages, outside edits, reconnects and expiry. Allow an independent write only after resolving its own target and applying existing safety gates. Do not imply Swiggy can make several changes atomically. For linked requests, resolve all details first and stop on failure or uncertainty. Report any confirmed partial outcome.
+
+Collect addresses through a context-aware flow. Keep raw address, phone, tokens and payment details away from Groq. Validate and normalize private input server-side, ask only for missing fields, and send required details only to the authorized provider. Preserve the existing privacy expiry and exact-target recovery checks.
+
+Generate tips from typed Swiggy evidence. Compare only compatible units and eligible live offers. Only a verified current offer or rule plus sufficient verified price and fee inputs can justify a savings claim. A past basket price, ambiguous offer, generic price threshold, or mismatching bill is insufficient. Suggestions never trigger test writes or alter shopper state. If evidence is missing, omit advice.
+
 ## Checkout and delivery
 
 1. Read the current Swiggy cart and payment options, show the full bill, and create a short-lived approval tied to the shopper, exact cart, address, payment choice, and total.

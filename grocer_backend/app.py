@@ -27,7 +27,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from grocer_backend.addresses import AddressMessage, AddressWorker
 from grocer_backend.connect import Connect, ConnectAttempt
-from grocer_backend.intent import GroqShoppingIntent
+from grocer_backend.conversation_interpreter import GroqConversationInterpreter
 from grocer_backend.scheduled_recovery import QStashRecovery, make_recovery_router
 from grocer_backend.swiggy_oauth import (
     OAuthExchangeFailed,
@@ -106,7 +106,17 @@ class WhatsAppText(StrictModel):
     body: str
 
 
+class ButtonReply(StrictModel):
+    id: str
+
+
+class InteractiveReply(StrictModel):
+    type: str
+    button_reply: ButtonReply | None = None
+
+
 class WhatsAppMessage(StrictModel):
+    interactive: InteractiveReply | None = None
     id: str = Field(min_length=1, max_length=256)
     sender: str = Field(alias="from", min_length=1, max_length=32)
     type: str
@@ -144,22 +154,26 @@ async def webhook_body(request: Request) -> bytes:
     return bytes(body)
 
 
-def verified_text_messages(
+def verified_messages(
     envelope: WhatsAppEnvelope, phone_number_id: str
-) -> list[tuple[str, str, str]]:
+) -> list[tuple[str, str, str, str | None]]:
     if envelope.object != "whatsapp_business_account":
         return []
-    messages: list[tuple[str, str, str]] = []
+    messages: list[tuple[str, str, str, str | None]] = []
     for entry in envelope.entry:
         for change in entry.changes:
             metadata = change.value.metadata
             if phone_number_id and (metadata is None or metadata.phone_number_id != phone_number_id):
                 continue
             for message in change.value.messages:
-                if message.type != "text" or message.text is None:
+                if not PHONE.fullmatch(message.sender):
                     continue
-                if PHONE.fullmatch(message.sender):
-                    messages.append((message.id, message.sender, message.text.body.strip()))
+                if message.type == "text" and message.text is not None:
+                    messages.append((message.id, message.sender, message.text.body.strip(), None))
+                reply = message.interactive
+                if (message.type == "interactive" and reply and reply.type == "button_reply"
+                        and reply.button_reply and re.fullmatch(r"(?:address|checkout):[a-f0-9]{32}", reply.button_reply.id)):
+                    messages.append((message.id, message.sender, "", reply.button_reply.id.removeprefix("address:")))
     return messages
 
 
@@ -191,6 +205,7 @@ def create_app(
     groq_transport: httpx.AsyncBaseTransport | None = None,
     cart_writes_enabled: bool = False,
     address_writes_enabled: bool = False,
+    checkout_simulation: bool = False,
 ) -> FastAPI:
     encryption = Fernet(settings.token_encryption_key.encode()) if settings.token_encryption_key else None
 
@@ -220,8 +235,8 @@ def create_app(
         if not enabled or db is None or reply_encryption is None:
             return None
         use_groq = settings.preview_groq_enabled or groq_transport is not None
-        intent = GroqShoppingIntent(settings.groq_api_key, groq_transport) if use_groq else None
-        return AddressWorker(
+        intent = GroqConversationInterpreter(settings.groq_api_key, groq_transport) if use_groq else None
+        worker = AddressWorker(
             db, settings.connect_secret, reply_encryption,
             SwiggyAuthorization(settings.swiggy_client_id, settings.connect_secret),
             address_transport,
@@ -229,8 +244,13 @@ def create_app(
             intent=intent,
             cart_writes_enabled=cart_writes_enabled,
             address_writes_enabled=address_writes_enabled,
+            checkout_simulation=checkout_simulation,
             preview_writes_until=settings.preview_writes_until,
         )
+        outbound = make_delivery(db)
+        if outbound:
+            worker.configure_delivery(outbound)
+        return worker
 
     addresses = make_addresses(pool)
     callback = make_callback(pool)
@@ -276,8 +296,10 @@ def create_app(
         result = await store().process_pending()
         if addresses is not None:
             await addresses.process_pending()
+            await addresses.recover_checkout_and_delivery()
+            await addresses.recover_deletions()
         if delivery is not None:
-            result.update(await delivery.deliver_pending())
+            result.update(await delivery.deliver_pending(settings.connect_secret))
         return result
 
     app = FastAPI(lifespan=lifespan)
@@ -348,12 +370,12 @@ def create_app(
             raise HTTPException(status_code=400, detail="Webhook payload invalid.") from exc
         attempts = []
         address_messages = []
-        for event_id, sender, text in verified_text_messages(envelope, settings.whatsapp_phone_number_id):
+        for event_id, sender, text, button in verified_messages(envelope, settings.whatsapp_phone_number_id):
             match = CONNECT_COMMAND.fullmatch(text)
             if match:
                 attempts.append(ConnectAttempt(event_id, sender, match[1]))
-            elif addresses is not None and addresses.accepts(sender) and addresses.accepts_message(text):
-                address_messages.append(AddressMessage(event_id, sender, text))
+            elif addresses is not None and addresses.accepts(sender) and (button or addresses.accepts_message(text)):
+                address_messages.append(AddressMessage(event_id, sender, text, button))
         if attempts:
             await store().save(attempts)
         if addresses is not None and address_messages:

@@ -1,6 +1,6 @@
 # Grocer redesign status
 
-Updated: 2026-12-08
+Updated: 2026-12-12
 
 - Source of product requirements: PRD-REDESIGN.md.
 - The old application, build and deployment entry points, legacy tests, and superseded implementation guides are retired from the redesign branch. Previous results remain in Git history.
@@ -239,3 +239,121 @@ Updated: 2026-12-08
 
 - The approved tester's real incoming `cart` event was accepted and processed. Meta accepted the outbound cart reply about two seconds later. It included the complete bill, with no discrepancy warning. A separate live Swiggy read also returned HTTP 200 and its fee lines summed to the provider payable amount on this cart.
 - Prior mismatching provider bills remain ineligible for checkout. The preview can open a tester-only edit window with an explicit deadline, configured signed recovery and the existing preview account.
+
+- Render deploy `dep-dce2kn5g1s2s73bepk9g` is live at `c78b47a`. The previously authorized cart and throwaway address checks use a tester-only edit window ending at 22:42:43 IST on 2026-12-11. A local guard check confirmed expiry, named tester restriction and required scheduler configuration. Local suite: 58 passed in 10.91s, Ruff and diff check passed.
+
+## Natural language audit and plan (2026-12-11)
+
+The approved customer experience supersedes the preview's required commands, copied cart codes and address format. BUILD-TICKETS.md records the removal inventory and implementation waves. This audit changed documentation only. The existing preview evidence above still describes the behavior tested at the time.
+
+## Remaining release work cross-check (2026-12-11)
+
+The remaining release checklist in BUILD-TICKETS.md covers existing preview gaps, checkout and dependent features, and first-order and pilot acceptance. This was a documentation-only audit. No new behavior was implemented or verified.
+
+## Natural-language implementation baseline (2026-12-12)
+
+- Started a local, unwired typed conversation plan that distinguishes independent actions from dependent groups and rejects unexpected authority or provider-ID fields. It does not yet interpret messages, bind provider entities, or execute any action.
+- Disposable PostgreSQL 16 on 127.0.0.1:55439: `python -m pytest -q -p no:cacheprovider tests/ --tb=short` returned `60 passed in 10.56s` before the later contract tests. `python -m ruff check --no-cache .` returned `All checks passed!` at that point. Later contract-only tests: `4 passed in 0.03s` and scoped Ruff passed.
+- Read-only inventory found that the current multipack parser cannot support safe unit-price tips, reconnect and delayed messages need stronger context binding, and address inputs need a private path before any model request. Keep checkout and hosted writes locked. The approved shopper flows, qualification, and release checklist remain open.
+
+- Follow-up local foundation work adds an unwired private-address draft, unique shown-product binding, and a conservative unit-price comparison helper. Independent review found and prompted fixes for address conflicts and incomplete pack evidence. The helpers are not yet connected to the WhatsApp worker; they do not establish shopper-facing acceptance.
+- Latest full local run on disposable PostgreSQL: `python -m pytest -q -p no:cacheprovider tests/ --tb=short` returned `117 passed in 9.96s`. Full Ruff had passed before the latest address and tips edits; a final rerun is still required.
+- Tip helper review remains open: after two attempted fixes, a provider name such as `Plain Oats 500-g` or `Eggs Pack of 6` can still conflict with its structured pack size; extremely small quantities also need handling. Do not wire or ship this helper. Project rules require stopping the repeated fix and explaining it.
+- Final local checks after the foundation changes: disposable PostgreSQL 16, `python -m pytest -q -p no:cacheprovider tests/ --tb=short` -> `124 passed in 8.97s`; `python -m ruff check --no-cache .` -> `All checks passed!`; `git diff --check` -> exit 0 with CRLF warnings. No live API, hosted database, deploy or checkout was used.
+
+## Tip comparison follow-up (2026-12-12)
+- Reproduced conflicting names including `500-g`, a non-breaking hyphen, `Pack of 6`, and an implausibly tiny structured quantity. The comparison now suppresses a tip if the normalized brand or name has any numeric character or the normalized quantity is under one base unit. This deliberately omits some valid comparisons. The helper remains unwired and has not passed independent review or live-price qualification.
+- `python -m pytest -q -p no:cacheprovider tests/ --tb=short` against disposable PostgreSQL: `130 passed in 20.48s`; `python -m ruff check --no-cache .` -> `All checks passed!`; `git diff --check` exited 0 with CRLF warnings.
+- Authorized read-only live check: `get_addresses HTTP 200`; no address was selected because there was no unique saved/default address. A second `get_addresses HTTP 200` also stopped before search because no verified default was available. A later attempt to use the first returned address for the read-only search stopped with `ConnectError` before a provider response. No live search result or tip was validated and no cart, address, payment, or order was changed. Follow-up helper is `.scratch/verify-live-tip.py`; do not print addresses or credentials.
+
+## Live tip comparison and interpreter progress (2026-12-12)
+- Authorized read-only live test on a returned saved address: `get_addresses HTTP 200`; milk `search_products HTTP 200`, 41 primary packs, 0 tips; rice `search_products HTTP 200`, 29 primary packs, 1 tip. Example: India Gate Dubar Basmati Rice 5 kg at ₹815 versus 1 kg at ₹167; ₹163/kg is lower than ₹167/kg. Prices are point-in-time evidence. No cart, address, payment or order write. The earlier connection error did not recur; its cause was not established.
+- Added an unwired Groq conversation interpreter and synthetic boundary tests. It is not a complete privacy gate and must not be connected until private messages are routed locally, references grounded and safe replies provided. Ordinary-language shopper routing and release work remain incomplete.
+- Disposable PostgreSQL: `python -m pytest -q -p no:cacheprovider tests/ --tb=short` -> `158 passed in 9.84s`; `python -m ruff check --no-cache .` -> `All checks passed!`. No deployment or hosted schema change.
+
+## Natural-language privacy groundwork (2026-12-12)
+- The signed webhook now admits bounded private follow-ups into the encrypted connected-shopper inbox before worker routing. A signed webhook test confirms a phone reply during address collection is processed locally without a Groq call or provider write. The current worker still replies with the legacy address format; ordinary-address collection is not wired.
+- Scheduled Connect processing now expires shopping inbox messages and encrypted sessions even when the shopping worker is disabled. A local internal-job test exercises the disabled-worker case.
+- The private address draft rejects several mixed or secret examples, but independent review found more unhandled variants after two fixes, including `please cancel my order` and `security code 837` embedded in an address. Stop under project rules; do not wire this draft or claim a complete privacy gate. The legacy Groq path also still requires a reliable gate for arbitrary text. No natural-language end-to-end shopper journey is complete.
+- Disposable PostgreSQL 16: `python -m pytest -q -p no:cacheprovider tests/ --tb=short` -> `166 passed in 10.40s`; `python -m ruff check --no-cache .` -> `All checks passed!`; `git diff --check` -> exit 0 with CRLF warnings. No live API, hosted database, schema change or deployment.
+
+## Local conversational shopper and privacy gate (2026-12-12)
+
+This supersedes the privacy groundwork stop above. Address collection now accepts structured location fragments locally and asks for missing fields one at a time. The earlier mixed-message examples are covered by signed webhook tests. The worker and the active Groq adapter both require a limited public vocabulary. Unfamiliar text can require clarification. A short unfamiliar product query can go directly to Swiggy after a bound search tap. This is a limited English routing policy, not proof that arbitrary prose is safe.
+
+Signed webhook journeys exercise queued and duplicate private replies, address confirmation and cancellation, reconnection, independent reads, named cart edits, conditional availability, price and cart changes, clear confirmation, untrusted model responses, history, delivery status without ETA and locked payment. A 500 ml × 4 offer cannot satisfy a 500 ml condition. The comparison uses current search evidence only. The live milk and rice results above were separate read-only checks.
+
+Final local checks on disposable PostgreSQL 16, with scripted external responses
+
+```text
+python -m pytest -q -p no:cacheprovider tests/ --tb=short
+........................................................................ [ 36%]
+........................................................................ [ 73%]
+....................................................                     [100%]
+196 passed in 16.20s
+python -m ruff check --no-cache .
+All checks passed!
+```
+
+`node --check web/connect.js` exited 0 without output. `git diff --check` exited 0 with LF to CRLF warnings.
+
+Open work includes broader English and multi-action coverage, legacy prompt removal, reorder, checkout integration, proactive tracking, preferences and privacy deletion. Hosted WhatsApp verification still requires deployment approval. No hosted changes, live writes, real orders or schema changes in this slice.
+
+## 2026-12-12 — Paused at Karan’s request, partial local integration
+
+Karan approved additive tables for the existing redesign Neon preview after local checks and review, then asked to pause immediately for usage limits. Prior approval covers redesign preview deployment and limited tester verification. Nothing hosted changed this session. Keep checkout locked. Karan places the first real order. No production, main, invitation or paid-service changes.
+
+Resume only in C:/Users/kwakh/.codex/worktrees/grocer-redesign/Grocer on codex/grocer-redesign. Preserve all uncommitted files including project Upstash settings. Terminal only. See BUILD-TICKETS.md remaining release checklist. This note supersedes older handoffs. All changes local, no commit. Separate working snapshots under C:/Users/kwakh/.codex/worktrees/grocer-release-{history,privacy,pay}/Grocer have pending work. DO NOT merge whole snapshots. They started with copies of the integration changes. Compare only assigned files.
+- History order_history.py, tracking.py and test_release_order_reads.py copied earlier. Check isolated history tree for later changes, support, milestone store/scheduler, SQL and tests. Still wire opt-out, confirmed order IDs and active deletion/purge.
+- Privacy module and local SQL copied, compare latest and bring tests/test_privacy.py from privacy worktree. Signed settings deletion test passed. Verify active-order guard and scheduled cleanup with checkout and tracking together.
+- Pay checkout_approval.py, checkout_flow.py, checkout_provider.py, db/local-checkout.sql and tests/test_checkout_flow.py copied mid-development. Compare latest pay worktree and integrate remaining changes/tests. Signed checkout simulation passes using MockTransport only. Finish scheduled reconciliation, receipts, payment unknown and partial outcomes. Do not enable real orders. Review approval invalidation and pending writes.
+- Integrated named multi-edits with one claim, removed legacy cart/address code prompts and migrated recovery tests, added order reads, latest-order exact reorder with refreshed digest and skipped packs. Review mixed actions, ambiguous follow-ups, Go To Items, personalized suggestions, privacy and recovery before rollout. Review reorder preview equality and available provider fields. Local full suite, independent review, general lint, JS and diff checks, hosted migration/grants and deployment, WhatsApp acceptance and launch gates remain outstanding. No full release claim.
+
+Local evidence on disposable PostgreSQL 16 with synthetic provider responses, at successive checkpoints
+
+~~~text
+python -m pytest -q tests/test_prose.py tests/test_cart_recovery.py tests/test_address_conversation.py --tb=short
+........................                                                 [100%]
+24 passed in 92.05s (0:01:32)
+python -m pytest -q tests/test_prose.py -k 'reorder or history' --tb=short
+..                                                                       [100%]
+2 passed, 12 deselected in 1.89s
+python -m pytest -q tests/test_checkout_chat.py tests/test_prose.py -k 'checkout or settings or history' --tb=short
+...                                                                      [100%]
+3 passed, 13 deselected in 2.61s
+~~~
+
+Restart disposable grocer-nl-baseline on loopback port 55439, use GROCER_CONNECT_TEST_DSN for grocer_connect_test, run suites serially. The prior 196-test baseline predates these changes.
+
+# Resume note — 2026-12-13
+
+Continue in this redesign worktree. All work is local and uncommitted. Neon preview tables and preview deployment are approved after local checks and review. No hosted action has occurred. Checkout remains locked, and Karan places the first order.
+
+Integrated latest isolated support, history, tracking, privacy, checkout and milestone modules. Worker deletion checks current active orders and schedules further checks. An incomplete provider response retains data and blocks deletion. Cart and address claims revoke checkout approvals. Reorder and conversational work remain under review. Checkout and milestone modules still need scheduled reconciliation and notification wiring, confirmed order registration, end-to-end signed tests, and independent review. Verify cancellation, active deletion, reconnect and fail-closed behavior, then complete remaining BUILD-TICKETS.md checklist. Do not deploy or apply schema while these gates are unfinished. Compare remaining isolated pay changes before integration.
+
+Full local suite after module integration, before approval-revocation change: 240 passed in 33.34s. After that change, focused signed journeys: 27 passed in 16.12s. Ruff passed and node --check web/connect.js exited 0. git diff --check reported a pre-existing handoff blank line, fixed in this update. Tests use disposable PostgreSQL and simulated providers. No live tests or hosted changes this session.
+
+## 2026-12-13 — Local release integration and preview schema
+
+Natural-language cart, reorder preview, personalized suggestions, Go To Items, history, privacy, support, checkout qualification and delivery recovery were integrated locally. Checkout remains locked. Payment and delivery recovery use durable claims and privacy deletion clears the recipient. Ambiguous payment results stay blocked. Last-order reorder requires exact provider pack IDs, which remain unverified in real history.
+
+Disposable PostgreSQL and simulated providers, final integrated suite
+
+```text
+python -m pytest -q -p no:cacheprovider tests/ --tb=short
+........................................................................ [ 27%]
+........................................................................ [ 54%]
+........................................................................ [ 81%]
+.................................................                        [100%]
+265 passed in 35.19s
+python -m ruff check --no-cache .
+All checks passed!
+node --check web/connect.js
+exit 0, no output
+git diff --check
+exit 0, LF-to-CRLF warnings
+```
+
+The additive release migration was tested on disposable PostgreSQL in a rolled-back transaction. With Karan’s approval, it was then applied to the existing Grocer Neon `grocer_preview` schema. The restricted preview login has SELECT, INSERT, UPDATE and DELETE on seven new tables, no TRUNCATE and no schema CREATE. Historical migrations were unchanged.
+
+Authorized read-only Swiggy checks on the tester account returned `get_orders HTTP 200` with zero recent orders and `get_addresses HTTP 200`, `your_go_to_items HTTP 200` with 17 available packs. No provider write or personal details were printed. Empty history cannot establish whether real past-order entries carry both exact pack IDs. The tester’s first order, complete WhatsApp qualification, live write restoration, milestone delivery, monitoring and pilot gates remain open. A provider result with no reliable order ID remains blocked pending reliable evidence or Swiggy support. No claim of full launch readiness is made.

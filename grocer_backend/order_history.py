@@ -1,9 +1,11 @@
 """Read-only Instamart history and order details."""
 
+import re
 from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
 from datetime import datetime
 from decimal import ROUND_HALF_UP, Decimal
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
@@ -37,13 +39,15 @@ _STATUS_TEXT = {
 
 
 class _Strict(BaseModel):
-    model_config = ConfigDict(strict=True)
+    model_config = ConfigDict(strict=True, hide_input_in_errors=True)
 
 
 class OrderItem(_Strict):
     name: OrderText
     quantity: Quantity
     itemId: Identifier | None = None
+    spinId: Identifier | None = None
+    skuId: Identifier | None = None
 
 
 class OrderAddress(_Strict):
@@ -104,7 +108,86 @@ class OrderHistoryUnavailable(Exception):
     """The provider reply cannot safely be used as Instamart history."""
 
 
+@dataclass(frozen=True)
+class OrderReadReply:
+    text: str
+    displayed_order_ids: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class OrderReadRequest:
+    kind: Literal["history", "tracking"]
+    reference: str | None = None
+
+
+_LIST = re.compile(
+    r"(?:(?:show|list|check|see|view)(?: me)? |(?:can|could) (?:you show me|i see) )?"
+    r"(?:(?:my )?(?:recent |past |previous )?orders|(?:my |the )?order history|"
+    r"what (?:have i ordered|did i order before))"
+)
+_LATEST = re.compile(
+    r"(?:my |the )?(?:last|latest|most recent) (?:instamart )?order|"
+    r"what did i order last time"
+)
+_POSITION = re.compile(
+    r"(?:the )?(first|second|third|fourth|fifth|[1-5](?:st|nd|rd|th)?)(?: one| order)?|"
+    r"(?:the )?order (first|second|third|fourth|fifth|[1-5])"
+)
+_ORDINALS = dict(zip(("first", "second", "third", "fourth", "fifth"), range(1, 6), strict=True))
+_PRONOUNS = {"it", "that", "that one", "that order", "this order"}
+_TRACKING = re.compile(
+    r"(?:can you )?track(?: the delivery for)? (.+)|"
+    r"(?:where is|where's|what's the status of|what is the status of|"
+    r"when will|has|is) (.+?)(?: arrive| been delivered| on the way)?"
+)
+_DETAIL = re.compile(
+    r"(?:show(?: me)? |can you show me |give me |check |open )"
+    r"(?:(?:the )?(?:items|details|bill) (?:in|for|of) )?(.+)|"
+    r"(?:what (?:was|is) in|what did i buy in|tell me about) (.+)"
+)
+_TRACK_DEFAULT = {"my order", "my delivery", "the delivery", "delivery", "order", "my active order"}
+_ASK_ORDER = "Which order did you mean? I can show your recent Instamart orders."
+
+
+def _order_phrase(reference: str | None) -> str:
+    return " ".join((reference or "").casefold().replace("’", "'").split()).rstrip("?.!")
+
+
+def _order_position(reference: str) -> int | None:
+    position = _POSITION.fullmatch(reference)
+    if position is None:
+        return None
+    value = position[1] or position[2]
+    return int(value[0]) if value[0].isdigit() else _ORDINALS[value]
+
+
+def order_read_request(
+    body: str, *, has_displayed_orders: bool = False, displayed_kind: Literal["history", "tracking"] = "history",
+) -> OrderReadRequest | None:
+    """Recognize a whole, explicit order-read request before the public vocabulary gate."""
+    phrase = _order_phrase(body).removeprefix("please ").removesuffix(" please")
+    if _LIST.fullmatch(phrase):
+        return OrderReadRequest("history")
+    track = _TRACKING.fullmatch(phrase)
+    if track:
+        target = track[1] or track[2]
+        if target in _TRACK_DEFAULT:
+            return OrderReadRequest("tracking")
+        if _LATEST.fullmatch(target) or (
+            has_displayed_orders and (target in _PRONOUNS or _order_position(target) is not None)
+        ):
+            return OrderReadRequest("tracking", target)
+    detail = _DETAIL.fullmatch(phrase)
+    target = (detail[1] or detail[2]) if detail else phrase
+    if _LATEST.fullmatch(target):
+        return OrderReadRequest("history", target)
+    if has_displayed_orders and (target in _PRONOUNS or _order_position(target) is not None):
+        return OrderReadRequest(displayed_kind, target)
+    return None
+
+
 class SwiggyOrderHistory:
+
     def __init__(self, call: OrderCall) -> None:
         self._call = call
 
@@ -134,8 +217,41 @@ class SwiggyOrderHistory:
             raise OrderHistoryUnavailable("The detail response did not match the selected order")
         return details
 
+    async def reply(
+        self, reference: str | None = None, *, displayed_order_ids: tuple[str, ...] = (),
+    ) -> OrderReadReply:
+        phrase = _order_phrase(reference)
+        if not phrase or _LIST.fullmatch(phrase):
+            history = await self.list_orders()
+            return OrderReadReply(format_order_history(history), tuple(order.orderId for order in history.orders[:5]))
+        order = await self.select(phrase, displayed_order_ids=displayed_order_ids)
+        if isinstance(order, OrderReadReply):
+            return order
+        return OrderReadReply(format_order_details(await self.get_details(order)), (order.orderId,))
 
-def _status(raw: str) -> str:
+    async def select(
+        self, reference: str, *, displayed_order_ids: tuple[str, ...],
+    ) -> OrderSummary | OrderReadReply:
+        phrase = _order_phrase(reference)
+        if _LATEST.fullmatch(phrase):
+            history = await self.list_orders(count=1)
+            if history.orders:
+                return history.orders[0]
+            return OrderReadReply(format_order_history(history))
+        position = _order_position(phrase)
+        if position is None and phrase in _PRONOUNS and len(displayed_order_ids) == 1:
+            position = 1
+        if position is None or position > len(displayed_order_ids):
+            return OrderReadReply(_ASK_ORDER, displayed_order_ids)
+        selected = displayed_order_ids[position - 1]
+        history = await self.list_orders(count=20)
+        for order in history.orders:
+            if order.orderId == selected:
+                return order
+        return OrderReadReply("I couldn’t verify that order in Swiggy. I can show your recent orders again.")
+
+
+def order_status(raw: str) -> str:
     normalized = " ".join(raw.lower().replace("_", " ").split())
     return _STATUS_TEXT.get(normalized, "Status unavailable")
 
@@ -164,7 +280,7 @@ def format_order_history(history: OrderHistory, *, limit: int = 5) -> str:
         return "Swiggy returned no matching Instamart orders from the last 15 days."
     lines = ["Recent Swiggy Instamart orders"]
     for position, order in enumerate(history.orders[:limit], 1):
-        status = _status(order.currentStatus or order.status)
+        status = order_status(order.currentStatus or order.status)
         total = _money(order.totalAmount)
         lines.append(f"{position}. {_date(order.createdAt)} · {status} · {total}")
     if history.hasMore or len(history.orders) > limit:
@@ -173,7 +289,7 @@ def format_order_history(history: OrderHistory, *, limit: int = 5) -> str:
 
 
 def format_order_details(details: OrderDetails) -> str:
-    lines = [f"Swiggy Instamart order · {_status(details.status)}"]
+    lines = [f"Swiggy Instamart order · {order_status(details.status)}"]
     for item in details.items[:8]:
         suffix = " (removed by Swiggy)" if item.removed else f" · {_money(item.finalPrice)}"
         lines.append(f"• {_label(item.name)} × {item.quantity}{suffix}")

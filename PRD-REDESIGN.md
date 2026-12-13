@@ -4,6 +4,18 @@
 
 Grocer lets regular Swiggy Instamart shoppers build, pay for, and track a grocery order in English over WhatsApp. It makes repeat grocery shopping easier by preserving what the shopper asked for and making reordering simple. The full scope ships together. Start with a small invite list after the first verified order and expand toward 35 users based on actual pilot results.
 
+## The conversation is the interface
+
+Shoppers talk to Grocer in everyday English throughout the journey: connect or reconnect, search, manage addresses and the cart, review the bill, pay, check orders and delivery, reorder, update preferences, get help, or delete data. They can refer to the last result or something already in the cart. They never have to learn commands, copy codes, type option numbers, or format personal details for a parser. Buttons and links can save a step. The WhatsApp payment approval tap is required. The website can send a prefilled sign-in handoff without asking the shopper to read, remember, or retype its token.
+
+Act on clear requests after checking the latest relevant Swiggy state. If a message contains independent requests, do the clear parts, say what happened, and ask one focused question about what remains. When the shopper makes actions depend on each other, resolve all needed details before changing anything. If context is stale or more than one item fits, name the relevant choices and ask in plain English. An unclear request cannot change the cart, address, account, or payment state.
+
+Accept delivery details in normal messages. Ask only for required information that is missing or ambiguous. Show the address and action back before saving or deleting it. A confirmation applies only to the specific current action. A generic acknowledgment or a stale reply never authorizes a destructive action.
+
+## Customer tips
+
+Offer one short tip at a useful moment if live Swiggy data supports a concrete benefit. Examples include a cheaper comparable pack, better price per unit in the same unit, an availability alternative, or a lower confirmed payable total. Use the current address, pack, quantity, and availability. For a delivery-fee suggestion, show the required spend and net benefit only if Swiggy confirms the rule applies to this cart and gives enough evidence to calculate both totals. Otherwise omit the tip. Never invent offers, mutate a cart to test a hypothetical, apply a tip automatically, or use purchase history without the agreed consent.
+
 ## Keep shopping easy
 
 Across the website, WhatsApp, and the backend, use sensible defaults and carry forward choices shoppers have already made. Show the choice and make it easy to change. Ask only when Grocer cannot make useful progress safely, or when the shopper needs to give approval or consent.
@@ -51,11 +63,11 @@ The connection form opens WhatsApp with the existing prefilled message. The shop
 
 - Ask once before using past orders for personalized suggestions. A shopper can skip or turn off personalization and still request history or reorder directly.
 - Look up history when needed for a suggestion. Keep the opt-in setting and only the preferences the shopper explicitly asks to remember. Let shoppers see, change, and delete those preferences.
-- Wipe Grocer chat messages after 24 hours. On “delete my data,” clear Grocer's saved data and disconnect Swiggy. During an active order, delete chat and preferences immediately, explain any data kept to resolve payment or delivery, and remove it once resolved. Explain that records held by Swiggy are separate.
+- Wipe Grocer chat messages after 24 hours. When a shopper asks to delete their data, clear Grocer's saved data and disconnect Swiggy after the existing consent checks. During an active order, delete chat and preferences immediately, explain any data kept to resolve payment or delivery, and remove it once resolved. Explain that records held by Swiggy are separate.
 
 ## Out of scope
 
-Cancellation inside Grocer, direct address editing, coupons, refunds, returns, tipping, ratings, Swiggy One, Food, Dineout, Scenes, recipe planning, separate fee warnings, Hinglish, sending orders to someone else, COD, and expansion beyond the pilot size.
+Cancellation inside Grocer, direct address editing, coupons, refunds, returns, tipping, ratings, Swiggy One, Food, Dineout, Scenes, recipe planning, Hinglish, sending orders to someone else, COD, and expansion beyond the pilot size.
 
 ## External checks
 
@@ -68,6 +80,7 @@ The [Swiggy Instamart reference](https://mcp.swiggy.com/builders/docs/reference/
 
 ## Acceptance and launch
 
+- Prove each supported journey from ordinary WhatsApp messages and follow-ups, without a command list or shopper-facing codes. Verify clear and ambiguous requests, independent and conditional changes, stale references, and verified versus unavailable savings evidence.
 - Record proof for each agreed journey. Test reconnect, address changes, outside cart edits, stale approvals, the cap, duplicate taps, pending and failed UPI, uncertain results, partial orders, duplicate delivery events, opt-out, data expiry, and deletion during an active order.
 - Karan completes the first real order and checks the bill, UPI payment, receipt, and tracking before invitations begin. Confirm that invited shoppers can connect under the approved Swiggy setup.
 - During the pilot, measure whether shoppers can build an accurate cart and complete an order without help, and whether they return for a second shop.

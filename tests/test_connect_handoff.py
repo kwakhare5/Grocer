@@ -84,6 +84,7 @@ async def local_app(request: pytest.FixtureRequest):
                 ),
                 app_pool,
                 whatsapp_transport=message_transport,
+                checkout_simulation=getattr(message_transport, "checkout_simulation", False),
                 cart_writes_enabled=getattr(message_transport, "cart_writes_enabled", False),
                 address_writes_enabled=getattr(message_transport, "address_writes_enabled", False),
                 **({"address_transport": address_transport} if address_transport else {}),
@@ -112,9 +113,12 @@ async def start(client: httpx.AsyncClient) -> str:
 
 async def deliver(
     client: httpx.AsyncClient, sender: str, text: str, *, event: str = "wamid.local",
-    phone_number_id: str = "123456789",
+    phone_number_id: str = "123456789", button: str | None = None,
 ) -> httpx.Response:
     value = {"metadata": {"phone_number_id": phone_number_id}, "messages": [{"id": event, "from": sender, "type": "text", "text": {"body": text}}]}
+    if button:
+        value["messages"] = [{"id": event, "from": sender, "type": "interactive",
+                              "interactive": {"type": "button_reply", "button_reply": {"id": button}}}]
     payload = {"object": "whatsapp_business_account", "entry": [{"changes": [{"value": value}]}]}
     raw = json.dumps(payload).encode()
     digest = hmac.new(APP_SECRET.encode(), raw, hashlib.sha256).hexdigest()
@@ -563,7 +567,12 @@ class AddressPreview(httpx.AsyncBaseTransport):
     async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
         payload = json.loads(request.content)
         assert payload["to"] == PHONE
-        self.texts.append(payload["text"]["body"])
+        if payload["type"] == "interactive":
+            self.button = payload["interactive"]["action"]["buttons"][0]["reply"]["id"]
+            self.texts.append(payload["interactive"]["body"]["text"])
+            assert self.button not in self.texts[-1]
+        else:
+            self.texts.append(payload["text"]["body"])
         return httpx.Response(200, json={"messages": [{"id": "wamid.ack"}]})
 
 
@@ -647,7 +656,10 @@ class ShoppingConversationPreview(AddressPreview):
             intent = {"action": "search", "query": "eggs"}
         else:
             intent = {"action": "cancel_order", "query": None}
-        return httpx.Response(200, json={"choices": [{"message": {"content": json.dumps(intent)}}]})
+        assert payload["response_format"]["json_schema"]["name"] == "conversation_plan"
+        plan = {"groups": [{"dependent": False, "conditions": [], "actions": [
+            {"kind": intent["action"], "reference": intent["query"], "quantity": None}]}], "question": None}
+        return httpx.Response(200, json={"choices": [{"finish_reason": "stop", "message": {"content": json.dumps(plan)}}]})
 
 
 PRODUCT_PREVIEW = ShoppingConversationPreview()
@@ -713,7 +725,7 @@ async def test_search_resumes_after_selection_and_rechecks_exact_packs(local_app
     recheck = await chat("address")
     assert all(value in recheck for value in ("Work", "Milk", "₹60", "₹65", "Eggs", "unavailable"))
     assert "12 pcs" not in recheck
-    assert "Search first" in await chat("keep 1")
+    assert "What product should I look for?" in await chat("keep 1")
     assert ("work-id", "milk") in PRODUCT_PREVIEW.search_calls
     assert ("work-id", "eggs") in PRODUCT_PREVIEW.search_calls
     assert "Work" in await chat("change address")
@@ -820,3 +832,27 @@ async def test_native_preview_admits_only_test_sender_and_shopper(local_app):
     assert calls == ["get_addresses", "get_addresses"]
     assert "2 minutes" in replies[-2]
     assert "2 minutes" in replies[-1]
+
+
+@pytest.mark.asyncio
+async def test_scheduled_cleanup_expires_shopping_data_when_worker_is_disabled(local_app):
+    client, pool = local_app
+    await pool.execute(Path("db/local-shopping.sql").read_text(encoding="utf-8"))
+    sender = b"synthetic-cleanup-test"
+    await pool.execute(
+        "INSERT INTO swiggy_connections (sender_hash, encrypted_tokens, access_expires_at) "
+        "VALUES ($1, $2, now() + interval '1 hour')", sender, b"synthetic-token",
+    )
+    await pool.execute(
+        "INSERT INTO shopping_state (sender_hash, encrypted_session, session_saved_at, session_expires_at) "
+        "VALUES ($1, $2, now() - interval '2 hours', now() - interval '1 hour')",
+        sender, b"synthetic-session",
+    )
+    await pool.execute(
+        "INSERT INTO shopping_inbox (event_id, sender_hash, encrypted_message, received_at, expires_at) "
+        "VALUES ('synthetic-expired', $1, $2, now() - interval '2 hours', now() - interval '1 hour')",
+        sender, b"synthetic-message",
+    )
+    await process(client)
+    assert await pool.fetchval("SELECT encrypted_session IS NULL FROM shopping_state WHERE sender_hash=$1", sender)
+    assert not await pool.fetchval("SELECT true FROM shopping_inbox WHERE event_id='synthetic-expired'")

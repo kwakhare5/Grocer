@@ -19,7 +19,7 @@ One FastAPI app on Render runs incoming web requests and authenticated job reque
 
 ## Fixed rules and AI
 
-Recognize system messages such as connect codes, button taps, callbacks, and job requests directly in Python. A regex can recognize a connect code. A regex or keyword cannot authorize a payment or reliably understand a conversation.
+Interpret shopper requests in everyday English across all supported actions. Python validates prefilled sign-in handoffs, button taps, callbacks and jobs as system events. Shoppers never have to type a command, format a message, or remember a code.
 
 Use Groq (openai/gpt-oss-120b) for natural-language requests such as “Make it two, remove the bread, and use my work address.” Send only necessary context. Do not send tokens, OTPs, or raw payment details. The result is a typed suggestion that Python validates. Ask a clear question when the meaning is uncertain. Code, not the model, owns authoritative prices, stock, consent, data deletion, checkout and recovery. GROQ_API_KEY is only needed when the conversation adapter is ready for a real test.
 

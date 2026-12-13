@@ -31,3 +31,7 @@ Center the headline. Put the working Connect form to the left of a static uprigh
 - The Connect form retains the existing Vercel and Render handoff and lets shoppers retry when a request fails.
 - Use the current logo on the phone screen. The animated shopping demo comes after the complete shopper journey is verified.
 - Verify the landing in mobile and desktop layouts. Check keyboard access, visible loading and failure states, and the real WhatsApp and Swiggy handoff after publishing.
+
+## Shopper conversation target
+
+The experience is everyday English throughout WhatsApp. Show a short answer, the result or proposed action, and one focused question when something is missing. Use names, brands and pack sizes in follow-ups. Do not present required keywords, numeric menus, copied codes or a template for address input. A shopper can acknowledge or select a named choice in their own words when that response can be bound safely to the current action. Keep the required payment button for exact checkout approval. Show customer tips only when grounded in current Swiggy evidence.

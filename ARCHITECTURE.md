@@ -30,11 +30,11 @@ flowchart LR
 
 ## When Python uses AI
 
-When you write “Make it two cartons of milk and remove the bread,” Python can send the message and just enough shopping context to Groq. Groq suggests structured changes. Python checks what “it” refers to, asks if it is unclear, reads the current cart, and applies only allowed changes. Python uses Swiggy's actual stock and prices in the reply.
+The local shopper worker routes address collection, confirmations and supported cart changes in Python. Private address replies stay out of Groq. When an address reply includes a clearly separate product search, only the cleared product fragment goes to Swiggy. A short unfamiliar product name can be previewed for a one-time search tap.
 
-`GROQ_API_KEY` is a private server credential. It lets Python authenticate to Groq when it asks the model to read or draft text. The model sees the necessary context and never receives tokens, OTPs, or raw payment details.
+Both the worker and Groq adapter check a limited public vocabulary before sending a message for interpretation. The adapter uses the server's `GROQ_API_KEY`. It sends the cleared turn without the sender, saved addresses or conversation history. Model suggestions are untrusted. Python checks references against the message, handles supported reads and composes the reply from provider results. A model response cannot authorize a write. This implementation covers a subset of the planned conversation patterns.
 
-For a message such as `connect <code>`, Python uses a regex to recognize the exact format. Sign-in callbacks, signatures, expiries, known button taps, checkout limits, and privacy rules use fixed code. For checkout, Python checks the exact bill, the ₹1,000 total cap, and a fresh WhatsApp tap before claiming a single attempt. **Account linking needs no Groq key.**
+Python validates the website's prefilled ownership handoff. The shopper sends it as provided without reading or retyping a token. Sign-in callbacks, signatures, expiries, known button taps, checkout limits, and privacy rules use fixed code. For checkout, Python checks the exact bill, the ₹1,000 total cap, and a fresh WhatsApp tap before claiming a single attempt. **Account linking needs no Groq key.**
 
 ## What lives inside Python
 

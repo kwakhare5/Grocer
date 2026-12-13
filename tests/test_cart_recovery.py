@@ -1,7 +1,6 @@
 """Exercise cart conflict and recovery through the signed webhook and worker."""
 
 import json
-import re
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
@@ -62,7 +61,8 @@ class CartProvider(AddressPreview):
                 raise httpx.ReadTimeout("scripted timeout after clear")
         amount = sum(item["quantity"] for item in self.items) * 60
         data = {"verified": True} if name == "clear_cart" else {
-            "items": [{**item, "itemName": "Milk", "itemVariant": "1 L"} for item in self.items],
+            "items": [{**item, "itemName": "Eggs" if item["skuId"] == "eggs" else "Milk",
+                       "itemVariant": "500 ml" if item["skuId"] == "milk-500" else "1 L"} for item in self.items],
             "selectedAddressDetails": {"id": "home-id", "category": "Home"},
             "cartTotalAmount": str(amount),
             "billBreakdown": {
@@ -88,12 +88,6 @@ DENIED_PROVIDER = CartProvider()
 READ_FAILED_PROVIDER = CartProvider()
 
 
-def edit_code(reply: str, command: str) -> str:
-    match = re.search(rf"{re.escape(command)} ([a-f0-9]{{12}})", reply)
-    assert match is not None, reply
-    return match[1]
-
-
 @pytest.mark.asyncio
 @pytest.mark.parametrize("local_app", [(exchange, PROVIDER)], indirect=True)
 async def test_outside_edit_and_interrupted_write_are_never_replayed(local_app):
@@ -105,8 +99,8 @@ async def test_outside_edit_and_interrupted_write_are_never_replayed(local_app):
     assert (await client.get("/", params={"state": state, "code": "valid"})).status_code == 200
     await process(client)
 
-    async def chat(body: str, event: str) -> str:
-        assert (await deliver(client, PHONE, body, event=event)).status_code == 200
+    async def chat(body: str, event: str, button=None) -> str:
+        assert (await deliver(client, PHONE, body, event=event, button=button)).status_code == 200
         await process(client)
         return PROVIDER.texts[-1]
 
@@ -117,16 +111,16 @@ async def test_outside_edit_and_interrupted_write_are_never_replayed(local_app):
 
     bill = await chat("cart", "wamid.cart-read")
     assert "1. Milk" in bill and "Full total: ₹65" in bill
-    code = edit_code(bill, "set 1 to 2")
+    assert "To edit this cart" not in bill
     PROVIDER.items[0]["quantity"] = 2
-    latest = await chat(f"set 1 to 3 {code}", "wamid.cart-stale")
+    latest = await chat("make milk three", "wamid.cart-stale")
     assert "repeat" in latest
-    code = edit_code(latest, "set 1 to 2")
+    assert "To edit this cart" not in latest
     assert PROVIDER.cart_calls == ["get_cart", "get_cart"]
 
     PROVIDER.interrupt_write = True
     with pytest.raises(InterruptedWrite):
-        await chat(f"set 1 to 3 {code}", "wamid.cart-interrupted")
+        await chat("make milk three", "wamid.cart-interrupted")
     PROVIDER.interrupt_write = False
     await pool.execute("UPDATE swiggy_connections SET access_expires_at = now() - interval '1 second'")
     assert "× 3" in await chat("cart", "wamid.cart-reconcile")
@@ -136,24 +130,27 @@ async def test_outside_edit_and_interrupted_write_are_never_replayed(local_app):
     assert "Which delivery address" in await chat("find milk 500 ml", "wamid.cart-search-address")
     search = await chat("1", "wamid.cart-search")
     assert "500 ml" in search
-    search_code = edit_code(search, "add 1")
-    added = await chat(f"add 1 x 2 {search_code}", "wamid.cart-add")
+    assert "add 1" not in search
+    assert "500 ml" in await chat("Add two of that one", "wamid.cart-offer")
+    accepted = PROVIDER.button
+    added = await chat("", "wamid.cart-add", accepted)
     assert "Cart updated" in added
     assert [(item["skuId"], item["quantity"]) for item in PROVIDER.items] == [
         ("milk-1", 3), ("milk-500", 2),
     ]
-    await chat(f"add 1 x 2 {search_code}", "wamid.cart-add")
+    await chat("", "wamid.cart-add", accepted)
     assert PROVIDER.cart_calls.count("update_cart") == 2
-    code = edit_code(added, "remove 1")
-    await deliver(client, PHONE, f"remove 1 {code}", event="wamid.cart-remove")
-    await deliver(client, PHONE, f"set 1 to 2 {code}", event="wamid.cart-stale-queued")
+    assert "To edit this cart" not in added
+    await deliver(client, PHONE, "remove Milk (1 L)", event="wamid.cart-remove")
+    await deliver(client, PHONE, "make milk two", event="wamid.cart-stale-queued")
     await process(client)
     assert "repeat" in PROVIDER.texts[-1]
     assert [item["skuId"] for item in PROVIDER.items] == ["milk-500"]
 
-    code = edit_code(PROVIDER.texts[-1], "clear cart")
+    assert "To edit this cart" not in PROVIDER.texts[-1]
+    await chat("Empty my cart", "wamid.clear-offer")
     PROVIDER.interrupt_clear = True
-    assert "Cart updated" in await chat(f"clear cart {code}", "wamid.cart-clear")
+    assert "Cart updated" in await chat("", "wamid.cart-clear", PROVIDER.button)
     assert "empty" in PROVIDER.texts[-1]
     assert await pool.fetchval("SELECT count(*) FROM shopping_cart_claim") == 0
     assert PROVIDER.cart_calls.count("clear_cart") == 1
@@ -179,9 +176,9 @@ async def test_unconfirmed_result_blocks_later_writes(local_app):
 
     await deliver(client, PHONE, "cart", event="wamid.first-read")
     await process(client)
-    code = edit_code(UNCERTAIN_PROVIDER.texts[-1], "set 1 to 2")
+    assert "To edit this cart" not in UNCERTAIN_PROVIDER.texts[-1]
     UNCERTAIN_PROVIDER.ignore_write = True
-    await deliver(client, PHONE, f"set 1 to 4 {code}", event="wamid.timeout")
+    await deliver(client, PHONE, "make milk four", event="wamid.timeout")
     await process(client)
     assert "paused cart edits" in UNCERTAIN_PROVIDER.texts[-1]
 
@@ -202,12 +199,12 @@ async def test_unconfirmed_result_blocks_later_writes(local_app):
         """
     )
     UNCERTAIN_PROVIDER.items[0]["quantity"] = 4
-    await deliver(client, PHONE, f"clear cart {code}", event="wamid.new-edit")
+    await deliver(client, PHONE, "remove milk", event="wamid.new-edit")
     await process(client)
     assert "paused cart edits" in UNCERTAIN_PROVIDER.texts[-1]
     await pool.execute("UPDATE shopping_cart_claim SET target_expires_at = clock_timestamp() - interval '1 second'")
     UNCERTAIN_PROVIDER.items[0]["quantity"] = 4
-    await deliver(client, PHONE, f"clear cart {code}", event="wamid.after-expiry")
+    await deliver(client, PHONE, "remove milk", event="wamid.after-expiry")
     await process(client)
     assert "earlier cart change anymore" in UNCERTAIN_PROVIDER.texts[-1]
     assert "To edit this cart" not in UNCERTAIN_PROVIDER.texts[-1]
@@ -266,10 +263,10 @@ async def test_write_denial_differs_from_readback_auth_failure(local_app, provid
 
     await deliver(client, PHONE, "cart", event="wamid.denial-baseline")
     await process(client)
-    code = edit_code(provider.texts[-1], "set 1 to 2")
+    assert "To edit this cart" not in provider.texts[-1]
     provider.deny_write = denied
     provider.refuse_readback = True
-    await deliver(client, PHONE, f"set 1 to 2 {code}", event="wamid.denial-try")
+    await deliver(client, PHONE, "make milk two", event="wamid.denial-try")
     await process(client)
     assert ("declined" if denied else "paused cart edits") in provider.texts[-1]
     claim = await pool.fetchrow("SELECT target_digest, write_denied FROM shopping_cart_claim")

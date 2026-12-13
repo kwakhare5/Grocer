@@ -1,6 +1,6 @@
 # Grocer redesign
 
-Grocer lets Swiggy Instamart shoppers shop, pay, and track an order in English over WhatsApp.
+Grocer lets shoppers use Swiggy Instamart through an ordinary English conversation on WhatsApp. The target experience requires no memorized commands, edit codes, or address format. STATUS.md distinguishes that target from the current preview.
 
 Use these three files for day-to-day work:
 
@@ -9,6 +9,12 @@ Use these three files for day-to-day work:
 - [Status](STATUS.md) records what has been verified and what is still open.
 
 For backend reference, start at [Architecture](ARCHITECTURE.md).
+
+## Local shopper journeys
+
+Try “Find milk and eggs”, “Use home today”, “Show my cart” or “Add a new address”. The address flow asks for missing fields one at a time. Unfamiliar wording may need clarification. A search for an unfamiliar brand can ask for a tap before sharing the product name with Swiggy. Checkout remains locked.
+
+With the disposable test database configured, run `python -m pytest -q -p no:cacheprovider tests/test_prose.py` for signed webhook journeys with scripted external responses.
 
 ## Local WhatsApp handoff
 

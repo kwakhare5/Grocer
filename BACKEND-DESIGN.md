@@ -21,3 +21,7 @@ The local connect handoff is the first working slice. `grocer_backend/app.py` se
 ## Verification boundary
 
 Current verification is local, using synthetic WhatsApp requests and a disposable PostgreSQL database; see [STATUS.md](STATUS.md) for the recorded commands and results. Planned offline tests exercise webhook, connection callback, and job interfaces with scripted or recorded provider responses. No real messages, Swiggy token exchanges, provider writes, or live orders are part of that local verification. Karan performs the first real order after handoff.
+
+## Conversation boundary
+
+Use one typed interpretation boundary for shopper prose, including multi-action requests and references to recent context. Python resolves exact provider entities, applies permissions and fresh reads, and holds the durable write claims. Keep address collection private and validate required details before presenting a confirmation. Advice is produced from confirmed Swiggy facts and cannot write state. See TECHNICAL-SPEC.md for the full contract.

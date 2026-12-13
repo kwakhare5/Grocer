@@ -1663,3 +1663,49 @@ A chronological record of project milestones, architectural decisions, and verif
 - Verified signed QStash one-time and scheduled recovery wakes on Render.
 - Confirmed a bounded live cart edit and restoration on the tester account.
 - Address recovery is tested locally. Live address writes stay disabled.
+
+## 2026-12-11 — natural language release plan
+- Set everyday WhatsApp conversation as the interface across the full Instamart flow.
+- Audited command parsers, copied codes, address formatting and limited routing.
+- Recorded the replacement plan, safety requirements and Swiggy evidence rules.
+- Documentation only. Application implementation remains pending.
+
+## 2026-12-12 — natural-language implementation baseline
+- Started an unwired typed plan for independent and linked shopper actions.
+- Checked the existing suite with a disposable PostgreSQL instance: 60 passed.
+- Inventoried provider evidence, address privacy, recovery and stale context.
+- Shopping integration, privacy handling and release qualification remain open.
+
+## 2026-12-12 — conservative savings check
+- Reproduced conflicting label and implausible quantity cases.
+- Suppressed comparisons when names contain numbers or quantities are below one base unit.
+- Local suite: 130 passed; Ruff and whitespace check passed.
+- Live saved-address reads succeeded; the follow-up search stopped on a connection error.
+
+## 2026-12-12 — live comparison and interpreter
+- Verified live read-only milk and rice searches against a saved address.
+- A rice comparison gave ₹163/kg versus ₹167/kg at the observed prices.
+- Added an unwired interpreter and synthetic privacy regression tests.
+- Routing and a reliable private-input gate remain unfinished.
+
+## 2026-12-12 — privacy routing groundwork
+- Admitted bounded private follow-ups into the encrypted shopping inbox.
+- Added expiry cleanup when the shopping worker is disabled.
+- Disposable PostgreSQL suite passed 166 tests; Ruff and diff check passed.
+- Paused on repeated mixed-private-message review findings; routing remains incomplete.
+
+## 2026-12-12 — conversational shopping
+- Kept private address replies local and checked public vocabulary again at the active Groq adapter.
+- Connected search, named cart edits, bound confirmations and order reads to signed WhatsApp journeys.
+- Passed 196 tests with disposable PostgreSQL and scripted external responses. Ruff passed.
+- Checkout stays locked. Broader conversation coverage and hosted verification remain open.
+
+### 2026-12-12 — Local shopper flows
+Combined named cart edits and moved older recovery journeys to confirmation buttons.
+Tested reorder, order reads, private settings and locked checkout simulation at focused checkpoints.
+Paused before full review, full checks, preview migration or deployment. See STATUS.md.
+
+### 2026-12-13 — Release integration
+Integrated shopper settings, recovery and delivery notifications with local tests.
+Verified read-only Swiggy Go To Items and applied approved preview-only tables.
+Checkout remains locked while WhatsApp qualification and first-order gates are open.

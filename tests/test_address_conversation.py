@@ -58,10 +58,17 @@ class AddressMutations(AddressPreview):
 PROVIDER = AddressMutations()
 
 
-def confirmation(reply: str) -> str:
-    match = re.search(r"confirm address [a-f0-9]{12}", reply)
-    assert match is not None, reply
-    return match[0]
+def confirmation(provider, reply: str) -> str:
+    assert re.fullmatch("address:[a-f0-9]{32}", provider.button)
+    assert "confirm address " not in reply and provider.button[8:] not in reply
+    return provider.button
+
+
+async def enter_address(provider, chat, event):
+    for i, value in enumerate(("1 Sample Road", "Test City", "560001", "Test Shopper", "9000000000", "home")):
+        reply = await chat(value, f"{event}-{i}")
+    assert "Sample Road" in reply
+    return confirmation(provider, reply)
 
 
 @pytest.mark.asyncio
@@ -76,15 +83,14 @@ async def test_address_writes_require_confirmation_and_never_replay_lost_reply(l
     await process(client)
 
     async def chat(body: str, event: str) -> str:
-        assert (await deliver(client, PHONE, body, event=event)).status_code == 200
+        assert (await deliver(client, PHONE, "", event=event, button=body) if body.startswith("address:") else await deliver(client, PHONE, body, event=event)).status_code == 200
         await process(client)
         return PROVIDER.texts[-1]
 
     await chat("addresses", "wamid.address-list-start")
     await chat("add address", "wamid.address-add-start")
-    assert "Start your reply" in await chat("Test Shopper at 1 Sample Road", "wamid.address-unstructured")
-    details = "address details 1 Sample Road, Test City 560001 | Test Shopper | 9000000000 | HOME"
-    to_save = confirmation(await chat(details, "wamid.address-details"))
+    assert "street" in await chat("Test Shopper at 1 Sample Road", "wamid.address-unstructured")
+    to_save = await enter_address(PROVIDER, chat, "wamid.address-details")
     assert "Please confirm" in await chat("Actually this is 2 Sample Road", "wamid.address-unstructured-after")
     assert not PROVIDER.intent_calls
     assert not PROVIDER.writes
@@ -95,14 +101,14 @@ async def test_address_writes_require_confirmation_and_never_replay_lost_reply(l
 
     choices = await chat("delete address", "wamid.address-list-delete")
     assert "3. New Home" in choices
-    to_delete = confirmation(await chat("delete address 3", "wamid.address-choose-delete"))
+    to_delete = confirmation(PROVIDER, await chat("delete address 3", "wamid.address-choose-delete"))
     PROVIDER.changed = True
     assert "changed in Swiggy" in await chat(to_delete, "wamid.address-changed")
     assert len(PROVIDER.writes) == 1
     await chat("delete address", "wamid.address-list-current")
     current_prompt = await chat("delete address 3", "wamid.address-choose-current")
     assert "Edited test street" in current_prompt
-    to_delete = confirmation(current_prompt)
+    to_delete = confirmation(PROVIDER, current_prompt)
     assert "Check your saved addresses" in await chat(to_delete, "wamid.address-delete")
     assert await pool.fetchval("SELECT count(*) FROM shopping_address_claim") == 1
     assert "confirmed the address was deleted" in await chat("check address change", "wamid.address-check-delete")
@@ -187,15 +193,14 @@ async def test_committed_address_create_claim_recovers_only_a_proven_change(loca
         await process(client)
 
     async def chat(body, event):
-        assert (await deliver(client, PHONE, body, event=event)).status_code == 200
+        assert (await deliver(client, PHONE, "", event=event, button=body) if body.startswith("address:") else await deliver(client, PHONE, body, event=event)).status_code == 200
         await process(client)
         return provider.texts[-1]
 
     await authorize("wamid.address-connect")
     await chat("add address", "wamid.address-add")
-    details = "address details 1 Sample Road, Test City 560001 | Test Shopper | 9000000000 | HOME"
-    to_save = confirmation(await chat(details, "wamid.address-enter"))
-    assert (await deliver(client, PHONE, to_save, event="wamid.address-save-crash")).status_code == 200
+    to_save = await enter_address(provider, chat, "wamid.address-enter")
+    assert (await deliver(client, PHONE, "", button=to_save, event="wamid.address-save-crash")).status_code == 200
     with pytest.raises(RuntimeError, match="synthetic crash"):
         await process(client)
 
@@ -252,22 +257,21 @@ async def test_address_create_requires_provable_baseline_and_recovers_authoritat
     await process(client)
 
     async def chat(body, event):
-        assert (await deliver(client, PHONE, body, event=event)).status_code == 200
+        assert (await deliver(client, PHONE, "", event=event, button=body) if body.startswith("address:") else await deliver(client, PHONE, body, event=event)).status_code == 200
         await process(client)
         return provider.texts[-1]
 
-    details = "address details 1 Sample Road, Test City 560001 | Test Shopper | 9000000000 | HOME"
     complete = provider.saved_rows[0]
     provider.saved_rows[0] = {k: v for k, v in complete.items() if k != "phoneNumber"}
     await chat("add address", "wamid.address-add")
-    to_save = confirmation(await chat(details, "wamid.address-enter"))
+    to_save = await enter_address(provider, chat, "wamid.address-enter")
     assert "didn’t provide enough saved address details" in await chat(to_save, "wamid.address-incomplete")
     assert provider.writes == 0
     assert await pool.fetchval("SELECT count(*) FROM shopping_address_claim") == 0
 
     provider.saved_rows[0] = complete
     await chat("add address", "wamid.address-add-confirm")
-    to_save = confirmation(await chat(details, "wamid.address-enter-complete"))
+    to_save = await enter_address(provider, chat, "wamid.address-enter-complete")
     assert "Swiggy declined" in await chat(to_save, "wamid.address-save-crash")
     claim = await pool.fetchrow("SELECT * FROM shopping_address_claim")
     assert claim is not None and claim["write_denied"] is True and claim["target_digest"] is None
@@ -280,3 +284,26 @@ async def test_address_create_requires_provable_baseline_and_recovers_authoritat
     assert "didn’t apply" in await chat("check address change", "wamid.address-check-denied")
     assert await pool.fetchval("SELECT count(*) FROM shopping_address_claim") == 0
     assert provider.writes == 1
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("local_app", [(exchange, PROVIDER)], indirect=True)
+async def test_private_phone_reply_is_processed_locally_after_address_prompt(local_app):
+    client, _ = local_app
+    command = await start(client)
+    await deliver(client, PHONE, command, event="wamid.private-start")
+    await process(client)
+    [state] = parse_qs(urlsplit(PROVIDER.texts[-1].split()[-1]).query)["state"]
+    assert (await client.get("/", params={"state": state, "code": "valid"})).status_code == 200
+    await process(client)
+    await deliver(client, PHONE, "add address", event="wamid.private-add")
+    await process(client)
+    before_replies = len(PROVIDER.texts)
+    before_model = len(PROVIDER.intent_calls)
+    before_writes = len(PROVIDER.writes)
+    await deliver(client, PHONE, "9000000000", event="wamid.private-phone")
+    await process(client)
+    assert len(PROVIDER.texts) == before_replies + 1
+    assert len(PROVIDER.intent_calls) == before_model
+    assert len(PROVIDER.writes) == before_writes
+    assert "9000000000" not in PROVIDER.texts[-1]

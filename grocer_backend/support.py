@@ -21,8 +21,29 @@ _ISSUE_TEXT = {
     Issue.PAYMENT: "I couldn't confirm the payment status for my Instamart order in Grocer.",
     Issue.ORDER: "I couldn't confirm the status of my Instamart order in Grocer.",
 }
-_REPORT = re.compile(r"(?:(?:please|can you|help me) )?report (?:an? )?(?:issue|problem|error)(?: (.*))?")
-_CANCELLATION = re.compile(r"\bcancel\b.{0,80}\border\b")
+_REPORT = re.compile(
+    r"(?:(?:please|can you|could you|help me|i want to|i need to) )?"
+    r"(?:report(?: (?:an? )?(?:issue|problem|error))?|(?:draft|prepare|write) (?:me )?a report)"
+    r"(?: (?:that|about|for|with)\b)?(?: (.*))?"
+)
+_CANCELLATION = re.compile(
+    r"(?:(?:(?:please|can you|could you|help me|how do i|i want to|i need to) )?cancel|"
+    r"(?:(?:i need|can i get) )?help (?:with )?cancel(?:l)?ing)"
+    r" (?:my |this |the |an? )?(?:(?!(?:and|or|then|if)\b)[\w-]+ ){0,4}order"
+)
+_ISSUE_WORDS = {
+    Issue.SIGN_IN: re.compile(r"sign[- ]?in|login|log[- ]?in|connect"),
+    Issue.ADDRESS: re.compile(r"address"),
+    Issue.SEARCH: re.compile(r"search|results"),
+    Issue.CART: re.compile(r"cart|basket"),
+    Issue.PAYMENT: re.compile(r"payment|upi|charge"),
+    Issue.ORDER: re.compile(r"order|delivery"),
+}
+_TOPIC_WORDS = re.compile(
+    r"(?:my|the|is|failed|failing|didn't|won't|update|working|work|wrong|problem|issue|error|"
+    r"not|updating|in|grocer|swiggy|with|can't|couldn't|a|an|finding|failed|was|having|"
+    r"did|went|go|through|to|unavailable|stuck|pending|missing|late|still)"
+)
 _UNSUPPORTED = (
     (re.compile(r"^(?:please )?refund\b|\b(?:get|request|need|want) (?:an? )?refund\b"), "refunds"),
     (re.compile(r"^(?:please )?return (?:my|this|an?)\s+(?:order|item|product)\b"), "returns"),
@@ -44,20 +65,41 @@ def report_preview(issue: Issue) -> str:
     )
 
 
+def _phrase(value: str) -> str:
+    return " ".join(value.casefold().replace("’", "'").split()).rstrip("?.!")
+
+
+def support_action_reply(reference: str | None) -> str:
+    """Use only approved topic text from a typed support interpretation."""
+    topic = _phrase(reference or "")
+    if not topic or topic in {"help", "support", "contact support", "customer care"}:
+        return _HELP
+    explicit = next((issue for issue in Issue if topic == issue.value), None)
+    if explicit is not None:
+        return report_preview(explicit)
+    reported = {
+        issue
+        for issue, pattern in _ISSUE_WORDS.items()
+        if pattern.search(" " + topic + " ")
+        and all(
+            _TOPIC_WORDS.fullmatch(word) or pattern.fullmatch(word)
+            for word in topic.split()
+        )
+    }
+    if len(reported) == 1:
+        return report_preview(reported.pop())
+    return "Choose a topic for your report. Was it about signing in, your address, search, cart, payment, or order?"
+
+
 def support_reply(body: str) -> str | None:
     """Handle explicit support requests before interpreting conversational shopping text."""
-    command = " ".join(body.casefold().split()).rstrip("?.!")
-    if command in {"help", "support", "customer care", "contact support"}:
+    command = _phrase(body)
+    if command in {"help", "support", "customer care", "contact support", "i need help with my order"}:
         return _HELP
     report = _REPORT.fullmatch(command)
     if report:
-        topic = report.group(1)
-        for issue in Issue:
-            if topic == issue.value:
-                return report_preview(issue)
-        examples = ", ".join(issue.value for issue in Issue)
-        return f"Choose a topic for your report: {examples}. For example, reply 'report issue cart'."
-    if _CANCELLATION.search(command):
+        return support_action_reply(report.group(1) or "report")
+    if _CANCELLATION.fullmatch(command):
         return "To cancel your Instamart order, please call Swiggy customer care at 080-67466729."
     for pattern, action in _UNSUPPORTED:
         if pattern.search(command):

@@ -7,15 +7,17 @@
 | Connect and search | Website handoff, WhatsApp ownership check, Swiggy sign-in and product search | Preview sign-in and a priced WhatsApp search | Fresh journey from the public landing, mobile and reconnect checks |
 | Cart and bill | Reads, named edits, short-lived one-item references, bill checks and recovery | WhatsApp cart read. One complete bill; a later direct read did not reconcile | Broader free-form edits, approved WhatsApp edit and exact restoration, reliable full bill before checkout |
 | Saved addresses | List, select, add, delete and recovery paths | Saved address used in the search journey | Verify natural follow-ups, address-switch behavior and one approved throwaway create/delete |
-| History, reorder and tracking | History, reorder preview, preferences and scheduled tracking paths | Swiggy returned empty recent history and 17 Go To Items packs | WhatsApp history, exact real past-order pack IDs, real milestone delivery |
+| History, reorder and tracking | Scoped history and tracking reads, reorder preview, preferences and scheduled tracking | Swiggy returned empty recent history and 17 Go To Items packs | WhatsApp history, exact real past-order pack IDs, real milestone delivery |
 | Privacy, support and recovery | Privacy and support paths covered locally, including a signed help and draft journey. Some preview account changes are gated | Ten scheduled recovery wakes returned HTTP 204 | Live privacy and support journeys, measured idle expiry and final purge |
 | Checkout and pilot | Checkout exercised locally with simulated providers | Checkout locked on the preview | Reviewed first-order path, Karan's first real order, then pilot gates |
 
 The preview runs `cb44a54` with tester writes closed. Local work now answers independent cart, address and search reads in the same message, even if a provider read fails. The current message router still depends on exact wording for some actions, and its Groq fallback handles reads only.
 
-**Next work:** Extend the shared route to order reads and support. Keep model-driven mutations behind explicit grounding and write checks. Continue the approved [conversation spec](TECHNICAL-SPEC.md#whole-project-conversation) and [ordered tickets](BUILD-TICKETS.md#next-build-wave). Routine verification goes through the agent. Use a dedicated approved WhatsApp test identity when available and record the missing capability when live proof is blocked.
+**Next work:** Extend the shared route to support and broader shopping requests. Keep model-driven mutations behind explicit grounding and write checks. Continue the approved [conversation spec](TECHNICAL-SPEC.md#whole-project-conversation) and [ordered tickets](BUILD-TICKETS.md#next-build-wave). Routine verification goes through the agent. Use a dedicated approved WhatsApp test identity when available and record the missing capability when live proof is blocked.
 
 ## Release evidence
+
+- December 15 order reads at `1bbb0ca`. Signed typed order and release order tests passed (9). The integrated full-suite run remains open.
 
 - December 15 local integration at `15f6987`. Disposable PostgreSQL and scripted providers. `python -m pytest -q -p no:cacheprovider --tb=short tests/` → `281 passed in 89.42s`. Signed conversation suite including the mixed cart proof → `34 passed in 39.01s`. Ruff, JavaScript syntax and Git whitespace checks passed.
 

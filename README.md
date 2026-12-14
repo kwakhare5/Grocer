@@ -19,6 +19,12 @@
 2. Confirm the link by tapping the button in `@Grocerr_bot`.
 3. Shop by text — Swiggy stays the source of truth for every product, price, cart, and order.
 
+## Architecture
+
+<p align="center">
+  <img src="docs/flow.svg" alt="Grocer architecture flow" width="100%">
+</p>
+
 ## What works
 
 - **Product lookup:** English, Hinglish, and typo-tolerant search (*"doodh kitne ka hai"*, *"amul taza 500ml"*).
@@ -29,23 +35,6 @@
 - **Reorder preview:** Check up to 3 items from your last order with zero auto-write; confirm with a button tap (*"reorder my last order"*).
 - **Support:** Honest handoff to the Swiggy app for refunds, cancellations, and order issues.
 - **Disconnect:** Send `/disconnect` in Telegram and tap confirm.
-
-<details>
-<summary><b>Safety & Architecture</b></summary>
-
-### Safety
-
-- **No invented data:** Products, prices, bills, orders, and tracking come strictly from Swiggy — never written by the LLM (`openai/gpt-oss-120b` on Groq).
-- **No blind retries:** Unconfirmed cart updates are reported as uncertain and never retried automatically.
-- **Privacy:** Credentials stay encrypted in Neon PostgreSQL; addresses and order history are fetched live and never stored or sent to Groq. Phone numbers and emails are blocked before reaching the LLM.
-
-### Architecture
-
-<p align="center">
-  <img src="docs/flow.svg" alt="Grocer architecture flow" width="100%">
-</p>
-
-</details>
 
 ## Performance
 
@@ -65,9 +54,14 @@
 
 Full run-by-run log: [docs/test-log.md](docs/test-log.md).
 
-## Stack
+<details>
+<summary><b>Safety</b></summary>
 
-Python, FastAPI (Render) · Static HTML/CSS/JS (Vercel) · Neon PostgreSQL · Swiggy Instamart MCP · Telegram Bot API · Groq (`openai/gpt-oss-120b`).
+- **No invented data:** Products, prices, bills, orders, and tracking come strictly from Swiggy — never written by the LLM (`openai/gpt-oss-120b` on Groq).
+- **No blind retries:** Unconfirmed cart updates are reported as uncertain and never retried automatically.
+- **Privacy:** Credentials stay encrypted in Neon PostgreSQL; addresses and order history are fetched live and never stored or sent to Groq. Phone numbers and emails are blocked before reaching the LLM.
+
+</details>
 
 ## Roadmap
 

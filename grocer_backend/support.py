@@ -52,7 +52,7 @@ _UNSUPPORTED = (
 )
 _HELP = (
     "For help with an Instamart order, open the order in the Swiggy app and choose Help. "
-    "To prepare a report about a problem in Grocer, reply 'report issue'."
+    "I can draft a note for Swiggy if you ask for one and describe what went wrong."
 )
 
 

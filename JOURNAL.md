@@ -16,3 +16,8 @@ Kept checkout locked and recorded the remaining live gaps in STATUS.md.
 Approved one shared approach for understanding shopper requests across Grocer.
 Consolidated status, release tickets and architecture and retired redundant drafts.
 Started the shared read dispatch with local signed journey verification.
+
+### December 15 — Cart follow-ups and support
+Bound contextual quantity edits to one exact pack in a recently accepted cart reply.
+Verified signed cart and support journeys with disposable PostgreSQL and scripted providers.
+Kept live writes and checkout closed while the shared conversation work continues.

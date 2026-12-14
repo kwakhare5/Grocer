@@ -35,7 +35,7 @@ Pause phrase-by-phrase live retests during the audit and shared design work. Res
 | Search, cart and bill | Verified offers, fresh cart and safe edit claims | Several independent requests, references to the last reply, corrections, and unusual wording with the same meaning |
 | Addresses | Private local collection and confirmation bound to the exact address | Switching with an active list and a complete create/delete journey on the approved test address |
 | Orders, tracking and reorder | Verified order and pack identities, opt-out and no silent substitutes | General interpretation still does not dispatch history or tracking. Real pack and milestone proof needs real orders. |
-| Privacy, preferences and support | Consent, screened replies and minimum retained state | Signed support journeys, preview setting gates and observed idle deletion |
+| Privacy, preferences and support | Consent, screened replies and minimum retained state | Support beside independent shopping requests, preview setting gates and observed idle deletion |
 | Checkout | Exact button approval, budget cap and durable recovery in simulation | Approved recent bill and first-order path under the existing lock and release rules |
 
 ## Release checks that need real services

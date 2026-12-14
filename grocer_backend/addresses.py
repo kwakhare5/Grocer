@@ -96,6 +96,12 @@ from grocer_backend.whatsapp_delivery import (
     queue_reply,
 )
 
+NON_PRODUCT_CLAUSE = re.compile(
+    r"\b(cart|bill|basket|addresses?|orders?|delivery|checkout|(?:more|other) options)\b"
+    r"|^(?:please )?(?:show|check|add|remove|make|change|set|clear|empty|delete|track|use)\b",
+    re.IGNORECASE,
+)
+
 REPEAT_ORDER = re.compile(
     r"(?:(?:can|could|would) you |please |i(?:'d| would) like to )?"
     r"(?:(?:reorder|repeat) (?:my |the )?(?:last|previous|latest) order|"
@@ -903,19 +909,33 @@ class AddressWorker:
         query = search_query(body)
         read_cart = False
         read_addresses = False
-        address_list_only = False
-        if query and (combined := re.fullmatch(r"(.+?) and show (?:my )?(?:cart|bill)[?.!]?", query, re.IGNORECASE)):
+        only_independent_reads = False
+        mixed_request = False
+        if query and (combined := re.fullmatch(r"(.+?) and show (?:my )?(?:cart|bill)[?.!]?", query, re.IGNORECASE)) and " and " not in combined[1].lower():
             query = combined[1]
             read_cart = True
         elif query and " and " in query.lower():
             parts = re.split(r" and (?:find |search for )?", query, flags=re.IGNORECASE)
-            if len(parts) <= 4 and all(public_text(part) for part in parts):
+            # The shortcut accepts lists of products. Other shopping requests belong in the conversation route.
+            mixed_request = any(NON_PRODUCT_CLAUSE.search(part) for part in parts)
+            if mixed_request:
+                query = None
+                if (
+                    self._intent is None and public_text(parts[0]) and not NON_PRODUCT_CLAUSE.search(parts[0])
+                    and not re.search(r"\b(if|unless|only|when|except|instead)\b", body, re.IGNORECASE)
+                ):
+                    query = parts[0]
+                    mixed_request = False
+                    clarification = "\nI couldn't separate the rest. Which should I check next?"
+            elif len(parts) <= 4 and all(public_text(part) for part in parts):
                 query, *extra_queries = parts
             else:
                 return "Which products should I look for? Please leave out personal details."
-        if not (command.startswith("checkout ") or button or cart_request(command) or USE_ADDRESS.fullmatch(command) or is_shopping_message(command)
+        if mixed_request or not (command.startswith("checkout ") or button or cart_request(command) or USE_ADDRESS.fullmatch(command) or is_shopping_message(command)
                 or REPEAT_ORDER.fullmatch(command) or GO_TO_ITEMS.fullmatch(command) or SUGGEST_HISTORY.fullmatch(command) or order_read_request(body, has_displayed_orders=bool(session.shown_orders), displayed_kind=session.order_kind)):
             if self._intent is None or not public_text(body):
+                if mixed_request:
+                    return "I couldn't separate those requests. Which should I check first?"
                 return "What grocery should I look for? Please leave out personal details."
             plan = await self._intent.interpret(sanitized_text=body)
             if not plan or not plan.groups:
@@ -943,24 +963,21 @@ class AddressWorker:
                 else:
                     unresolved = True
             if more_options and (
-                grounded_queries or not session.search or not session.search.packs or not session.search_account
-                or session.search_account != await self._get_cart_generation(db, sender)
+                grounded_queries or not session.search or not session.shown or not session.search.packs
+                or not session.search_account or session.search_account != await self._get_cart_generation(db, sender)
             ):
                 more_options = False
-                unresolved = True
+                clarification = "\nWhich product would you like more options for?"
             if grounded_queries:
                 query, *extra_queries = grounded_queries[:4]
                 unresolved |= len(grounded_queries) > 4
             elif more_options:
                 body = command = "more options"
-            elif read_cart:
-                body = command = "cart"
-                read_cart = False  # The primary cart path includes the current bill.
-            elif read_addresses:
-                address_list_only = True
+            elif read_cart or read_addresses:
+                only_independent_reads = True
             else:
-                return "What would you like me to check? No changes were made."
-            if unresolved:
+                return clarification.lstrip() or "What would you like me to check? No changes were made."
+            if unresolved and not clarification:
                 clarification = "\nWhat else should I check? No changes were made."
         if query == "":
             return "What product should I look for?"
@@ -985,7 +1002,14 @@ class AddressWorker:
             raise ReconnectRequired from None
         async with httpx.AsyncClient(transport=self._transport, timeout=5, follow_redirects=False) as client:
             async def dispatch(active: TokenResponse) -> str | AddressPrompt | PreparedShoppingEdit:
-                result = "" if address_list_only else await self._shop(db, sender, body, client, active, query, button, edit)
+                result = ""
+                if not only_independent_reads:
+                    try:
+                        result = await self._shop(db, sender, body, client, active, query, button, edit)
+                    except (httpx.HTTPError, SavedAddressesUnavailable, ValidationError):
+                        if not (read_cart or read_addresses):
+                            raise
+                        result = "I couldn’t check your product options."
                 other_replies: list[str] = []
                 if extra_queries and isinstance(result, (str, AddressPrompt)):
                     default, latest = await self._load_state(db, sender)
@@ -1011,7 +1035,9 @@ class AddressWorker:
                         other_replies.append("I couldn’t verify your saved addresses.")
                 if read_cart:
                     try:
-                        other_replies.append((await self._cart(client, active.access_token).read()).bill_reply())
+                        cart_reply = await self._shop(db, sender, "cart", client, active, None, None, None)
+                        if isinstance(cart_reply, str):
+                            other_replies.append(cart_reply)
                     except (httpx.HTTPError, SavedAddressesUnavailable, ValidationError):
                         other_replies.append("I couldn’t verify your cart.")
                 if isinstance(result, AddressPrompt):
@@ -1974,6 +2000,8 @@ class AddressWorker:
     def _more_options(self, session: AddressSession) -> str:
         if session.search is None or not session.search.packs:
             return "What product should I look for?"
+        if not session.shown:
+            return "Which product would you like more options for?"
         options = session.search
         session.shown = len(options.packs)
         title = "Available alternatives" if options.alternative else "Available matches"

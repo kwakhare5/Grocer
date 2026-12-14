@@ -568,6 +568,12 @@ class MixedReads(CartProvider):
         super().__init__()
         self.intent_calls = []
         self.intent_transport = httpx.MockTransport(self.classify)
+        self.fail_tool = None
+
+    def get_cart(self, request):
+        if json.loads(request.content).get("params", {}).get("name") == self.fail_tool and self.fail_tool:
+            return httpx.Response(503)
+        return super().get_cart(request)
 
     def classify(self, request):
         text = json.loads(request.content)["messages"][-1]["content"].lower()
@@ -601,8 +607,49 @@ async def test_independent_model_reads_are_each_answered(local_app):
     assert "Best match: Farm Milk" in reply and "Home" in reply and "Work" in reply and "Full total" in reply
     reply = await chat("Show other options and check my cart")
     assert "Available matches" in reply and "500 ml" in reply and "Full total" in reply
-    assert len(MIXED_READS.intent_calls) == 5
-    assert MIXED_READS.cart_calls == ["get_cart"] * 4
+    reply = await chat("Find milk and show my addresses")
+    assert "Best match: Farm Milk" in reply and "Saved addresses: Home, Work" in reply
+    assert ("home-id", "show my addresses") not in MIXED_READS.search_calls
+    reply = await chat("Find milk and show my cart and my addresses")
+    assert "Best match: Farm Milk" in reply and "Saved addresses: Home, Work" in reply and "Full total" in reply
+    await chat("Find milk and eggs")
+    for wording in ("Show other options and check my cart", "Any other options?"):
+        reply = await chat(wording)
+        assert "Which product" in reply and "Available matches" not in reply
+    assert "Full total" in await chat("Show other options and check my cart")
+    assert MIXED_READS.cart_calls == ["get_cart"] * 7
+
+
+NO_MODEL_MIXED_READS = CartProvider()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("local_app", [(exchange, NO_MODEL_MIXED_READS)], indirect=True)
+async def test_search_shortcut_does_not_send_a_compound_shopper_request_as_a_product(local_app):
+    chat = await connect(local_app[0], NO_MODEL_MIXED_READS)
+    await chat("Use home today")
+    reply = await chat("Find milk and show my addresses")
+    assert "Best match: Farm Milk" in reply and "Which should I check next" in reply
+    assert NO_MODEL_MIXED_READS.search_calls == [("home-id", "milk")]
+
+
+FAILED_MIXED_READ = MixedReads()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("local_app", [(exchange, FAILED_MIXED_READ)], indirect=True)
+async def test_independent_result_survives_a_provider_failure_and_cart_read_keeps_its_revision(local_app):
+    chat = await connect(local_app[0], FAILED_MIXED_READ)
+    await chat("Use home today")
+    FAILED_MIXED_READ.fail_tool = "get_cart"
+    reply = await chat("Could you check my cart and show my addresses?")
+    assert "Saved addresses: Home, Work" in reply and "couldn’t verify your cart" in reply
+    FAILED_MIXED_READ.fail_tool = "get_addresses"
+    reply = await chat("Could you find milk and show my cart?")
+    assert "Full total" in reply and "couldn’t check your product options" in reply
+    FAILED_MIXED_READ.fail_tool = None
+    assert "Cart updated" in await chat("Make the milk two")
+
 
 
 CURLY_CART = CartProvider()

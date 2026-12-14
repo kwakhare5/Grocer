@@ -15,6 +15,7 @@ import httpx
 import pytest
 import pytest_asyncio
 from cryptography.fernet import Fernet
+from test_scheduled_recovery import BODY, CURRENT, DESTINATION, HOST, NEXT, signature
 
 APP_SECRET = "test-app-secret"
 JOB_SECRET = "local-job-secret"
@@ -856,3 +857,77 @@ async def test_scheduled_cleanup_expires_shopping_data_when_worker_is_disabled(l
     await process(client)
     assert await pool.fetchval("SELECT encrypted_session IS NULL FROM shopping_state WHERE sender_hash=$1", sender)
     assert not await pool.fetchval("SELECT true FROM shopping_inbox WHERE event_id='synthetic-expired'")
+
+
+@pytest.mark.asyncio
+async def test_signed_idle_recovery_scrubs_expired_claims_and_keeps_write_blocks(local_app):
+    from grocer_backend.app import Settings, create_app
+    from grocer_backend.scheduled_recovery import RECOVERY_PATH, QStashRecovery
+
+    _, pool = local_app
+    for name in ("local-shopping", "local-cart-claims", "local-address-claims"):
+        await pool.execute(Path(f"db/{name}.sql").read_text(encoding="utf-8"))
+
+    def unexpected_provider_call(request: httpx.Request) -> httpx.Response:
+        pytest.fail(f"Idle recovery called {request.url.host}")
+
+    transport = httpx.MockTransport(unexpected_provider_call)
+    app = create_app(
+        Settings(
+            whatsapp_number="15550000000",
+            app_secret=APP_SECRET,
+            connect_secret="local-connect-signing-secret",
+            job_secret=JOB_SECRET,
+            verify_token="local-webhook-verification",
+            verify_database_tls=True,
+            swiggy_client_id="local-swiggy-client",
+            token_encryption_key=TOKEN_KEY,
+            whatsapp_access_token="local-meta-token",
+            whatsapp_phone_number_id="123456789",
+            preview_shopping_enabled=True,
+            preview_shopper_number=PHONE,
+            recovery=QStashRecovery(DESTINATION, CURRENT, NEXT),
+        ),
+        pool,
+        address_transport=transport,
+        token_transport=transport,
+        whatsapp_transport=transport,
+    )
+    expired, fresh = b"expired-claim", b"fresh-claim"
+    await pool.executemany(
+        "INSERT INTO swiggy_connections (sender_hash, encrypted_tokens, access_expires_at) "
+        "VALUES ($1, $2, now() + interval '1 hour')",
+        [(expired, b"synthetic-token"), (fresh, b"synthetic-token")],
+    )
+    cart = "SELECT write_denied, target_digest, target_expires_at FROM shopping_cart_claim WHERE sender_hash=$1"
+    address = """
+        SELECT write_denied, operation, generation_digest, target_digest, line_digest, prior_matches_digest, expires_at
+        FROM shopping_address_claim WHERE sender_hash=$1
+    """
+    await pool.execute(
+        """
+        INSERT INTO shopping_cart_claim (sender_hash, target_digest, target_expires_at)
+        VALUES ($1, $3, now() - interval '1 minute'), ($2, $3, now() + interval '1 hour')
+        """,
+        expired, fresh, bytes(32),
+    )
+    await pool.execute(
+        """
+        INSERT INTO shopping_address_claim
+            (sender_hash, operation, generation_digest, target_digest, line_digest, prior_matches_digest, expires_at)
+        VALUES ($1, 'create', $3, $3, $3, $3, now() - interval '1 minute'),
+               ($2, 'create', $3, $3, $3, $3, now() + interval '1 hour')
+        """,
+        expired, fresh, bytes(32),
+    )
+    fresh_cart = await pool.fetchrow(cart, fresh)
+    fresh_address = await pool.fetchrow(address, fresh)
+
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url=HOST) as client:
+        response = await client.post(RECOVERY_PATH, content=BODY, headers={"Upstash-Signature": signature()})
+
+    assert response.status_code == 204
+    assert tuple(await pool.fetchrow(cart, expired)) == (False, None, None)
+    assert tuple(await pool.fetchrow(address, expired)) == (False, None, None, None, None, None, None)
+    assert await pool.fetchrow(cart, fresh) == fresh_cart
+    assert await pool.fetchrow(address, fresh) == fresh_address

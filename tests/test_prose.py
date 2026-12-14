@@ -772,6 +772,30 @@ async def test_relative_cart_followup_edits_the_exact_single_pack(local_app):
     assert CONTEXTUAL_CART.cart_calls.count("update_cart") == 4
 
 
+MIXED_CONTEXT_CART = CartProvider()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("local_app", [(exchange, MIXED_CONTEXT_CART)], indirect=True)
+async def test_contextual_cart_edit_keeps_independent_search_and_blocks_linked_edit(local_app):
+    chat = await connect(local_app[0], MIXED_CONTEXT_CART)
+    MIXED_CONTEXT_CART.items = [{"spinId": "spin-milk-500", "skuId": "milk-500", "quantity": 2}]
+    await chat("Use home today")
+    assert "Milk (500 ml)" in await chat("What’s in my cart?")
+
+    reply = await chat("Increase it by two only if eggs are available")
+    assert "Cart updated" not in reply
+    assert MIXED_CONTEXT_CART.items == [{"spinId": "spin-milk-500", "skuId": "milk-500", "quantity": 2}]
+    assert "update_cart" not in MIXED_CONTEXT_CART.cart_calls
+
+    assert "Milk (500 ml)" in await chat("Show my bill")
+    reply = await chat("Could you increase it by two and find some eggs?")
+    assert "Cart updated" in reply and "Milk (500 ml)" in reply and "Eggs" in reply
+    assert MIXED_CONTEXT_CART.items == [{"spinId": "spin-milk-500", "skuId": "milk-500", "quantity": 4}]
+    assert MIXED_CONTEXT_CART.cart_calls.count("update_cart") == 1
+    assert MIXED_CONTEXT_CART.search_calls == [("home-id", "eggs")]
+
+
 class FailCartReply(CartProvider):
     failures = 0
 

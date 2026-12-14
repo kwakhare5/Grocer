@@ -14,8 +14,15 @@ import httpx
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from grocer_backend.conversation import ConversationPlan
-from grocer_backend.intent import GROQ_COMPLETIONS, GROQ_MODEL, can_classify
 from grocer_backend.shopper_language import public_text
+
+GROQ_COMPLETIONS = "https://api.groq.com/openai/v1/chat/completions"
+GROQ_MODEL = "openai/gpt-oss-120b"
+_PRIVATE_INPUT = re.compile(
+    r"(?:@|https?://|\b(?:connect|otp|one[- ]time (?:code|password)|passcode|password|pin|cvv|"
+    r"card number|bank account|upi|access token|refresh token)\b|(?:\d[ .()+-]*){4,})",
+    re.IGNORECASE,
+)
 
 _TIMEOUT_SECONDS = 8.0
 _MAX_RESPONSE_BYTES = 32_768
@@ -73,7 +80,7 @@ def _strict_schema() -> dict[str, object]:
 
 
 def _passes_text_checks(text: str) -> bool:
-    return public_text(text) and can_classify(text) and _PRIVATE_DETAIL.search(text) is None
+    return public_text(text) and _PRIVATE_INPUT.search(text) is None and _PRIVATE_DETAIL.search(text) is None
 
 
 class GroqConversationInterpreter:

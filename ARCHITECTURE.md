@@ -2,7 +2,7 @@
 
 Grocer is a shopping bot you talk to on WhatsApp. **Python runs the bot and decides what it can do. Groq helps it understand what you typed. Swiggy knows what is actually in stock, in your cart, or ordered.**
 
-The product requirements are in [PRD-REDESIGN.md](PRD-REDESIGN.md). The diagram shows the planned system. [STATUS.md](STATUS.md) records what has actually been tested.
+The product requirements are in [PRD-REDESIGN.md](PRD-REDESIGN.md). The diagram shows how the redesign is deployed. [STATUS.md](STATUS.md) records what has actually been tested.
 
 ```mermaid
 flowchart LR
@@ -22,7 +22,7 @@ flowchart LR
 | --- | --- |
 | Website / Vercel | Starts the WhatsApp number check and receives the browser returning from Swiggy sign-in. |
 | WhatsApp / Meta | Carries the shopper's messages and button taps to Grocer, and delivers replies. |
-| Python / FastAPI | Receives requests, verifies signatures, decides which action is allowed, calls providers, saves results, and handles failures. The redesign will run on a separate Render service during testing. |
+| Python / FastAPI | Receives requests, verifies signatures, decides which action is allowed, calls providers, saves results, and handles failures. The redesign runs on a separate Render preview service. |
 | PostgreSQL / Neon | Remembers pending work and saved state across restarts. The pilot plan uses Neon. Development tests use disposable local PostgreSQL. |
 | Groq | Runs the planned language model, `openai/gpt-oss-120b`, to understand free text and draft replies. |
 | Swiggy | Owns sign-in and is the source of truth for addresses, stock, prices, carts, orders, and payment status. |
@@ -49,14 +49,4 @@ Python validates the website's prefilled ownership handoff. The shopper sends it
 | Delivery and outbound messages | Report confirmed status, send each reported milestone once, and honor opt-outs. |
 | Privacy | Expire chat after 24 hours and handle deletion. During an unresolved order, keep only what is needed to resolve it, then remove it. |
 
-The first pieces are already in [app.py](grocer_backend/app.py), [connect.py](grocer_backend/connect.py), and [swiggy_oauth.py](grocer_backend/swiggy_oauth.py). They handle the website request, the signed connect message, the sender check, sign-in link preparation, and the locally tested callback. The rest of the table describes planned behavior. See [BACKEND-DESIGN.md](BACKEND-DESIGN.md) and [TECHNICAL-SPEC.md](TECHNICAL-SPEC.md) for details.
-
-## What you can see today
-
-- **Local preview.** The website can prepare a WhatsApp message. The tests submit a simulated signed message to FastAPI and show that only the matching sender gets a Swiggy sign-in link prepared. Local tests can also exercise sending the link and confirmation through scripted WhatsApp responses. [Local setup](README.md#local-whatsapp-handoff) · [Recorded proof](STATUS.md)
-- **First live demo.** Once there is an approved test WhatsApp number, Meta configuration, a publicly reachable HTTPS webhook, and an outbound sender, we can prove the first round trip on your phone. Send the connect code and see Grocer reply with the Swiggy link. That demo does not require Groq or a real order.
-- **Complete sign-in demo.** After the callback and encrypted storage pass local tests and the live setup is approved, sign in with Swiggy and see the confirmation in WhatsApp. Shopping and checkout come in later slices.
-
-## The callback and the next build slice
-
-The callback is now tested locally. Swiggy sends a one-time code back to the approved website URL. Python matches the returned state to the verified shopper, claims it once, and exchanges the code with Swiggy. Python saves the encrypted credentials before showing confirmation in the browser. With WhatsApp configured, it also queues confirmation for the worker. If the exchange times out and may have reached Swiggy, ask for a fresh sign-in instead of repeating it. Test those outcomes with disposable PostgreSQL and scripted provider responses before trying the live journey.
+Start at [app.py](grocer_backend/app.py) for entry points, [addresses.py](grocer_backend/addresses.py) for shopping and [scheduled_recovery.py](grocer_backend/scheduled_recovery.py) for the signed wake. See [TECHNICAL-SPEC.md](TECHNICAL-SPEC.md) for the conversation and safety rules and [STATUS.md](STATUS.md) for verified progress.

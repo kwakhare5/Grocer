@@ -369,3 +369,11 @@ The tester’s WhatsApp milk message and address reply were recorded and process
 ### Cart-read checkpoint — 2026-12-13
 
 Karan sent a natural-language cart request. The signed event was processed, Meta accepted the cart reply, and the delivered response contained a full bill without code-based edit instructions. A separate authorized read returned HTTP 200, an editable nonempty cart and a complete bill. A local fingerprint was recorded for comparison, but must be refreshed before any later test because the cart can change outside Grocer. No live cart or address write was made. Karan asked to pause before opening the tester-only write window.
+
+### 2026-12-14 — Cart bill recheck
+
+Read-only tester cart request returned HTTP 200. Its item/address fingerprint matched the December 13 baseline and Swiggy returned a safely replaceable nonempty cart. The current payable amount exceeds the displayed bill lines by 30 paise, so Grocer does not claim a complete bill. Two read-only Swiggy requests were sent less than the required 25 seconds apart. Future live checks must wait at least 25 seconds. No cart, address, payment or order writes were made, and the preview write window remains closed. Waiting for Karan to confirm whether the WhatsApp cart reply displays the mismatch warning. The recurring recovery schedule has not been reverified because the project-local Upstash MCP is not exposed in this session.
+
+### 2026-12-14 — Cart wording fix
+
+The tester sent “What’s in my cart?” using U+2019 and received a grocery search question. A signed local webhook test reproduced the exact symptom. The cart route now accepts the curly apostrophe. The test passed after the fix. Disposable PostgreSQL with synthetic provider responses: `python -m pytest -q -p no:cacheprovider tests/ --tb=short` → `266 passed in 67.43s (0:01:07)`. `python -m ruff check --no-cache .` → `All checks passed!`. The live cart's 30-paise mismatch remains subject to confirmation after deployment. No account or cart writes occurred.

@@ -585,3 +585,16 @@ async def test_independent_model_reads_are_each_answered(local_app):
     reply = await chat("Could you find milk and show my addresses?")
     assert "Milk" in reply and "Home" in reply and "Work" in reply
     assert len(MIXED_READS.intent_calls) == 1 and not MIXED_READS.writes
+
+
+CURLY_CART = CartProvider()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("local_app", [(exchange, CURLY_CART)], indirect=True)
+async def test_cart_question_with_typographic_apostrophe(local_app):
+    chat = await connect(local_app[0], CURLY_CART)
+    reply = await chat("What’s in my cart?")
+    assert "Swiggy cart" in reply and "Milk" in reply
+    assert "What grocery should I look for?" not in reply
+    assert "update_cart" not in CURLY_CART.cart_calls

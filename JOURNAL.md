@@ -1709,3 +1709,8 @@ Paused before full review, full checks, preview migration or deployment. See STA
 Integrated shopper settings, recovery and delivery notifications with local tests.
 Verified read-only Swiggy Go To Items and applied approved preview-only tables.
 Checkout remains locked while WhatsApp qualification and first-order gates are open.
+
+### 2026-12-14 — Cart question
+Fixed cart questions typed with a curly apostrophe.
+The signed webhook regression and all 266 local tests passed.
+Live verification remains pending after preview deployment.

@@ -1,3 +1,9 @@
+# 2026-12-14 — Paused during bill verification
+
+Karan resumed and was ready for a temporary quantity test. Fresh read-only Swiggy cart HTTP 200 matched the previously recorded item/address fingerprint but the bill lines are 30 paise below the provider payable. Checkout must remain locked. User was asked to check whether the WhatsApp cart reply warns that the charges do not add up. Do not open the write window until the reply and the appropriate test conditions are established. No live writes occurred. Two read-only provider calls were made less than 25 seconds apart in error. Pace future live calls at least 25 seconds apart.
+
+The existing project-local Upstash MCP is not exposed in this session. The recurring recovery schedule has not been reverified. Prior signed wake HTTP 204 alone does not prove that the scheduled delivery runs. Continue from the detailed previous handoff below, preserve untracked .agents and .codex settings, and refresh the cart baseline before any future change. Preview runs 5278c3c and write window remains expired.
+
 # Resume note — live preview and pause, 2026-12-13
 
 Karan asked to pause because limits were nearly over. Continue only when asked. Integration checkout is C:/Users/kwakh/.codex/worktrees/grocer-redesign/Grocer, branch codex/grocer-redesign. Preserve .agents/skills/upstash-qstash-js and .codex local settings. Checkout remains locked and Karan places the first real order.

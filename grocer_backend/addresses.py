@@ -889,7 +889,7 @@ class AddressWorker:
             body = command = "checkout " + command.rstrip("?.!")
         elif command.rstrip("?!.") in {"yes", "sure", "ok", "okay"}:
             return "No changes made. What would you like to do?"
-        elif command.rstrip("?!.") in {"show my cart", "what's in my cart", "show me my bill", "show me my cart"} or (edit := named_edit(command)) is not None:
+        elif command.replace("’", "'").rstrip("?!.") in {"show my cart", "what's in my cart", "show me my bill", "show me my cart"} or (edit := named_edit(command)) is not None:
             body = command = "cart"
         help_reply = support_reply(body)
         if help_reply is not None:

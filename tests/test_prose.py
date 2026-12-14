@@ -598,3 +598,83 @@ async def test_cart_question_with_typographic_apostrophe(local_app):
     assert "Swiggy cart" in reply and "Milk" in reply
     assert "What grocery should I look for?" not in reply
     assert "update_cart" not in CURLY_CART.cart_calls
+
+RELATIVE_CART = CartProvider()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("local_app", [(exchange, RELATIVE_CART)], indirect=True)
+async def test_ambiguous_relative_cart_edit_asks_for_item(local_app):
+    chat = await connect(local_app[0], RELATIVE_CART)
+    RELATIVE_CART.items.append({"spinId": "spin-eggs", "skuId": "eggs", "quantity": 1})
+    bill = await chat("What’s in my cart?")
+    assert "Milk" in bill and "Eggs" in bill
+
+    reply = await chat("increase it by 2")
+
+    assert "Which cart item" in reply
+    assert RELATIVE_CART.cart_calls == ["get_cart"]
+    assert not RELATIVE_CART.search_calls
+
+
+LOCKED_RELATIVE_CART = CartProvider()
+LOCKED_RELATIVE_CART.cart_writes_enabled = False
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("local_app", [(exchange, LOCKED_RELATIVE_CART)], indirect=True)
+async def test_locked_relative_cart_edit_can_still_ask_for_item(local_app):
+    chat = await connect(local_app[0], LOCKED_RELATIVE_CART)
+    LOCKED_RELATIVE_CART.items.append({"spinId": "spin-eggs", "skuId": "eggs", "quantity": 1})
+    await chat("What’s in my cart?")
+
+    assert "Which cart item" in await chat("increase it by 2")
+    assert "To change it, open Swiggy" in await chat("increase the eggs by 2")
+    assert "update_cart" not in LOCKED_RELATIVE_CART.cart_calls
+
+
+SINGLE_RELATIVE_CART = CartProvider()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("local_app", [(exchange, SINGLE_RELATIVE_CART)], indirect=True)
+async def test_relative_cart_edit_uses_the_verified_item_and_current_quantity(local_app):
+    chat = await connect(local_app[0], SINGLE_RELATIVE_CART)
+    await chat("Use home today")
+    await chat("What’s in my cart?")
+    assert "Eggs" in await chat("Add eggs")
+    old_confirmation = SINGLE_RELATIVE_CART.button
+    assert old_confirmation
+    assert "Which cart item" in await chat("Increase it by 2")
+    await chat("", old_confirmation)
+    SINGLE_RELATIVE_CART.items[0]["quantity"] = 4
+    assert "repeat" in await chat("Increase milk by 2")
+    assert "update_cart" not in SINGLE_RELATIVE_CART.cart_calls
+
+    assert "Cart updated" in await chat("Increase milk by 2")
+    assert SINGLE_RELATIVE_CART.items[0]["quantity"] == 6
+    assert SINGLE_RELATIVE_CART.cart_calls.count("update_cart") == 1
+
+    SINGLE_RELATIVE_CART.items.append({"spinId": "spin-eggs", "skuId": "eggs", "quantity": 1})
+    await chat("What’s in my cart?")
+    assert "Cart updated" in await chat("Could you increase the eggs by two?")
+    assert [item["quantity"] for item in SINGLE_RELATIVE_CART.items] == [6, 3]
+    assert SINGLE_RELATIVE_CART.cart_calls.count("update_cart") == 2
+
+
+    assert "Cart updated" in await chat("Decrease milk by two")
+    assert [item["quantity"] for item in SINGLE_RELATIVE_CART.items] == [4, 3]
+
+    assert "Choose 1 to 99" in await chat("Reduce eggs by 3")
+    assert "Choose 1 to 99" in await chat("Increase milk by 99")
+    assert [item["quantity"] for item in SINGLE_RELATIVE_CART.items] == [4, 3]
+    assert SINGLE_RELATIVE_CART.cart_calls.count("update_cart") == 3
+
+    assert "unchanged" in await chat("Reduce milk by 99 and increase milk by 2")
+    assert "unchanged" in await chat("Increase milk by 2 and reduce milk by 99")
+    assert SINGLE_RELATIVE_CART.cart_calls.count("update_cart") == 3
+
+    reply = await chat("Remove milk and increase it by 2 and find eggs")
+    assert "Which cart item" in reply and "Eggs" in reply
+    assert [item["quantity"] for item in SINGLE_RELATIVE_CART.items] == [4, 3]
+    assert SINGLE_RELATIVE_CART.cart_calls.count("update_cart") == 3

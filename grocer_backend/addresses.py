@@ -1762,6 +1762,10 @@ class AddressWorker:
         self, db: asyncpg.Connection, sender: bytes, saved: str | None, session: AddressSession,
         client: httpx.AsyncClient, token: str, edit: NamedEdit | None = None, pending: CartChoice | None = None,
     ) -> str | PreparedCartEdit:
+        requests = (edit, *edit.others) if edit else ()
+        # An unnamed request can refer to another edit in the same message.
+        if any(request.unnamed for request in requests):
+            return "Which cart item should I change? Please repeat the change with its name."
         if (edit or pending) and not self._cart_writes_enabled:
             return "You can view the cart here. To change it, open Swiggy."
         claim = await self._get_cart_claim(db, sender) if self._cart_writes_enabled else None
@@ -1789,16 +1793,24 @@ class AddressWorker:
                 await self._save_state(db, sender, saved, session)
                 return f"Your Swiggy cart changed. Please repeat the edit if you still want it.\n{latest}"
             changes = {}
+            resolved = set()
             questions = []
-            for request in (edit, *edit.others):
+            for request in requests:
                 target_item = bind_named_product(request.name, current.items)
                 if target_item is None:
                     label = request.name if public_text(request.name) else "that product"
                     questions.append(f"Which cart item did you mean by {label}?")
                     continue
-                if target_item.identity in changes:
+                if target_item.identity in resolved:
                     return "How many of that pack should I keep? Your cart is unchanged."
-                changes[target_item.identity] = request.quantity
+                resolved.add(target_item.identity)
+                quantity = request.quantity
+                if request.relative and quantity is not None:
+                    quantity += target_item.quantity
+                    if not 1 <= quantity <= 99:
+                        questions.append("How many packs should I keep? Choose 1 to 99, or ask me to remove the item.")
+                        continue
+                changes[target_item.identity] = quantity
             if not changes or not current.safe_to_replace:
                 return "\n".join([*questions, "Please review your cart.", latest])
             items = []

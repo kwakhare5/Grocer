@@ -1,6 +1,6 @@
 """Local routing and positive clearance for public shopping requests."""
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 # Only public vocabulary can cross the model boundary. Unknown text stays local.
 _PUBLIC = frozenset([
@@ -54,6 +54,13 @@ _EDIT = re.compile(
     r"(?: and find (?:some )?([a-z ]{1,60}))?[.!]?"
 )
 
+_UNNAMED_CART_ITEM = {"it", "that", "this", "that one", "this one", "that item", "this item"}
+_RELATIVE_EDIT = re.compile(
+    r"(?:please )?(?P<verb>increase|decrease|reduce) (?:the )?(?P<name>[a-z][a-z0-9 ().-]{0,119}?) by "
+    r"(?P<amount>one|two|three|four|five|six|[1-9][0-9]?)"
+    r"(?: and find (?:some )?(?P<search>[a-z ]{1,60}))?[.!]?"
+)
+
 
 @dataclass(frozen=True)
 class NamedEdit:
@@ -61,18 +68,28 @@ class NamedEdit:
     quantity: int | None
     search: str | None
     others: tuple["NamedEdit", ...] = ()
+    relative: bool = False
+
+    @property
+    def unnamed(self) -> bool:
+        return self.relative and self.name in _UNNAMED_CART_ITEM
 
 
 def _single_edit(command: str) -> NamedEdit | None:
-    match = _EDIT.fullmatch(command)
-    if not match or re.search(r"\b(if|unless|provided|only|or|when|except)\b", command):
+    relative = _RELATIVE_EDIT.fullmatch(command)
+    if relative:
+        name, amount, search = relative["name"], relative["amount"], relative["search"]
+    elif match := _EDIT.fullmatch(command):
+        name, amount, search = match[1] or match[3], match[2], match[4]
+    else:
         return None
-    name = match[1] or match[3]
-    if " and " in name or (not public_text(name) and "(" not in name):
+    unnamed = relative is not None and name in _UNNAMED_CART_ITEM
+    if " and " in name or (not unnamed and not public_text(name) and "(" not in name):
         return None
-    amount = match[2]
     quantity = int(amount) if amount and amount.isdigit() else _QUANTITIES.get(amount)
-    return NamedEdit(name, quantity, match[4])
+    if relative and relative["verb"] != "increase" and quantity is not None:
+        quantity = -quantity
+    return NamedEdit(name, quantity, search, relative=relative is not None)
 
 
 def named_edit(command: str) -> NamedEdit | None:
@@ -81,7 +98,7 @@ def named_edit(command: str) -> NamedEdit | None:
     command = command.rstrip("?.!").removesuffix(" please")
     if len(command) > 360 or re.search(r"\b(if|unless|provided|only|or|when|except|then|after|before)\b", command):
         return None
-    parts = re.split(r"(?:,? and |, )(?=(?:please )?(?:make|change|set|remove) )", command)
+    parts = re.split(r"(?:,? and |, )(?=(?:please )?(?:make|change|set|remove|increase|decrease|reduce) )", command)
     if len(parts) > 4:
         return None
     edits = []
@@ -93,4 +110,4 @@ def named_edit(command: str) -> NamedEdit | None:
     if sum(bool(edit.search) for edit in edits) > 1:
         return None
     first = edits[0]
-    return NamedEdit(first.name, first.quantity, next((e.search for e in edits if e.search), None), tuple(edits[1:]))
+    return replace(first, search=next((e.search for e in edits if e.search), None), others=tuple(edits[1:]))

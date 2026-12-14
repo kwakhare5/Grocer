@@ -48,7 +48,9 @@ from grocer_backend.conversation_interpreter import GroqConversationInterpreter
 from grocer_backend.delivery_worker import DeliveryMilestoneWorker, delivery_status_poll
 from grocer_backend.order_history import (
     OrderHistoryUnavailable,
+    OrderReadRequest,
     SwiggyOrderHistory,
+    grounded_order_overview,
     order_read_request,
 )
 from grocer_backend.privacy import (
@@ -347,6 +349,7 @@ class AddressSession(Strict):
     shown_orders: list[str] = Field(default_factory=list, max_length=5)
     order_account: str | None = None
     order_kind: Literal["history", "tracking"] = "history"
+    order_needs_explicit_reference: bool = False
     cart_choice: CartChoice | None = None
     search_permission: SearchPermission | None = None
     draft: PrivateAddressDraft | None = None
@@ -947,6 +950,7 @@ class AddressWorker:
         read_cart = False
         read_addresses = False
         only_independent_reads = False
+        order_reads: list[OrderReadRequest] = []
         only_model_cart = False
         mixed_request = False
         if query and (combined := re.fullmatch(r"(.+?) and show (?:my )?(?:cart|bill)[?.!]?", query, re.IGNORECASE)) and " and " not in combined[1].lower():
@@ -969,8 +973,16 @@ class AddressWorker:
                 query, *extra_queries = parts
             else:
                 return "Which products should I look for? Please leave out personal details."
+        order_request = order_read_request(
+            body, has_displayed_orders=bool(session.shown_orders), displayed_kind=session.order_kind,
+        )
+        if (
+            order_request and order_request.reference and session.order_needs_explicit_reference
+            and not re.search(r"\b(?:order|delivery|track)\b", body, re.IGNORECASE)
+        ):
+            return "Did you mean a product or an order?"
         if mixed_request or not (command.startswith("checkout ") or button or cart_request(command) or USE_ADDRESS.fullmatch(command) or is_shopping_message(command)
-                or REPEAT_ORDER.fullmatch(command) or GO_TO_ITEMS.fullmatch(command) or SUGGEST_HISTORY.fullmatch(command) or order_read_request(body, has_displayed_orders=bool(session.shown_orders), displayed_kind=session.order_kind)):
+                or REPEAT_ORDER.fullmatch(command) or GO_TO_ITEMS.fullmatch(command) or SUGGEST_HISTORY.fullmatch(command) or order_request):
             if self._intent is None or not public_text(body):
                 if mixed_request:
                     return "I couldn't separate those requests. Which should I check first?"
@@ -992,6 +1004,15 @@ class AddressWorker:
                     read_addresses = True
                 elif action.kind == "more_options" and re.search(r"\b(more|other|else|alternatives|another)\b", command):
                     more_options = True
+                elif action.kind in {"history", "tracking"}:
+                    # Explicit targets run through the local, provider-bound route.
+                    order_read = grounded_order_overview(body, action.kind) if (
+                        action.reference is None and action.quantity is None
+                    ) else None
+                    if order_read is None:
+                        unresolved = True
+                    elif order_read not in order_reads:
+                        order_reads.append(order_read)
                 elif action.kind == "search":
                     ref = (action.reference or "").strip()
                     if not public_text(ref) or not re.search(r"(?<!\w)" + re.escape(ref) + r"(?!\w)", body, re.IGNORECASE):
@@ -1011,7 +1032,7 @@ class AddressWorker:
                 unresolved |= len(grounded_queries) > 4
             elif more_options:
                 body = command = "more options"
-            elif read_cart or read_addresses:
+            elif read_cart or read_addresses or order_reads:
                 only_independent_reads = True
                 only_model_cart = read_cart and len(plan.groups) == 1
             else:
@@ -1050,7 +1071,7 @@ class AddressWorker:
                             message_id=message_id, remember_cart=remember_cart,
                         )
                     except (httpx.HTTPError, SavedAddressesUnavailable, ValidationError):
-                        if not (read_cart or read_addresses):
+                        if not (read_cart or read_addresses or order_reads):
                             raise
                         result = "I couldn’t check your product options."
                 other_replies: list[str] = []
@@ -1086,6 +1107,21 @@ class AddressWorker:
                             other_replies.append(cart_reply)
                     except (httpx.HTTPError, SavedAddressesUnavailable, ValidationError):
                         other_replies.append("I couldn’t verify your cart.")
+                if order_reads:
+                    default, latest = await self._load_state(db, sender)
+                    remember_order = len(order_reads) == 1
+                    mixed_presentation = bool(result or other_replies or clarification)
+                    if not remember_order:
+                        # Multiple order views have no unique order for a follow-up.
+                        latest.shown_orders = []
+                        latest.order_account = None
+                        latest.order_needs_explicit_reference = False
+                        await self._save_state(db, sender, default, latest)
+                    for order_read in order_reads:
+                        other_replies.append(await self._read_order(
+                            db, sender, default, latest, client, active.access_token, order_read,
+                            remember=remember_order, explicit_reference=mixed_presentation,
+                        ))
                 if isinstance(result, AddressPrompt):
                     text = "\n".join([result.text, *other_replies]) + clarification
                     return replace(result, text=text)
@@ -1283,23 +1319,17 @@ class AddressWorker:
                 f"• {pack.listing}" for pack in packs
             ) + "\nYou can ask to add a pack."
         request = order_read_request(body, has_displayed_orders=bool(session.shown_orders), displayed_kind=session.order_kind)
-        if request or REPEAT_ORDER.fullmatch(command):
+        if request:
+            return await self._read_order(db, sender, saved, session, client, token, request)
+        if REPEAT_ORDER.fullmatch(command):
             async def call(name: str, arguments: dict[str, JsonValue]) -> JsonValue:
                 return await self._call(client, token, name, arguments)
 
             account = await self._get_cart_generation(db, sender)
-            history = SwiggyOrderHistory(call)
             try:
-                if not request:
-                    return await self._repeat_order(db, sender, saved, session, account, history, client, token, button)
-                shown = tuple(session.shown_orders) if account and session.order_account == account else ()
-                reader = SwiggyTracking(call, unavailable=(SavedAddressesUnavailable,)) if request.kind == "tracking" else history
-                reply = await reader.reply(request.reference, displayed_order_ids=shown)
-                session.shown_orders = list(reply.displayed_order_ids)
-                session.order_kind = request.kind
-                session.order_account = account
-                await self._save_state(db, sender, saved, session)
-                return reply.text
+                return await self._repeat_order(
+                    db, sender, saved, session, account, SwiggyOrderHistory(call), client, token, button,
+                )
             except (OrderHistoryUnavailable, ValidationError, httpx.HTTPError, SavedAddressesUnavailable):
                 return "I couldn’t verify your order history. Try again or check Orders in Swiggy."
         if cart_request(command) or (button and session.cart_choice and session.cart_choice.code == button):
@@ -1406,6 +1436,37 @@ class AddressWorker:
             session.choices = []
         await self._save_state(db, sender, saved, session)
         return "\n".join([reply, *notices])
+
+    async def _read_order(
+        self, db: asyncpg.Connection, sender: bytes, saved: str | None, session: AddressSession,
+        client: httpx.AsyncClient, token: str, request: OrderReadRequest, *, remember: bool = True,
+        explicit_reference: bool = False,
+    ) -> str:
+        async def call(name: str, arguments: dict[str, JsonValue]) -> JsonValue:
+            return await self._call(client, token, name, arguments)
+
+        account = await self._get_cart_generation(db, sender)
+        shown = tuple(session.shown_orders) if account and session.order_account == account else ()
+        reader = (
+            SwiggyTracking(call, unavailable=(SavedAddressesUnavailable,))
+            if request.kind == "tracking" else SwiggyOrderHistory(call)
+        )
+        try:
+            reply = await reader.reply(request.reference, displayed_order_ids=shown)
+        except (OrderHistoryUnavailable, ValidationError, httpx.HTTPError, SavedAddressesUnavailable):
+            if request.reference is None and session.shown_orders:
+                session.shown_orders = []
+                session.order_account = None
+                session.order_needs_explicit_reference = False
+                await self._save_state(db, sender, saved, session)
+            return "I couldn’t verify your order history. Try again or check Orders in Swiggy."
+        if remember:
+            session.shown_orders = list(reply.displayed_order_ids)
+            session.order_kind = request.kind
+            session.order_account = account
+            session.order_needs_explicit_reference = explicit_reference and bool(reply.displayed_order_ids)
+            await self._save_state(db, sender, saved, session)
+        return reply.text
 
     def _address_fingerprint(self, address: SavedAddress) -> str | None:
         if not (address.addressLine or "").strip():

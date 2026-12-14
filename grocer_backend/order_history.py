@@ -186,6 +186,45 @@ def order_read_request(
     return None
 
 
+_OVERVIEW_OPEN = re.compile(r"^(?:(?:can|could|would) you |i (?:need|want|would like) to )?(?:please )?")
+_SHOPPING_ACTION = re.compile(r"^(?:add|change|clear|find|remove|search|set)\b")
+_SHOPPING_VIEW = re.compile(r"(?:show|list|check)(?: me)? (?:my |the )?(?:addresses|cart|basket|bill)")
+_POSSIBLE_ORDER_TARGET = re.compile(
+    r"\b(?:orders?|delivery|last|latest|recent|first|second|third|fourth|fifth|other|"
+    r"that|this|it|ones?|those|only|except|instead)\b"
+)
+
+
+def _independent_overview_sibling(phrase: str) -> bool:
+    # A trailing clause can safely stand apart when it clearly requests its own view or shopping action.
+    order = order_read_request(phrase)
+    return bool(
+        (order and order.reference is None) or _SHOPPING_VIEW.fullmatch(phrase)
+        or (_SHOPPING_ACTION.match(phrase) and not _POSSIBLE_ORDER_TARGET.search(phrase))
+    )
+
+
+def grounded_order_overview(
+    body: str, kind: Literal["history", "tracking"],
+) -> OrderReadRequest | None:
+    """Verify a complete order overview and decline ambiguous trailing qualifiers."""
+    clauses = [
+        _OVERVIEW_OPEN.sub("", clause.strip(" ,").removesuffix(" please"), count=1)
+        for clause in re.split(r"\b(?:and|also|plus)\b", _order_phrase(body))
+    ]
+    if re.match(r"^(?:if|unless|only)\b", clauses[0]):
+        return None
+    for index, phrase in enumerate(clauses):
+        if not all(map(_independent_overview_sibling, clauses[index + 1:])):
+            continue
+        if kind == "tracking" and (question := re.fullmatch(r"(?:check )?where (.+) is", phrase)):
+            phrase = "where is " + question[1]
+        request = order_read_request(phrase)
+        if request and request.kind == kind and request.reference is None:
+            return request
+    return None
+
+
 class SwiggyOrderHistory:
 
     def __init__(self, call: OrderCall) -> None:

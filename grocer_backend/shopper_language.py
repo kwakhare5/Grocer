@@ -72,7 +72,7 @@ class NamedEdit:
 
     @property
     def unnamed(self) -> bool:
-        return self.relative and self.name in _UNNAMED_CART_ITEM
+        return self.quantity is not None and self.name in _UNNAMED_CART_ITEM
 
 
 def _single_edit(command: str) -> NamedEdit | None:
@@ -83,7 +83,7 @@ def _single_edit(command: str) -> NamedEdit | None:
         name, amount, search = match[1] or match[3], match[2], match[4]
     else:
         return None
-    unnamed = relative is not None and name in _UNNAMED_CART_ITEM
+    unnamed = amount is not None and name in _UNNAMED_CART_ITEM
     if " and " in name or (not unnamed and not public_text(name) and "(" not in name):
         return None
     quantity = int(amount) if amount and amount.isdigit() else _QUANTITIES.get(amount)

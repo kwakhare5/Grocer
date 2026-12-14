@@ -299,7 +299,8 @@ def create_app(
             await addresses.recover_checkout_and_delivery()
             await addresses.recover_deletions()
         if delivery is not None:
-            result.update(await delivery.deliver_pending(settings.connect_secret))
+            on_outcome = addresses.record_cart_reply_outcome if addresses is not None else None
+            result.update(await delivery.deliver_pending(settings.connect_secret, on_outcome=on_outcome))
         return result
 
     app = FastAPI(lifespan=lifespan)

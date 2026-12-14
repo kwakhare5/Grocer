@@ -1,7 +1,9 @@
 """Deliver queued replies through WhatsApp Cloud API."""
 
 import hmac
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Annotated, Literal
 
 import asyncpg
@@ -11,6 +13,8 @@ from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
 
 # Plain replies have always been UTF-8, so no text can start with this marker.
 _ADDRESS_PROMPT_TAG = b"\xffaddress:"
+
+ReplyOutcome = Callable[[asyncpg.Connection, bytes, int, datetime | None], Awaitable[None]]
 
 
 @dataclass(frozen=True)
@@ -39,15 +43,15 @@ async def queue_reply(
     recipient: bytes,
     message: str | AddressPrompt,
     encryption: Fernet,
-) -> None:
+) -> int:
     if isinstance(message, AddressPrompt):
         body = _ADDRESS_PROMPT_TAG + _ADDRESS_PROMPT.dump_json(message)
     else:
         body = message.encode()
-    await connection.execute(
+    return await connection.fetchval(
         """
         INSERT INTO connect_outbound (encrypted_recipient, encrypted_body, expires_at)
-        VALUES ($1, $2, clock_timestamp() + interval '2 minutes')
+        VALUES ($1, $2, clock_timestamp() + interval '2 minutes') RETURNING id
         """,
         recipient,
         encryption.encrypt(body),
@@ -118,6 +122,7 @@ class WhatsAppDelivery:
 
     async def _deliver_claimed(
         self, db: asyncpg.Connection, client: httpx.AsyncClient, row_id: int, recipient: str,
+        sender: bytes, on_outcome: ReplyOutcome | None,
     ) -> Literal["sent", "unconfirmed"] | None:
         # Commit the claim before posting. A lost response or interrupted process
         # never gives a later worker permission to send the same reply again.
@@ -137,15 +142,20 @@ class WhatsAppDelivery:
             outcome = "unconfirmed"
         else:
             outcome = "sent"
-        await db.execute(
-            """
-            UPDATE connect_outbound SET outcome = $2, expires_at = clock_timestamp()
-            WHERE id = $1
-            """, row_id, outcome,
-        )
+        async with db.transaction():
+            finished_at = await db.fetchval(
+                """
+                UPDATE connect_outbound SET outcome = $2, expires_at = clock_timestamp()
+                WHERE id = $1 RETURNING expires_at
+                """, row_id, outcome,
+            )
+            if on_outcome is not None:
+                await on_outcome(db, sender, row_id, finished_at if outcome == "sent" else None)
         return outcome
 
-    async def deliver_pending(self, connect_secret: str) -> dict[str, int]:
+    async def deliver_pending(
+        self, connect_secret: str, *, on_outcome: ReplyOutcome | None = None,
+    ) -> dict[str, int]:
         result = {"sent": 0, "unconfirmed": 0}
         async with (
             self._pool.acquire() as db,
@@ -180,7 +190,7 @@ class WhatsAppDelivery:
                 if not await db.fetchval("SELECT pg_try_advisory_lock(638541072, $1)", key):
                     continue
                 try:
-                    outcome = await self._deliver_claimed(db, client, row["id"], recipient)
+                    outcome = await self._deliver_claimed(db, client, row["id"], recipient, sender, on_outcome)
                     if outcome is not None:
                         result[outcome] += 1
                 finally:

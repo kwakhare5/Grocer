@@ -1,13 +1,15 @@
 """Signed WhatsApp journeys with synthetic external HTTP responses."""
 import json
+from datetime import UTC, datetime, timedelta
 from urllib.parse import parse_qs, urlsplit
 
 import httpx
 import pytest
 import test_connect_handoff
+from cryptography.fernet import Fernet
 from test_address_conversation import AddressMutations
 from test_cart_recovery import CartProvider
-from test_connect_handoff import PHONE, deliver, exchange, process, start
+from test_connect_handoff import PHONE, TOKEN_KEY, deliver, exchange, process, start
 from test_order_history import detail, summary
 
 local_app = test_connect_handoff.local_app
@@ -743,3 +745,183 @@ async def test_relative_cart_edit_uses_the_verified_item_and_current_quantity(lo
     assert "Which cart item" in reply and "Eggs" in reply
     assert [item["quantity"] for item in SINGLE_RELATIVE_CART.items] == [4, 3]
     assert SINGLE_RELATIVE_CART.cart_calls.count("update_cart") == 3
+
+CONTEXTUAL_CART = CartProvider()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("local_app", [(exchange, CONTEXTUAL_CART)], indirect=True)
+async def test_relative_cart_followup_edits_the_exact_single_pack(local_app):
+    chat = await connect(local_app[0], CONTEXTUAL_CART)
+    CONTEXTUAL_CART.items = [{"spinId": "spin-milk-500", "skuId": "milk-500", "quantity": 2}]
+    assert "Milk (500 ml)" in await chat("What’s in my cart?")
+
+    reply = await chat("Could you increase it by two?")
+    assert "Cart updated" in reply and "500 ml" in reply
+    assert CONTEXTUAL_CART.items == [{"spinId": "spin-milk-500", "skuId": "milk-500", "quantity": 4}]
+    assert CONTEXTUAL_CART.cart_calls.count("update_cart") == 1
+
+    for wording, quantity in (("Decrease it by one", 3), ("Make it 5", 5), ("Set it to two", 2)):
+        await chat("Show my bill")
+        result = await chat(wording)
+        assert "Cart updated" in result, (wording, result)
+        assert CONTEXTUAL_CART.items == [{"spinId": "spin-milk-500", "skuId": "milk-500", "quantity": quantity}]
+
+    await chat("What’s in my cart?")
+    assert "Which cart item" in await chat("Remove it")
+    assert CONTEXTUAL_CART.cart_calls.count("update_cart") == 4
+
+
+class FailCartReply(CartProvider):
+    failures = 0
+
+    async def handle_async_request(self, request):
+        body = json.loads(request.content)
+        if body.get("text", {}).get("body", "").startswith("Swiggy cart"):
+            self.failures += 1
+            return httpx.Response(503)
+        return await super().handle_async_request(request)
+
+
+UNCONFIRMED_CONTEXT_CART = FailCartReply()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("local_app", [(exchange, UNCONFIRMED_CONTEXT_CART)], indirect=True)
+async def test_unconfirmed_cart_reply_cannot_authorize_an_unnamed_edit(local_app):
+    client, _ = local_app
+    chat = await connect(client, UNCONFIRMED_CONTEXT_CART)
+    await deliver(client, PHONE, "What’s in my cart?", event="wamid.undelivered-cart")
+    await process(client)
+    assert UNCONFIRMED_CONTEXT_CART.failures == 1
+
+    assert "Which cart item" in await chat("Increase it by 2")
+    assert UNCONFIRMED_CONTEXT_CART.cart_calls == ["get_cart"]
+
+
+STALE_CONTEXT_CART = CartProvider()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("local_app", [(exchange, STALE_CONTEXT_CART)], indirect=True)
+async def test_stale_unnamed_cart_edit_does_not_guess_a_replacement_pack(local_app):
+    chat = await connect(local_app[0], STALE_CONTEXT_CART)
+    assert "Milk (1 L)" in await chat("What’s in my cart?")
+    # Swiggy substituted a different pack with the same visible label.
+    STALE_CONTEXT_CART.items = [{"spinId": "spin-milk-sub", "skuId": "milk-sub", "quantity": 1}]
+
+    assert "cart changed" in await chat("Increase it by 2")
+    assert "Which cart item" in await chat("Increase it by 2")
+    assert STALE_CONTEXT_CART.cart_calls == ["get_cart", "get_cart"]
+    assert STALE_CONTEXT_CART.items[0]["quantity"] == 1
+
+
+NOT_CURRENT_CONTEXT = CartProvider()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("local_app", [(exchange, NOT_CURRENT_CONTEXT)], indirect=True)
+async def test_cart_reference_ignored_after_other_reply_or_combined_cart_and_product_read(local_app):
+    chat = await connect(local_app[0], NOT_CURRENT_CONTEXT)
+    await chat("Use home today")
+    await chat("What’s in my cart?")
+    assert "Eggs" in await chat("Find eggs")
+    assert "Which cart item" in await chat("Increase it by 2")
+
+    reply = await chat("Find eggs and show my cart")
+    assert "Eggs" in reply and "Full total" in reply
+    assert "Which cart item" in await chat("Make it two")
+
+    await chat("What’s in my cart?")
+    await chat("Help")
+    assert "Which cart item" in await chat("Decrease it by one")
+    assert NOT_CURRENT_CONTEXT.cart_calls == ["get_cart"] * 3
+
+
+class BeforeCartAccepted(CartProvider):
+    before_accept = None
+
+    async def handle_async_request(self, request):
+        body = json.loads(request.content)
+        if body.get("text", {}).get("body", "").startswith("Swiggy cart") and self.before_accept:
+            action, self.before_accept = self.before_accept, None
+            await action()
+        return await super().handle_async_request(request)
+
+
+QUEUED_CONTEXT_CART = BeforeCartAccepted()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("local_app", [(exchange, QUEUED_CONTEXT_CART)], indirect=True)
+async def test_unnamed_edit_received_before_meta_accepted_cart_reply_cannot_write(local_app):
+    client, _ = local_app
+    chat = await connect(client, QUEUED_CONTEXT_CART)
+
+    async def send_early():
+        await deliver(client, PHONE, "Increase it by 2", event="wamid.before-accepted-cart")
+
+    QUEUED_CONTEXT_CART.before_accept = send_early
+    assert "Milk" in await chat("What’s in my cart?")
+    await process(client)
+    assert "Which cart item" in QUEUED_CONTEXT_CART.texts[-1]
+    assert QUEUED_CONTEXT_CART.cart_calls == ["get_cart"]
+
+
+MODEL_CONTEXT_CART = MixedReads()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("local_app", [(exchange, MODEL_CONTEXT_CART)], indirect=True)
+async def test_cart_followup_can_use_a_sole_grounded_model_cart_read(local_app):
+    chat = await connect(local_app[0], MODEL_CONTEXT_CART)
+    assert "Full total" in await chat("Could you check my cart for me?")
+    assert len(MODEL_CONTEXT_CART.intent_calls) == 1
+
+    assert "Cart updated" in await chat("Set it to two")
+    assert MODEL_CONTEXT_CART.items[0]["quantity"] == 2
+    assert len(MODEL_CONTEXT_CART.intent_calls) == 1
+
+
+UNREADABLE_INTERVENING_CART = CartProvider()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("local_app", [(exchange, UNREADABLE_INTERVENING_CART)], indirect=True)
+async def test_unreadable_intervening_turn_does_not_reuse_cart_reference(local_app):
+    client, db = local_app
+    chat = await connect(client, UNREADABLE_INTERVENING_CART)
+    await chat("What’s in my cart?")
+    await deliver(client, PHONE, "Find eggs", event="wamid.unreadable-intervening")
+    await db.execute("UPDATE shopping_inbox SET encrypted_message = $1 WHERE event_id = $2",
+                     b"unreadable-envelope", "wamid.unreadable-intervening")
+    await process(client)
+
+    assert "Which cart item" in await chat("Increase it by 2")
+    assert UNREADABLE_INTERVENING_CART.cart_calls == ["get_cart"]
+
+
+AGED_CONTEXT = CartProvider()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("local_app", [(exchange, AGED_CONTEXT)], indirect=True)
+async def test_expired_notice_and_reconnected_account_cannot_authorize_unnamed_edit(local_app):
+    client, db = local_app
+    chat = await connect(client, AGED_CONTEXT)
+    await chat("What’s in my cart?")
+    cipher = Fernet(TOKEN_KEY.encode())
+    # Age the short-lived acceptance proof without changing the inbox's prior turn.
+    session = json.loads(cipher.decrypt(await db.fetchval("SELECT encrypted_session FROM shopping_state")))
+    session["cart_reference"]["accepted_at"] = (datetime.now(UTC) - timedelta(minutes=6)).isoformat()
+    await db.execute("UPDATE shopping_state SET encrypted_session = $1", cipher.encrypt(json.dumps(session).encode()))
+    assert "Which cart item" in await chat("Increase it by 2")
+
+    await chat("What’s in my cart?")
+    # Simulate a credential generation change while retaining the same provider cart.
+    tokens = json.loads(cipher.decrypt(await db.fetchval("SELECT encrypted_tokens FROM swiggy_connections")))
+    tokens["cart_generation"] = "c" * 32 if tokens["cart_generation"] != "c" * 32 else "a" * 32
+    await db.execute("UPDATE swiggy_connections SET encrypted_tokens = $1", cipher.encrypt(json.dumps(tokens).encode()))
+    assert "cart changed" in await chat("Make it 2")
+    assert AGED_CONTEXT.cart_calls == ["get_cart"] * 3
+    assert AGED_CONTEXT.items[0]["quantity"] == 1

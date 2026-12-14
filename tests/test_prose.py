@@ -563,13 +563,24 @@ async def test_ambiguous_tracking_followup_keeps_tracking_context(local_app):
     assert "Packed" in reply and "ETA" in reply
 
 
-class MixedReads(Shopper):
+class MixedReads(CartProvider):
+    def __init__(self):
+        super().__init__()
+        self.intent_calls = []
+        self.intent_transport = httpx.MockTransport(self.classify)
+
     def classify(self, request):
-        self.intent_calls.append(json.loads(request.content)["messages"][-1]["content"])
-        actions = [
-            {"kind": "search", "reference": "milk", "quantity": None},
-            {"kind": "address_list", "reference": None, "quantity": None},
-        ]
+        text = json.loads(request.content)["messages"][-1]["content"].lower()
+        self.intent_calls.append(text)
+        actions = [action for term, action in (
+            ("milk", {"kind": "search", "reference": "milk", "quantity": None}),
+            ("cart", {"kind": "cart_read", "reference": None, "quantity": None}),
+            ("addresses", {"kind": "address_list", "reference": None, "quantity": None}),
+            ("other options", {"kind": "more_options", "reference": None, "quantity": None}),
+        ) if term in text]
+        actions.sort(key=lambda action: text.index({
+            "search": "milk", "cart_read": "cart", "address_list": "addresses", "more_options": "other options",
+        }[action["kind"]]))
         plan = {"groups": [{"dependent": False, "conditions": [], "actions": [a]} for a in actions], "question": None}
         return httpx.Response(200, json={"choices": [{"finish_reason": "stop", "message": {"content": json.dumps(plan)}}]})
 
@@ -582,9 +593,16 @@ MIXED_READS = MixedReads()
 async def test_independent_model_reads_are_each_answered(local_app):
     chat = await connect(local_app[0], MIXED_READS)
     await chat("Use home today")
-    reply = await chat("Could you find milk and show my addresses?")
-    assert "Milk" in reply and "Home" in reply and "Work" in reply
-    assert len(MIXED_READS.intent_calls) == 1 and not MIXED_READS.writes
+    for request in ("Could you check my cart and show my addresses?", "Show my addresses and check my cart"):
+        reply = await chat(request)
+        assert "Full total" in reply and "Work" in reply
+    assert "Available matches" not in await chat("Do you have other options?")
+    reply = await chat("Could you find milk and show my addresses and check my cart?")
+    assert "Best match: Farm Milk" in reply and "Home" in reply and "Work" in reply and "Full total" in reply
+    reply = await chat("Show other options and check my cart")
+    assert "Available matches" in reply and "500 ml" in reply and "Full total" in reply
+    assert len(MIXED_READS.intent_calls) == 5
+    assert MIXED_READS.cart_calls == ["get_cart"] * 4
 
 
 CURLY_CART = CartProvider()

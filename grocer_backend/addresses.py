@@ -8,7 +8,7 @@ import re
 import secrets
 import time
 from contextlib import asynccontextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
 from typing import Literal
@@ -903,6 +903,7 @@ class AddressWorker:
         query = search_query(body)
         read_cart = False
         read_addresses = False
+        address_list_only = False
         if query and (combined := re.fullmatch(r"(.+?) and show (?:my )?(?:cart|bill)[?.!]?", query, re.IGNORECASE)):
             query = combined[1]
             read_cart = True
@@ -919,39 +920,48 @@ class AddressWorker:
             plan = await self._intent.interpret(sanitized_text=body)
             if not plan or not plan.groups:
                 return "What would you like me to check first?"
-            independent = [group.actions[0] for group in plan.groups if not group.dependent]
-            reads = [item for item in independent if item.safety_class == "read"]
-            if not reads:
-                return "Which product or pack should I check first? No changes were made."
-            if plan.question or len(reads) != len(plan.groups):
-                clarification = " What else should I check? No changes were made."
-            searches = [item for item in reads if item.kind == "search"]
-            action = searches[0] if searches else reads[0]
-            if searches:
-                read_addresses = any(item.kind == "address_list" for item in reads) and bool(
-                    re.search(r"\baddresses\b", command)
-                )
-                read_cart = any(item.kind == "cart_read" for item in reads) and bool(
-                    re.search(r"\b(cart|bill|basket)\b", command)
-                )
-                for item in searches[1:4]:
-                    ref = (item.reference or "").strip()
-                    if public_text(ref) and re.search(r"(?<!\w)" + re.escape(ref) + r"(?!\w)", body, re.IGNORECASE):
-                        extra_queries.append(ref)
-                    else:
-                        clarification = " Which other product did you mean?"
-            if action.kind == "search":
-                query = (action.reference or "").strip()
-                if query and not re.search(r"(?<!\w)" + re.escape(query) + r"(?!\w)", body, re.IGNORECASE):
-                    return "What product should I look for?"
-            elif action.kind == "cart_read" and re.search(r"\b(cart|bill|basket)\b", command):
-                body = command = "cart"
-            elif action.kind == "address_list" and "addresses" in command:
-                body = command = "addresses"
-            elif action.kind == "more_options" and re.search(r"\b(more|other|else|alternatives|another)\b", command):
+            grounded_queries: list[str] = []
+            more_options = False
+            unresolved = bool(plan.question)
+            for group in plan.groups:
+                if group.dependent:
+                    unresolved = True
+                    continue
+                action = group.actions[0]
+                if action.kind == "cart_read" and re.search(r"\b(cart|bill|basket)\b", command):
+                    read_cart = True
+                elif action.kind == "address_list" and re.search(r"\baddresses\b", command):
+                    read_addresses = True
+                elif action.kind == "more_options" and re.search(r"\b(more|other|else|alternatives|another)\b", command):
+                    more_options = True
+                elif action.kind == "search":
+                    ref = (action.reference or "").strip()
+                    if not public_text(ref) or not re.search(r"(?<!\w)" + re.escape(ref) + r"(?!\w)", body, re.IGNORECASE):
+                        unresolved = True
+                    elif ref.casefold() not in {item.casefold() for item in grounded_queries}:
+                        grounded_queries.append(ref)
+                else:
+                    unresolved = True
+            if more_options and (
+                grounded_queries or not session.search or not session.search.packs or not session.search_account
+                or session.search_account != await self._get_cart_generation(db, sender)
+            ):
+                more_options = False
+                unresolved = True
+            if grounded_queries:
+                query, *extra_queries = grounded_queries[:4]
+                unresolved |= len(grounded_queries) > 4
+            elif more_options:
                 body = command = "more options"
+            elif read_cart:
+                body = command = "cart"
+                read_cart = False  # The primary cart path includes the current bill.
+            elif read_addresses:
+                address_list_only = True
             else:
-                return "I couldn’t complete that request here. No changes were made."
+                return "What would you like me to check? No changes were made."
+            if unresolved:
+                clarification = "\nWhat else should I check? No changes were made."
         if query == "":
             return "What product should I look for?"
         if query and not public_text(query) and query != approved_query:
@@ -975,41 +985,41 @@ class AddressWorker:
             raise ReconnectRequired from None
         async with httpx.AsyncClient(transport=self._transport, timeout=5, follow_redirects=False) as client:
             async def dispatch(active: TokenResponse) -> str | AddressPrompt | PreparedShoppingEdit:
-                result = await self._shop(db, sender, body, client, active, query, button, edit)
+                result = "" if address_list_only else await self._shop(db, sender, body, client, active, query, button, edit)
+                other_replies: list[str] = []
                 if extra_queries and isinstance(result, (str, AddressPrompt)):
                     default, latest = await self._load_state(db, sender)
-                    messages = []
                     try:
                         addresses = await self._list(client, active.access_token)
                         chosen = next((a for a in addresses if a.id == (latest.active_id or default)), None)
                         if chosen:
                             for other in extra_queries:
-                                messages.append(await self._lookup(client, active.access_token, chosen, latest, other))
+                                other_replies.append(await self._lookup(client, active.access_token, chosen, latest, other))
                             latest.search_account = await self._get_cart_generation(db, sender)
                             latest.shown = 0  # No unique referent for "that one".
                             await self._save_state(db, sender, default, latest)
                         else:
-                            messages.append("I need a saved address for the other search.")
+                            other_replies.append("I need a saved address for the other search.")
                     except (httpx.HTTPError, SavedAddressesUnavailable, ValidationError):
-                        messages.append(STOCK_UNKNOWN)
-                    extra = "\n".join(messages)
-                    if isinstance(result, AddressPrompt):
-                        return AddressPrompt(extra + "\n" + result.text, result.code, result.title)
-                    result += "\n" + extra
-                if read_addresses and isinstance(result, str):
+                        other_replies.append(STOCK_UNKNOWN)
+                if read_addresses:
                     try:
                         addresses = await self._list(client, active.access_token)
                         labels = ", ".join(address.label for address in addresses)
-                        result += "\nSaved addresses: " + labels if labels else "\nYou have no saved addresses."
+                        other_replies.append("Saved addresses: " + labels if labels else "You have no saved addresses.")
                     except (httpx.HTTPError, SavedAddressesUnavailable, ValidationError):
-                        result += "\nI couldn’t verify your saved addresses."
-                if read_cart and isinstance(result, str):
+                        other_replies.append("I couldn’t verify your saved addresses.")
+                if read_cart:
                     try:
-                        bill = (await self._cart(client, active.access_token).read()).bill_reply()
+                        other_replies.append((await self._cart(client, active.access_token).read()).bill_reply())
                     except (httpx.HTTPError, SavedAddressesUnavailable, ValidationError):
-                        bill = "I couldn’t verify your cart."
-                    result += "\n" + bill
-                return result + clarification if isinstance(result, str) else result
+                        other_replies.append("I couldn’t verify your cart.")
+                if isinstance(result, AddressPrompt):
+                    text = "\n".join([result.text, *other_replies]) + clarification
+                    return replace(result, text=text)
+                if isinstance(result, str):
+                    return "\n".join(filter(None, (result, *other_replies))) + clarification
+                return result
 
             refreshed = row["access_expires_at"] <= datetime.now(UTC)
             if refreshed:

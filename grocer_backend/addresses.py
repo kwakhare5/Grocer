@@ -76,6 +76,14 @@ from grocer_backend.products import (
     variants,
 )
 from grocer_backend.reorder import ReorderRequest, ReorderUnavailable, plan_reorder
+from grocer_backend.shared_shopping import (
+    SharedContext,
+    SharedPlan,
+    has_full_read_evidence,
+    has_quantity_evidence,
+    source_present,
+    uncertain_scope,
+)
 from grocer_backend.shopper_language import (
     ADD_ADDRESS,
     USE_ADDRESS,
@@ -344,7 +352,22 @@ class CartReference(Strict):
     accepted_at: datetime | None = None
 
 
+class SharedCartApproval(Strict):
+    code: str
+    account: str
+    expires_at: int
+    fingerprint: str
+    bill_digest: str
+    address_fingerprint: str
+    identity: tuple[str, str]
+    quantity: int = Field(ge=1, le=99)
+    message_id: int = Field(gt=0)
+    outbox_id: int | None = None
+    accepted_at: datetime | None = None
+
+
 class AddressSession(Strict):
+    shared_cart_approval: SharedCartApproval | None = None
     repeat: RepeatChoice | None = None
     shown_orders: list[str] = Field(default_factory=list, max_length=5)
     order_account: str | None = None
@@ -372,7 +395,7 @@ class AddressSession(Strict):
     @property
     def temporary(self) -> bool:
         return bool(
-            self.repeat or self.shown_orders or self.cart_choice or self.search_permission or self.active_id or self.choices or self.pending_query or self.search or self.items
+            self.shared_cart_approval or self.repeat or self.shown_orders or self.cart_choice or self.search_permission or self.active_id or self.choices or self.pending_query or self.search or self.items
             or self.cart_fingerprint or self.adding_address or self.delete_choices or self.address_confirmation
         )
 
@@ -436,6 +459,7 @@ class AddressWorker:
         address_writes_enabled: bool = False,
         preview_writes_until: datetime | None = None,
         checkout_simulation: bool = False,
+        shared_shopping_enabled: bool = False,
     ) -> None:
         self._pool = pool
         self._key = secret.encode()
@@ -449,6 +473,7 @@ class AddressWorker:
         self._authorization = authorization
         self._transport = transport
         self._intent = intent
+        self._shared_shopping_enabled = shared_shopping_enabled
         self._local_cart_writes_enabled = cart_writes_enabled
         self._local_address_writes_enabled = address_writes_enabled
         self._preview_writes_until = preview_writes_until
@@ -723,10 +748,12 @@ class AddressWorker:
                 )
                 if local is not None:
                     result = local
-                elif row["queued"] and named_edit(message.body.lower()):
+                elif not self._shared_shopping_enabled and row["queued"] and named_edit(message.body.lower()):
                     result = "Your previous message was still processing. Please review the cart and repeat your change."
                 else:
-                    result = await self._respond(db, connection, message.body, message.button, message_id=row["id"])
+                    result = await self._respond(
+                        db, connection, message.body, message.button, message_id=row["id"], queued=row["queued"],
+                    )
             except ReconnectRequired:
                 link = await self._authorization.prepare(db, sender, recipient)
                 result = f"Please reconnect Swiggy to continue shopping: {link}"
@@ -738,13 +765,17 @@ class AddressWorker:
                 await self._checkout.bind_recipient(db, result.claim, recipient)
             if isinstance(result, (str, AddressPrompt)):
                 outbox_id = await self._queue_shopping_reply(db, recipient, result, last_rate_limit)
-                if isinstance(result, str):
-                    try:
-                        saved, session = await self._load_state(db, sender)
-                    except (InvalidToken, UnicodeError, ValidationError):
-                        session = None
-                    if session and session.cart_reference and session.cart_reference.message_id == row["id"]:
-                        session.cart_reference.outbox_id = outbox_id
+                try:
+                    saved, session = await self._load_state(db, sender)
+                except (InvalidToken, UnicodeError, ValidationError):
+                    session = None
+                if session is not None:
+                    attachment = (
+                        session.shared_cart_approval if isinstance(result, AddressPrompt) and result.purpose == "cart"
+                        else session.cart_reference if isinstance(result, str) else None
+                    )
+                    if attachment is not None and attachment.message_id == row["id"]:
+                        attachment.outbox_id = outbox_id
                         await self._save_state(db, sender, saved, session)
             # Consume the event in the same commit as its mutation claim. A crash cannot replay it.
             if await deletion_pending(db, sender):
@@ -806,16 +837,20 @@ class AddressWorker:
             saved, session = await self._load_state(db, sender)
         except (InvalidToken, UnicodeError, ValidationError):
             return
-        reference = session.cart_reference
-        if reference is None or reference.outbox_id is None:
-            return
-        if reference.outbox_id == outbox_id and accepted_at is not None:
-            reference.accepted_at = accepted_at
-        elif reference.accepted_at is not None or outbox_id >= reference.outbox_id:
-            session.cart_reference = None
-        else:
-            return
-        await self._save_state(db, sender, saved, session)
+        changed = False
+        for name, attachment in (("cart_reference", session.cart_reference),
+                                 ("shared_cart_approval", session.shared_cart_approval)):
+            if attachment is None or attachment.outbox_id is None:
+                continue
+            if attachment.outbox_id == outbox_id and accepted_at is not None:
+                attachment.accepted_at = accepted_at
+            elif attachment.accepted_at is not None or outbox_id >= attachment.outbox_id:
+                setattr(session, name, None)
+            else:
+                continue
+            changed = True
+        if changed:
+            await self._save_state(db, sender, saved, session)
 
     async def _independent_search(
         self, db: asyncpg.Connection, sender: bytes, row: asyncpg.Record, session: AddressSession,
@@ -837,12 +872,24 @@ class AddressWorker:
             return STOCK_UNKNOWN + "\n"
 
     async def _respond(
-        self, db: asyncpg.Connection, row: asyncpg.Record, body: str, button: str | None, *, message_id: int,
+        self, db: asyncpg.Connection, row: asyncpg.Record, body: str, button: str | None, *,
+        message_id: int, queued: bool,
     ) -> str | AddressPrompt | PreparedShoppingEdit:
         sender = row["sender_hash"]
         saved, session = await self._load_state(db, sender)
         command = body.lower()
         edit = None
+        if self._shared_shopping_enabled:
+            approval = session.shared_cart_approval
+            if button and button.startswith("cart:"):
+                if (queued or approval is None or button != "cart:" + approval.code
+                        or approval.expires_at <= time.time()
+                        or not await self._reply_is_current(db, sender, message_id, approval)):
+                    return "That cart confirmation isn’t current. Please check your cart again."
+                return await self._respond_shared(db, row, session, body, message_id, approval=approval)
+            if approval is not None:
+                session.shared_cart_approval = None
+                await self._save_state(db, sender, saved, session)
         pending = session.address_confirmation
         repeat = session.repeat
         if repeat and button != repeat.code:
@@ -935,6 +982,15 @@ class AddressWorker:
             body = command = "checkout " + command.rstrip("?.!")
         elif command.rstrip("?!.") in {"yes", "sure", "ok", "okay"}:
             return "No changes made. What would you like to do?"
+        elif self._shared_shopping_enabled and not approved_query and not (
+            USE_ADDRESS.fullmatch(command) or is_address_management_message(command)
+            or command in ADDRESS_COMMANDS or ADDRESS_CHOICE.fullmatch(command)
+            or command.startswith('checkout ') or command == 'more options'
+        ):
+            help_reply = support_reply(body)
+            if help_reply is not None:
+                return help_reply
+            return await self._respond_shared(db, row, session, body, message_id, queued=queued)
         elif command.replace("’", "'").rstrip("?!.") in {"show my cart", "what's in my cart", "show my bill", "show me my bill", "show me my cart"} or (edit := named_edit(command)) is not None:
             body = command = "cart"
         help_reply = support_reply(body)
@@ -1142,6 +1198,209 @@ class AddressWorker:
                     raise
                 tokens = await self._refresh(client, db, row["sender_hash"], tokens)
                 return await dispatch(tokens)
+
+    @staticmethod
+    async def _reply_is_current(
+        db: asyncpg.Connection, sender: bytes, message_id: int, reference: CartReference | SharedCartApproval,
+    ) -> bool:
+        if reference.accepted_at is None:
+            return False
+        previous = await db.fetchval(
+            """
+            SELECT id FROM shopping_inbox WHERE sender_hash = $1 AND id < $2
+                AND expires_at > clock_timestamp()
+                AND (SELECT received_at FROM shopping_inbox WHERE id = $2) > $3::timestamptz
+                AND clock_timestamp() < $3::timestamptz + interval '5 minutes'
+            ORDER BY id DESC LIMIT 1
+            """, sender, message_id, reference.accepted_at,
+        )
+        return previous == reference.message_id
+
+    async def _respond_shared(
+        self, db: asyncpg.Connection, row: asyncpg.Record, session: AddressSession,
+        body: str, message_id: int, *, queued: bool = False,
+        approval: SharedCartApproval | None = None,
+    ) -> str | AddressPrompt | PreparedCartEdit:
+        sender = row["sender_hash"]
+        reference = None
+        requested_quantity = None
+        plan = None
+        if approval is None:
+            if self._intent is None or not public_text(body, shared=True):
+                return "What should I check? Please leave out personal details."
+            shown = session.cart_reference
+            if (
+                not queued and shown and session.cart_account
+                and session.cart_account == await self._get_cart_generation(db, sender)
+                and await self._reply_is_current(db, sender, message_id, shown)
+            ):
+                reference = shown
+            plan = await self._intent.interpret_shopping(
+                SharedContext(message=body, cart_item="cart_item" if reference else None),
+            )
+            if plan is None:
+                return "I couldn’t interpret that request. What should I check?"
+            if len(plan.groups) == 1 and not plan.needs_clarification:
+                [group] = plan.groups
+                if not group.dependent and not group.conditions and len(group.actions) == 1:
+                    [action] = group.actions
+                    if action.kind == "cart_set" and has_quantity_evidence(body, action):
+                        if reference is None:
+                            return "Please check your cart and tell me which pack you mean. No changes were made."
+                        requested_quantity = action.quantity
+        now = time.monotonic()
+        if now < self._retry_until:
+            return retry_message(self._retry_until - now)
+        try:
+            tokens = StoredTokens.model_validate_json(self._encryption.decrypt(row["encrypted_tokens"]))
+        except (InvalidToken, ValidationError):
+            raise ReconnectRequired from None
+        async with httpx.AsyncClient(transport=self._transport, timeout=5, follow_redirects=False) as client:
+            refreshed = row["access_expires_at"] <= datetime.now(UTC)
+            if refreshed:
+                tokens = await self._refresh(client, db, sender, tokens)
+            async def dispatch(active: TokenResponse) -> str | AddressPrompt | PreparedCartEdit:
+                default, state = await self._load_state(db, sender)
+                if approval is not None:
+                    return await self._shared_cart_set(
+                        db, sender, default, state, client, active.access_token, message_id,
+                        approval.identity, approval.quantity, approval=approval,
+                    )
+                if reference is not None and requested_quantity is not None:
+                    return await self._shared_cart_set(
+                        db, sender, default, state, client, active.access_token, message_id,
+                        reference.identity, requested_quantity,
+                    )
+                if plan is None:
+                    return "No changes were made."
+                return await self._shared_reads(db, sender, default, state, client, active.access_token,
+                                                body, message_id, plan)
+
+            try:
+                async with db.transaction():
+                    return await dispatch(tokens)
+            except ReconnectRequired:
+                if refreshed:
+                    raise
+                tokens = await self._refresh(client, db, sender, tokens)
+                return await dispatch(tokens)
+
+    async def _shared_cart_set(
+        self, db: asyncpg.Connection, sender: bytes, saved: str | None, session: AddressSession,
+        client: httpx.AsyncClient, token: str, message_id: int, identity: tuple[str, str], quantity: int, *,
+        approval: SharedCartApproval | None = None,
+    ) -> str | AddressPrompt | PreparedCartEdit:
+        session.shared_cart_approval = None
+        session.cart_reference = None
+        await self._save_state(db, sender, saved, session)
+        if not self._cart_writes_enabled:
+            return "You can view the cart here. To change it, open Swiggy."
+        if (await db.fetchval("SELECT to_regclass('shopping_checkout_attempt') IS NOT NULL")
+                and await self._checkout.blocks_cart(db, sender)):
+            return CHECKOUT_PENDING
+        if await self._get_cart_claim(db, sender):
+            return CART_UNCERTAIN
+        current = await self._cart(client, token).read()
+        latest = current.bill_reply()
+        account = await self._get_cart_generation(db, sender)
+        prior_fingerprint = approval.fingerprint if approval else session.cart_fingerprint
+        prior_account = approval.account if approval else session.cart_account
+        if (not account or account != prior_account or current.fingerprint != prior_fingerprint
+                or not current.safe_to_replace or len(current.items) != 1
+                or current.items[0].identity != identity):
+            return f"Your Swiggy cart changed. Please check it before asking again.\n\n{latest}"
+        address = current.address_id
+        if not address or (session.active_id or saved) not in {None, address}:
+            return "I couldn’t verify the cart’s delivery address. No changes were made."
+        saved_address = next((item for item in await self._list(client, token) if item.id == address), None)
+        address_fingerprint = self._address_fingerprint(saved_address) if saved_address else None
+        if not address_fingerprint or (approval and address_fingerprint != approval.address_fingerprint):
+            return "I couldn’t verify the cart’s delivery address. No changes were made."
+        [item] = current.items
+        if item.quantity == quantity:
+            return latest
+        bill_digest = hashlib.sha256(json.dumps(
+            [current.cart_total, current.raw_bill], sort_keys=True, separators=(",", ":"),
+        ).encode()).hexdigest()
+        if approval:
+            if approval.expires_at <= time.time():
+                return "That cart confirmation expired. Please check your cart again."
+            if bill_digest != approval.bill_digest:
+                return f"Your Swiggy bill changed. Please check it before asking again.\n\n{latest}"
+            [line] = current.quantities
+            return await self._claim_cart(
+                db, sender, saved, session, token, current, address,
+                [line.model_copy(update={"quantity": quantity})], latest,
+            )
+        code = secrets.token_hex(16)
+        session.shared_cart_approval = SharedCartApproval(
+            code=code, expires_at=int(time.time()) + 300, account=account, fingerprint=current.fingerprint,
+            bill_digest=bill_digest, address_fingerprint=address_fingerprint, identity=identity,
+            quantity=quantity, message_id=message_id,
+        )
+        await self._save_state(db, sender, saved, session)
+        packs = "pack" if quantity == 1 else "packs"
+        return AddressPrompt(
+            f"Set {item.label} from {item.quantity} to {quantity} {packs}? "
+            "Confirm only if you want this change on its own.", code, "Set quantity", "cart",
+        )
+
+    async def _shared_reads(
+        self, db: asyncpg.Connection, sender: bytes, saved: str | None, session: AddressSession,
+        client: httpx.AsyncClient, token: str, body: str, message_id: int, plan: SharedPlan,
+    ) -> str:
+        if not has_full_read_evidence(body, plan):
+            return "Which part should I check first? No cart changes were made."
+        replies = []
+        seen: set[tuple[str, str | None]] = set()
+        unresolved = plan.needs_clarification
+        for group in plan.groups:
+            if group.dependent or group.conditions or len(group.actions) != 1:
+                unresolved = True
+                continue
+            [action] = group.actions
+            if action.kind == "unresolved":
+                unresolved = True
+                continue
+            key = (action.kind, action.query.casefold() if action.query else None)
+            if key in seen or uncertain_scope(action.source):
+                unresolved = True
+                continue
+            seen.add(key)
+            if (action.target is not None or action.target_source is not None
+                    or action.quantity is not None or action.unit is not None):
+                unresolved = True
+                continue
+            try:
+                if action.kind == "cart_read" and action.query is None:
+                    replies.append(await self._prepare_cart(
+                        db, sender, saved, session, client, token, message_id=message_id,
+                        remember_cart=len(plan.groups) == 1 and not unresolved,
+                    ))
+                elif (action.kind == "search" and action.query and public_text(action.query)
+                      and source_present(action.query, action.source)):
+                    addresses = await self._list(client, token)
+                    address = next((item for item in addresses if item.id == (session.active_id or saved)), None)
+                    if not address:
+                        if len(plan.groups) == 1 and not unresolved:
+                            session.pending_query = action.query
+                            session.search = None
+                            await self._save_state(db, sender, saved, session)
+                            replies.append("Which saved delivery address should I use for this search?")
+                        else:
+                            replies.append("Choose a saved delivery address, then repeat the product search.")
+                        continue
+                    replies.append(await self._lookup(client, token, address, session, action.query))
+                    session.search_account = await self._get_cart_generation(db, sender)
+                    await self._save_state(db, sender, saved, session)
+                else:
+                    unresolved = True
+            except (httpx.HTTPError, ValidationError, SavedAddressesUnavailable):
+                replies.append("I couldn’t verify that request with Swiggy.")
+        if unresolved or not replies:
+            question = "Please clarify the rest." if replies else "Which part should I check first?"
+            replies.append(f"{question} No cart changes were made.")
+        return "\n".join(replies)
 
     async def _refresh(
         self, client: httpx.AsyncClient, db: asyncpg.Connection, sender: bytes, tokens: StoredTokens
@@ -1915,18 +2174,9 @@ class AddressWorker:
         if any(request.unnamed for request in requests):
             # Mixed edits could refer to another item in the same request.
             shown = session.cart_reference
-            if len(requests) == 1 and message_id is not None and shown and shown.accepted_at:
-                previous_message = await db.fetchval(
-                    """
-                    SELECT id FROM shopping_inbox WHERE sender_hash = $1 AND id < $2
-                        AND expires_at > clock_timestamp()
-                        AND (SELECT received_at FROM shopping_inbox WHERE id = $2) > $3::timestamptz
-                        AND clock_timestamp() < $3::timestamptz + interval '5 minutes'
-                    ORDER BY id DESC LIMIT 1
-                    """, sender, message_id, shown.accepted_at,
-                )
-                if previous_message == shown.message_id:
-                    reference = shown
+            if (len(requests) == 1 and message_id is not None and shown
+                    and await self._reply_is_current(db, sender, message_id, shown)):
+                reference = shown
             if reference is None:
                 return "Which cart item should I change? Please repeat the change with its name."
         if (edit or pending) and not self._cart_writes_enabled:

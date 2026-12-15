@@ -155,11 +155,12 @@ async def webhook_body(request: Request) -> bytes:
 
 
 def verified_messages(
-    envelope: WhatsAppEnvelope, phone_number_id: str
+    envelope: WhatsAppEnvelope, phone_number_id: str, *, shared_shopping_enabled: bool = False,
 ) -> list[tuple[str, str, str, str | None]]:
     if envelope.object != "whatsapp_business_account":
         return []
     messages: list[tuple[str, str, str, str | None]] = []
+    button_pattern = r"(?:address|checkout|cart):[a-f0-9]{32}" if shared_shopping_enabled else r"(?:address|checkout):[a-f0-9]{32}"
     for entry in envelope.entry:
         for change in entry.changes:
             metadata = change.value.metadata
@@ -172,7 +173,7 @@ def verified_messages(
                     messages.append((message.id, message.sender, message.text.body.strip(), None))
                 reply = message.interactive
                 if (message.type == "interactive" and reply and reply.type == "button_reply"
-                        and reply.button_reply and re.fullmatch(r"(?:address|checkout):[a-f0-9]{32}", reply.button_reply.id)):
+                        and reply.button_reply and re.fullmatch(button_pattern, reply.button_reply.id)):
                     messages.append((message.id, message.sender, "", reply.button_reply.id.removeprefix("address:")))
     return messages
 
@@ -206,7 +207,15 @@ def create_app(
     cart_writes_enabled: bool = False,
     address_writes_enabled: bool = False,
     checkout_simulation: bool = False,
+    shared_shopping_enabled: bool = False,
 ) -> FastAPI:
+    if shared_shopping_enabled and (
+        pool is None or settings.preview_shopping_enabled or checkout_simulation or not all(
+            isinstance(transport, httpx.MockTransport)
+            for transport in (token_transport, address_transport, groq_transport, whatsapp_transport)
+        )
+    ):
+        raise ValueError('Shared shopping qualification needs isolated HTTP transports.')
     encryption = Fernet(settings.token_encryption_key.encode()) if settings.token_encryption_key else None
 
     def make_callback(db: asyncpg.Pool | None) -> SwiggyCallback | None:
@@ -246,6 +255,7 @@ def create_app(
             address_writes_enabled=address_writes_enabled,
             checkout_simulation=checkout_simulation,
             preview_writes_until=settings.preview_writes_until,
+            shared_shopping_enabled=shared_shopping_enabled,
         )
         outbound = make_delivery(db)
         if outbound:
@@ -371,7 +381,9 @@ def create_app(
             raise HTTPException(status_code=400, detail="Webhook payload invalid.") from exc
         attempts = []
         address_messages = []
-        for event_id, sender, text, button in verified_messages(envelope, settings.whatsapp_phone_number_id):
+        for event_id, sender, text, button in verified_messages(
+            envelope, settings.whatsapp_phone_number_id, shared_shopping_enabled=shared_shopping_enabled,
+        ):
             match = CONNECT_COMMAND.fullmatch(text)
             if match:
                 attempts.append(ConnectAttempt(event_id, sender, match[1]))

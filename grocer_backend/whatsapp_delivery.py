@@ -22,7 +22,7 @@ class AddressPrompt:
     text: str
     code: Annotated[str, Field(pattern=r"^[0-9a-f]{32}$")]
     title: str
-    purpose: Literal["address", "checkout"] = "address"
+    purpose: Literal["address", "checkout", "cart"] = "address"
 
 
 _ADDRESS_PROMPT = TypeAdapter(AddressPrompt)

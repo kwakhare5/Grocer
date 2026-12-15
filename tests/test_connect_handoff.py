@@ -84,9 +84,13 @@ async def local_app(request: pytest.FixtureRequest):
                     **oauth_settings,
                 ),
                 app_pool,
-                whatsapp_transport=message_transport,
+                whatsapp_transport=(
+                    httpx.MockTransport(message_transport.handle_async_request)
+                    if getattr(message_transport, 'shared_shopping_enabled', False) else message_transport
+                ),
                 checkout_simulation=getattr(message_transport, "checkout_simulation", False),
                 cart_writes_enabled=getattr(message_transport, "cart_writes_enabled", False),
+                shared_shopping_enabled=getattr(message_transport, "shared_shopping_enabled", False),
                 address_writes_enabled=getattr(message_transport, "address_writes_enabled", False),
                 **({"address_transport": address_transport} if address_transport else {}),
                 **({"groq_transport": intent_transport} if intent_transport else {}),

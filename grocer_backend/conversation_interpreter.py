@@ -14,6 +14,7 @@ import httpx
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from grocer_backend.conversation import ConversationPlan
+from grocer_backend.shared_shopping import SHARED_GUIDANCE, SharedContext, SharedPlan
 from grocer_backend.shopper_language import public_text
 
 GROQ_COMPLETIONS = "https://api.groq.com/openai/v1/chat/completions"
@@ -71,16 +72,24 @@ class _Completion(BaseModel):
     choices: list[_Choice] = Field(min_length=1, max_length=1)
 
 
-def _strict_schema() -> dict[str, object]:
-    schema = ConversationPlan.model_json_schema()
+def _strict_schema(plan: type[BaseModel]) -> dict[str, object]:
+    schema = plan.model_json_schema()
     for shape in [schema, *schema.get("$defs", {}).values()]:
         # Groq strict mode requires even fields with local defaults to be explicit.
         shape["required"] = list(shape["properties"])
     return schema
 
 
-def _passes_text_checks(text: str) -> bool:
-    return public_text(text) and _PRIVATE_INPUT.search(text) is None and _PRIVATE_DETAIL.search(text) is None
+_PRIVATE_SHOPPING_NUMBER = re.compile(
+    r"\b(?:order|orders|tracking)\b|(?=.*\d)\b(?:delivery|address|number|total)\b", re.IGNORECASE,
+)
+
+
+def _passes_text_checks(text: str, *, shared: bool = False) -> bool:
+    return (
+        public_text(text, shared=shared) and _PRIVATE_INPUT.search(text) is None and _PRIVATE_DETAIL.search(text) is None
+        and (not shared or _PRIVATE_SHOPPING_NUMBER.search(text) is None)
+    )
 
 
 class GroqConversationInterpreter:
@@ -93,13 +102,10 @@ class GroqConversationInterpreter:
         if not self._key or not _passes_text_checks(sanitized_text) or self._key in sanitized_text:
             return None
         try:
-            content = await self._complete(sanitized_text)
+            content = await self._complete(sanitized_text, _GUIDANCE, ConversationPlan, 'conversation_plan')
             if content is None:
                 return None
-            message = _Completion.model_validate_json(content).choices[0].message
-            if message.refusal is not None or message.tool_calls is not None or message.function_call is not None:
-                return None
-            plan = ConversationPlan.model_validate_json(message.content)
+            plan = ConversationPlan.model_validate_json(content)
         except (httpx.HTTPError, TimeoutError, ValidationError):
             return None
         if any("conditions" not in group.model_fields_set for group in plan.groups):
@@ -118,7 +124,18 @@ class GroqConversationInterpreter:
             return None
         return plan
 
-    async def _complete(self, sanitized_text: str) -> bytes | None:
+    async def interpret_shopping(self, context: SharedContext) -> SharedPlan | None:
+        if not self._key or not _passes_text_checks(context.message, shared=True) or self._key in context.message:
+            return None
+        try:
+            content = await self._complete(context.model_dump_json(), SHARED_GUIDANCE, SharedPlan, 'shopping_plan')
+            return SharedPlan.model_validate_json(content) if content is not None else None
+        except (httpx.HTTPError, TimeoutError, ValidationError):
+            return None
+
+    async def _complete(
+        self, sanitized_text: str, guidance: str, plan: type[BaseModel], schema_name: str,
+    ) -> str | None:
         async with (
             asyncio.timeout(_TIMEOUT_SECONDS),
             httpx.AsyncClient(
@@ -133,15 +150,15 @@ class GroqConversationInterpreter:
                     "temperature": 0,
                     "max_completion_tokens": 1024,
                     "messages": [
-                        {"role": "system", "content": _GUIDANCE},
+                        {"role": "system", "content": guidance},
                         {"role": "user", "content": sanitized_text},
                     ],
                     "response_format": {
                         "type": "json_schema",
                         "json_schema": {
-                            "name": "conversation_plan",
+                            "name": schema_name,
                             "strict": True,
-                            "schema": _strict_schema(),
+                            "schema": _strict_schema(plan),
                         },
                     },
                 },
@@ -153,4 +170,7 @@ class GroqConversationInterpreter:
                 if len(content) + len(chunk) > _MAX_RESPONSE_BYTES:
                     return None
                 content.extend(chunk)
-            return bytes(content)
+            message = _Completion.model_validate_json(content).choices[0].message
+            if message.refusal is not None or message.tool_calls is not None or message.function_call is not None:
+                return None
+            return message.content

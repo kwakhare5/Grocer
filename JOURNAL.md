@@ -21,3 +21,8 @@ Started the shared read dispatch with local signed journey verification.
 Bound contextual quantity edits to one exact pack in a recently accepted cart reply.
 Verified signed cart and support journeys with disposable PostgreSQL and scripted providers.
 Kept live writes and checkout closed while the shared conversation work continues.
+
+### December 15 — Cart quantity question
+Required a separate interpretation before offering a contextual quantity change.
+Verified the signed cart question, exact approved change, and failed or conflicting interpretations locally.
+Kept the prototype isolated and checkout locked pending real-model qualification.

@@ -14,7 +14,12 @@ import httpx
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from grocer_backend.conversation import ConversationPlan
-from grocer_backend.shared_shopping import SHARED_GUIDANCE, SharedContext, SharedPlan
+from grocer_backend.shared_shopping import (
+    CART_REQUEST_GUIDANCE,
+    SHARED_GUIDANCE,
+    SharedContext,
+    SharedPlan,
+)
 from grocer_backend.shopper_language import public_text
 
 GROQ_COMPLETIONS = "https://api.groq.com/openai/v1/chat/completions"
@@ -124,11 +129,13 @@ class GroqConversationInterpreter:
             return None
         return plan
 
-    async def interpret_shopping(self, context: SharedContext) -> SharedPlan | None:
+    async def interpret_shopping(self, context: SharedContext, *, verify_cart_request: bool = False) -> SharedPlan | None:
         if not self._key or not _passes_text_checks(context.message, shared=True) or self._key in context.message:
             return None
+        guidance = CART_REQUEST_GUIDANCE if verify_cart_request else SHARED_GUIDANCE
+        schema = "cart_request_check" if verify_cart_request else "shopping_plan"
         try:
-            content = await self._complete(context.model_dump_json(), SHARED_GUIDANCE, SharedPlan, 'shopping_plan')
+            content = await self._complete(context.model_dump_json(), guidance, SharedPlan, schema)
             return SharedPlan.model_validate_json(content) if content is not None else None
         except (httpx.HTTPError, TimeoutError, ValidationError):
             return None

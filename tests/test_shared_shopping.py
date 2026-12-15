@@ -18,6 +18,8 @@ class SharedShopper(CartButtons):
         self.intent_transport = httpx.MockTransport(self.classify)
         self.inputs = []
         self.groups = []
+        self.cart_check = None
+        self.cart_check_inputs = []
         self.needs_clarification = False
         self.fee = 5
         self.writes = []
@@ -46,9 +48,20 @@ class SharedShopper(CartButtons):
     def classify(self, request):
         assert str(request.url) == "https://api.groq.com/openai/v1/chat/completions"
         payload = json.loads(request.content)
-        self.inputs.append(json.loads(payload["messages"][-1]["content"]))
+        context = json.loads(payload["messages"][-1]["content"])
+        schema = payload["response_format"]["json_schema"]["name"]
+        if schema == "cart_request_check":
+            assert "question about the current quantity" in payload["messages"][0]["content"]
+            self.cart_check_inputs.append(context)
+            groups = self.cart_check
+        else:
+            assert schema == "shopping_plan"
+            self.inputs.append(context)
+            groups = self.groups
+        if groups is None:
+            return httpx.Response(503)
         return httpx.Response(200, json={"choices": [{"finish_reason": "stop", "message": {
-            "content": json.dumps({"groups": self.groups, "needs_clarification": self.needs_clarification}),
+            "content": json.dumps({"groups": groups, "needs_clarification": self.needs_clarification}),
         }}]})
 
 
@@ -82,6 +95,58 @@ async def test_unseen_search_and_bill_share_the_typed_webhook_path(local_app):
 FOLLOW_UP = SharedShopper()
 
 
+QUANTITY_QUESTION = SharedShopper()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("local_app", [(exchange, QUANTITY_QUESTION)], indirect=True)
+async def test_cart_quantity_question_cannot_become_a_change_offer(local_app):
+    shopper = QUANTITY_QUESTION
+    chat = await connect(local_app[0], shopper)
+    await chat("Use my home today")
+    shopper.groups = [group("cart_read", "show my cart")]
+    assert "Full total: ₹65" in await chat("Show my cart")
+
+    shopper.items[0]["quantity"] = 2
+    question = "Is it three packs?"
+    shopper.groups = [group(
+        "cart_set", question, target="cart_item", target_source="it", quantity=3, unit="packs",
+    )]
+    shopper.cart_check = [group("cart_read", question)]
+    reply = await chat(question)
+    assert shopper.inputs[-1] == {"message": question, "cart_item": "cart_item"}
+    assert "Milk (1 L) × 2" in reply and "Full total: ₹125" in reply, reply
+    assert shopper.cart_check_inputs == [shopper.inputs[-1]]
+    assert shopper.cart_calls == ["get_cart", "get_cart"]
+    assert not shopper.button and not shopper.writes
+    shopper.groups = [group("cart_read", "show my cart")]
+    assert reply == await chat("Show my cart")
+
+
+UNCERTAIN_CHANGE = SharedShopper()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("local_app", [(exchange, UNCERTAIN_CHANGE)], indirect=True)
+async def test_quantity_change_requires_matching_independent_interpretation(local_app):
+    shopper = UNCERTAIN_CHANGE
+    chat = await connect(local_app[0], shopper)
+    await chat("Use my home today")
+    request = "Could you make it three packs?"
+    change = group("cart_set", request, target="cart_item", target_source="it", quantity=3, unit="packs")
+    different_quantity = group(
+        "cart_set", request, target="cart_item", target_source="it", quantity=4, unit="packs",
+    )
+    for checked_groups in (None, [group("unresolved", request)], [different_quantity]):
+        shopper.groups = [group("cart_read", "show my cart")]
+        await chat("Show my cart")
+        shopper.groups = [change]
+        shopper.cart_check = checked_groups
+        assert "No cart changes were made." in await chat(request)
+        assert not shopper.button and not shopper.writes
+    assert shopper.cart_calls == ["get_cart"] * 3
+
+
 @pytest.mark.asyncio
 @pytest.mark.parametrize("local_app", [(exchange, FOLLOW_UP)], indirect=True)
 async def test_accepted_cart_context_yields_exact_approved_replacement_and_complete_bill(local_app):
@@ -90,8 +155,11 @@ async def test_accepted_cart_context_yields_exact_approved_replacement_and_compl
     await chat("Use my home today")
     FOLLOW_UP.groups = [group("cart_read", "what do I owe")]
     assert "Full total: ₹65" in await chat("What do I owe")
-    text = "Could you make it three packs?"
-    FOLLOW_UP.groups = [group("cart_set", text, target="cart_item", target_source="it", quantity=3, unit="packs")]
+    text = "Could you make this pack three packs?"
+    FOLLOW_UP.groups = [group("cart_set", text, target="cart_item", target_source="this", quantity=3, unit="packs")]
+    FOLLOW_UP.cart_check = [
+        group("cart_set", text, target="cart_item", target_source="this pack", quantity=3, unit="packs"),
+    ]
     prompt = await chat(text)
     assert FOLLOW_UP.inputs[-1] == {"message": text, "cart_item": "cart_item"}
     assert "Milk (1 L)" in prompt and "3 packs" in prompt
@@ -204,6 +272,7 @@ async def test_unaccepted_ambiguous_and_stale_cart_exposures_cannot_authorize_a_
 
     async def propose():
         STALE.groups = [group("cart_set", change, target="cart_item", target_source="that", quantity=3, unit="packs")]
+        STALE.cart_check = STALE.groups
         return await chat(change)
 
     STALE.groups = [group("cart_read", view)]

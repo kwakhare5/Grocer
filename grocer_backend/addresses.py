@@ -1235,19 +1235,23 @@ class AddressWorker:
                 and await self._reply_is_current(db, sender, message_id, shown)
             ):
                 reference = shown
-            plan = await self._intent.interpret_shopping(
-                SharedContext(message=body, cart_item="cart_item" if reference else None),
-            )
+            context = SharedContext(message=body, cart_item="cart_item" if reference else None)
+            plan = await self._intent.interpret_shopping(context)
             if plan is None:
                 return "I couldn’t interpret that request. What should I check?"
-            if len(plan.groups) == 1 and not plan.needs_clarification:
-                [group] = plan.groups
-                if not group.dependent and not group.conditions and len(group.actions) == 1:
-                    [action] = group.actions
-                    if action.kind == "cart_set" and has_quantity_evidence(body, action):
-                        if reference is None:
-                            return "Please check your cart and tell me which pack you mean. No changes were made."
-                        requested_quantity = action.quantity
+            action = plan.single_independent_action()
+            if action and action.kind == "cart_set" and has_quantity_evidence(body, action):
+                if reference is None:
+                    return "Please check your cart and tell me which pack you mean. No changes were made."
+                checked_plan = await self._intent.interpret_shopping(context, verify_cart_request=True)
+                checked_action = checked_plan.single_independent_action() if checked_plan is not None else None
+                if (checked_action and checked_action.kind == "cart_set"
+                        and checked_action.quantity == action.quantity and has_quantity_evidence(body, checked_action)):
+                    requested_quantity = action.quantity
+                elif checked_action and checked_action.kind == "cart_read" and checked_action.source == body:
+                    plan = checked_plan
+                else:
+                    return "Should I check the current quantity or change it? No cart changes were made."
         now = time.monotonic()
         if now < self._retry_until:
             return retry_message(self._retry_until - now)

@@ -11,7 +11,13 @@
 | Privacy, support and recovery | Privacy and support paths covered locally, including a signed help and draft journey. Some preview account changes are gated | Ten scheduled recovery wakes returned HTTP 204 | Live privacy and support journeys, measured idle expiry and final purge |
 | Checkout and pilot | Checkout exercised locally with simulated providers | Checkout locked on the preview | Reviewed first-order path, Karan's first real order, then pilot gates |
 
-The preview runs `cb44a54` with tester writes closed. Local work now answers independent cart, address and search reads in the same message, even if a provider read fails. The current message router still depends on exact wording for some actions, and its Groq fallback handles reads only.
+The preview runs `cb44a54` with tester writes closed. Local work now answers independent cart, address and search reads in the same message, even if a provider read fails. The preview router still depends on exact wording for some actions, and its Groq fallback handles reads only.
+
+## Isolated backend qualification
+
+- G2 passed the signed local cart-question regression. A separate interpretation of the same privacy-cleared turn can recover a cart read from an incorrect quantity-change proposal. The reply uses a fresh Swiggy cart read. Only exact agreement can lead to an action-bound confirmation. An unavailable, unresolved or conflicting interpretation produces no offer or provider write.
+- December 15, 2026, disposable loopback PostgreSQL and scripted HTTP. `python -m pytest -q -p no:cacheprovider tests/test_shared_shopping.py --tb=short` → `7 passed in 9.54s`. `python -m pytest -q -p no:cacheprovider tests/ --tb=short` → `292 passed in 105.29s (0:01:45)`. `python -m ruff check --no-cache .` → `All checks passed!`. `git diff --check f50b95f` exited 0.
+- Qualification uses scripted providers. Both interpretations use the same Groq model, so their errors could agree. The separately authorized real-model holdout (G3) remains open. Keep this branch isolated and checkout locked.
 
 **Next work:** Extend the shared route to support and broader shopping requests. Keep model-driven mutations behind explicit grounding and write checks. Continue the approved [conversation spec](TECHNICAL-SPEC.md#whole-project-conversation) and [ordered tickets](BUILD-TICKETS.md#next-build-wave). Routine verification goes through the agent. Use a dedicated approved WhatsApp test identity when available and record the missing capability when live proof is blocked.
 

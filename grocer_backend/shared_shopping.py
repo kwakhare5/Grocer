@@ -40,6 +40,14 @@ class SharedPlan(_Strict):
     groups: list[SharedGroup] = Field(max_length=4)
     needs_clarification: bool
 
+    def single_independent_action(self) -> SharedAction | None:
+        if self.needs_clarification or len(self.groups) != 1:
+            return None
+        [group] = self.groups
+        if group.dependent or group.conditions or len(group.actions) != 1:
+            return None
+        return group.actions[0]
+
 
 class SharedContext(_Strict):
     message: str = Field(min_length=1, max_length=240)
@@ -59,6 +67,16 @@ SHARED_GUIDANCE = (
     "quantity, and unit. For cart_set, copy the exact contextual reference phrase into target_source. "
     "Use only an available cart_item target and an explicitly stated positive absolute quantity in packs. "
     "Use null for fields that are absent, and never infer or compute a write, consent, or quantity."
+)
+
+CART_REQUEST_GUIDANCE = (
+    SHARED_GUIDANCE
+    + " Review the entire message independently. Distinguish a question about the current quantity (cart_read) "
+    "from a request to change it (cart_set), including when a change is phrased as a polite question. "
+    "Use cart_set only if the shopper clearly requests a standalone replacement with that exact final pack count. "
+    "A question about the current state, speculation, or repetition of a quantity does not request a change. "
+    "If the meaning, target, final quantity, or independence is unclear, use unresolved. "
+    "Copy the whole message into source for a standalone request."
 )
 
 
@@ -103,8 +121,8 @@ def has_full_read_evidence(message: str, plan: SharedPlan) -> bool:
 def has_quantity_evidence(message: str, action: SharedAction) -> bool:
     """Check literal quantity evidence before offering a separate exact approval.
 
-    Coverage cannot prove that a model carried every condition or negation.
-    The offer requires affirmative, independent consent to the specific change.
+    Coverage cannot prove that a model carried every condition or recognized a change request.
+    Offering a change requires a separate interpretation, and making it requires a tap.
     """
     if (action.source != message or action.target != "cart_item" or action.query is not None
             or action.unit != "packs" or action.quantity is None or uncertain_scope(message)

@@ -1,52 +1,26 @@
-# Grocer architecture
+# Grocer backend architecture
 
-Grocer is a shopping bot you talk to on WhatsApp. **Python runs the bot and decides what it can do. Groq helps it understand what you typed. Swiggy knows what is actually in stock, in your cart, or ordered.**
-
-The product requirements are in [PRD-REDESIGN.md](PRD-REDESIGN.md). The diagram shows how the redesign is deployed. [STATUS.md](STATUS.md) records what has actually been tested.
+This is the approved target. See [status](STATUS.md) for what the current preview actually does, the [specification](TECHNICAL-SPEC.md) for invariants, and [tickets](BUILD-TICKETS.md) for migration order.
 
 ```mermaid
 flowchart LR
-    Shopper --> Website["Website on Vercel"]
-    Shopper <--> WA["WhatsApp"]
-    Website --> Python["Python / FastAPI on Render"]
-    WA <--> Python
-    Python <--> DB["PostgreSQL on Neon"]
-    Python <-->|"Shopping intent and reply drafts"| Groq["Groq"]
-    Python <-->|"Sign-in, stock, carts, orders"| Swiggy
-    QStash -->|"Wake up for scheduled work"| Python
+    Shopper <--> WA[WhatsApp]
+    Shopper --> Landing[Connect landing]
+    Landing --> App[FastAPI backend]
+    WA <--> App
+    App <--> PG[(PostgreSQL state and jobs)]
+    App --> Groq[Groq interpretation]
+    App <--> Swiggy[Instamart and UPI]
+    Wake[Scheduled wake] --> App
 ```
 
-## What each part does
+| Module | Interface and ownership |
+|---|---|
+| Transport and account linking | Signed WhatsApp events, specific button taps, Connect ownership and OAuth. Accept work durably and verify tokens and replay. |
+| State and work | Inbox, outbound results, references, claims, expiry, and reconciliation. A scheduled request wakes due work. |
+| Conversation | Send privacy-filtered context and return strict, untrusted proposals. Never call Swiggy or grant authority. |
+| Shopping and account actions | Resolve current targets, check conditions and consent, apply exact effects, and produce receipts. Swiggy owns authoritative state. |
+| Checkout and orders | Exact bill approvals, one attempt, uncertain payment and partial-store reconciliation, history and verified on-demand tracking. |
+| Privacy and support | Data expiry, account disconnect and deletion, and shopper-reviewed support reports. |
 
-| Part | Job |
-| --- | --- |
-| Website / Vercel | Starts the WhatsApp number check and receives the browser returning from Swiggy sign-in. |
-| WhatsApp / Meta | Carries the shopper's messages and button taps to Grocer, and delivers replies. |
-| Python / FastAPI | Receives requests, verifies signatures, decides which action is allowed, calls providers, saves results, and handles failures. The redesign runs on a separate Render preview service. |
-| PostgreSQL / Neon | Remembers pending work and saved state across restarts. The pilot plan uses Neon. Development tests use disposable local PostgreSQL. |
-| Groq | Runs the planned language model, `openai/gpt-oss-120b`, to understand free text and draft replies. |
-| Swiggy | Owns sign-in and is the source of truth for addresses, stock, prices, carts, orders, and payment status. |
-| QStash | Wakes Python when work is due. PostgreSQL records what work is due. |
-
-## When Python uses AI
-
-The local shopper worker routes address collection, confirmations and supported cart changes in Python. Private address replies stay out of Groq. When an address reply includes a clearly separate product search, only the cleared product fragment goes to Swiggy. A short unfamiliar product name can be previewed for a one-time search tap.
-
-Both the worker and Groq adapter check a limited public vocabulary before sending a message for interpretation. The adapter uses the server's `GROQ_API_KEY`. It sends the cleared turn without the sender, saved addresses or conversation history. Model suggestions are untrusted. Python checks references against the message, handles supported reads and composes the reply from provider results. A model response cannot authorize a write. This implementation covers a subset of the planned conversation patterns.
-
-Python validates the website's prefilled ownership handoff. The shopper sends it as provided without reading or retyping a token. Sign-in callbacks, signatures, expiries, known button taps, checkout limits, and privacy rules use fixed code. For checkout, Python checks the exact bill, the ₹1,000 total cap, and a fresh WhatsApp tap before claiming a single attempt. **Account linking needs no Groq key.**
-
-## What lives inside Python
-
-| Module | What it owns |
-| --- | --- |
-| Entry points | Accept website requests and signed WhatsApp events. Save accepted events before acknowledging them. |
-| Accounts | Verify the WhatsApp sender, prepare the Swiggy link, handle the return from Swiggy, and store encrypted credentials. Refresh the session or ask the shopper to reconnect. |
-| Inbox and jobs | Process saved events in order for each shopper, recover missed work, and allow only one cart write at a time for that shopper. |
-| Conversation | Interpret free text and remember the shopper's temporary intended list. Pass proposed actions to Python's fixed rules. |
-| Shopping and Swiggy adapter | Resolve the address, check stock and prices, compare the intended list with the actual cart, and perform allowed Swiggy operations. |
-| Checkout | Show the complete bill, validate the exact approval, and check uncertain payment or order outcomes before another attempt is allowed. |
-| Delivery and outbound messages | Report confirmed status, send each reported milestone once, and honor opt-outs. |
-| Privacy | Expire chat after 24 hours and handle deletion. During an unresolved order, keep only what is needed to resolve it, then remove it. |
-
-Start at [app.py](grocer_backend/app.py) for entry points, [addresses.py](grocer_backend/addresses.py) for shopping and [scheduled_recovery.py](grocer_backend/scheduled_recovery.py) for the signed wake. See [TECHNICAL-SPEC.md](TECHNICAL-SPEC.md) for the conversation and safety rules and [STATUS.md](STATUS.md) for verified progress.
+The replacement starts from the signed webhook and existing safety seams. Candidate reuse includes [app wiring](grocer_backend/app.py), [cart validation](grocer_backend/cart.py), [product binding](grocer_backend/product_binding.py), [checkout approval](grocer_backend/checkout_approval.py), and [scheduled recovery](grocer_backend/scheduled_recovery.py). The current worker has phrase-based routes. Implementation replaces them by capability after signed journey parity. Existing preview configuration and its previously applied SQL are required for rollback and historical proof until cutover.

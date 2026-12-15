@@ -21,3 +21,8 @@ Started the shared read dispatch with local signed journey verification.
 Bound contextual quantity edits to one exact pack in a recently accepted cart reply.
 Verified signed cart and support journeys with disposable PostgreSQL and scripted providers.
 Kept live writes and checkout closed while the shared conversation work continues.
+
+### December 15 — Full backend reset
+Karan approved the product scope and backend architecture after the shopping UX interview.
+The active docs now distinguish the replacement plan from the existing preview.
+Retired verification guides that used the predecessor driver; the signed webhook fixtures are the local baseline.

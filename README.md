@@ -1,14 +1,13 @@
-# Grocer redesign
+# Grocer
 
-Grocer lets shoppers use Swiggy Instamart through an ordinary English conversation on WhatsApp. The target experience requires no memorized commands, edit codes, or address format. STATUS.md distinguishes that target from the current preview.
+Grocer brings Swiggy Instamart to WhatsApp in everyday English. The approved backend rebuild is designed for any Instamart shopper.
 
-Use these three files for day-to-day work:
+- [Product requirements](PRD-REDESIGN.md) define shopper behavior.
+- [Architecture](ARCHITECTURE.md) and [technical specification](TECHNICAL-SPEC.md) define the target backend.
+- [Build tickets](BUILD-TICKETS.md) define dependencies and acceptance.
+- [Status](STATUS.md) records actual verification and current preview limits.
 
-- [Product requirements](PRD-REDESIGN.md) defines what shoppers can do.
-- [Build tickets](BUILD-TICKETS.md) records build order and what each slice must prove.
-- [Status](STATUS.md) records what has been verified and what is still open.
-
-For backend reference, start at [Architecture](ARCHITECTURE.md).
+The commands and hosting notes below describe the existing redesign checkout. Get separate approval for hosted operations.
 
 ## Local shopper journeys
 

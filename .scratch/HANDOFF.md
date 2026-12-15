@@ -1,11 +1,9 @@
-# Grocer redesign handoff
+# Grocer backend reset handoff
 
-Work in `C:/Users/kwakh/.codex/worktrees/grocer-redesign/Grocer` on `codex/grocer-redesign`. Read [STATUS.md](../STATUS.md), [TECHNICAL-SPEC.md](../TECHNICAL-SPEC.md), and [BUILD-TICKETS.md](../BUILD-TICKETS.md). The December 14 conversation and cleanup work is approved.
+Work in the redesign checkout at C:/Users/kwakh/.codex/worktrees/grocer-redesign/Grocer on codex/grocer-redesign. D:/Grocer is a separate checkout. Start with PRD-REDESIGN.md, TECHNICAL-SPEC.md and BUILD-TICKETS.md. Karan approved the backend plan after the product and UX interview.
 
-Preview runs `cb44a54`. Tester writes are closed. Use the approved tester and authorized live operations only. Pace live provider calls at least 25 seconds apart. Karan places the first real order before pilot invites.
+The existing preview is separate from this rebuild. Keep live checkout and tester writes closed. Use synthetic provider responses and disposable loopback PostgreSQL. A real Groq holdout, real account data, deployment and pilot actions require separate authorization.
 
-Use disposable PostgreSQL and synthetic provider responses locally. Verify conversation behavior across whole journeys, including follow-ups and zero writes on unclear requests. Preserve project-local Upstash skill and settings. Record material results in STATUS.md.
+Proceed in ticket order. Protect previously applied migrations, historical verification and needed rollback code. Remove customer-facing legacy routes only after the replacement passes parity. Preserve the existing untracked local skill and Codex settings.
 
-Paused at Karan’s request on December 15. Local code commits: support `b88924e`, cart references `15f6987`, mixed cart proof `eda8492`. Contextual quantity edits require the previous one-pack cart reply to have been accepted by Meta within five minutes, plus an unchanged account, cart and pack. No hosted changes. Continue the shared conversation work and signed verification, then the live gates in BUILD-TICKETS.md.
-
-Typed history and tracking reads are integrated at `1bbb0ca`. Independent review, nine focused order checks, Ruff and diff checks passed in the isolated worktree. Run the full integrated suite before any rollout. Some compound or narrow order requests still ask for clarification. Resume with shared support routing and broader safe interpretation, then complete live qualification.
+G1 is complete. The disposable PostgreSQL baseline passed 285 tests. The synthetic holdout is frozen in .scratch/HOLDOUT.md. The attached worktree at C:/Users/kwakh/.codex/worktrees/grocer-backend-shared-slice/Grocer contains the unmerged G2 prototype. Keep it test-only. The signed prototype preserves clear reads alongside typed unresolved clauses. The remaining G2 blocker is independent grounding of an absolute quantity proposal. The read question “Is it three packs?” can otherwise reach an incorrect change offer. Resolve before running the real-model holdout with separate authorization.

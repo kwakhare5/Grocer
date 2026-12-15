@@ -13,7 +13,16 @@
 
 The preview runs `cb44a54` with tester writes closed. Local work now answers independent cart, address and search reads in the same message, even if a provider read fails. The current message router still depends on exact wording for some actions, and its Groq fallback handles reads only.
 
-**Next work:** Extend the shared route to support and broader shopping requests. Keep model-driven mutations behind explicit grounding and write checks. Continue the approved [conversation spec](TECHNICAL-SPEC.md#whole-project-conversation) and [ordered tickets](BUILD-TICKETS.md#next-build-wave). Routine verification goes through the agent. Use a dedicated approved WhatsApp test identity when available and record the missing capability when live proof is blocked.
+## Approved replacement
+
+The approved target is in [PRD-REDESIGN.md](PRD-REDESIGN.md) and [TECHNICAL-SPEC.md](TECHNICAL-SPEC.md). [BUILD-TICKETS.md](BUILD-TICKETS.md) records the dependency order. The preview table and historical checks here describe the pre-rebuild implementation. The replacement has no live verification yet.
+
+- December 15 local baseline at b9ad5f9 plus approved documentation. Disposable PostgreSQL 16 and scripted providers. `python -m pytest -q -p no:cacheprovider --tb=short tests/` → `285 passed in 85.18s (0:01:25)`. `python -m ruff check --no-cache .` → `All checks passed!`. JavaScript syntax and Git whitespace checks exited 0.
+
+- G1 documentation and cleanup are complete. The checked-in Instamart catalog is mapped in BUILD-TICKETS.md. The frozen synthetic holdout is in .scratch/HOLDOUT.md. Four obsolete guides for the old driver were removed.
+- G2 is partial. The local-only prototype is in the grocer-backend-shared-slice worktree. Signed tests cover mixed reads, private and conditional requests, and a separately approved exact quantity edit with a full bill. A typed no-effect clause now lets a verified independent read proceed while the unresolved part asks for clarification. The model can still turn a read question into an incorrect change proposal, which requires a tap before any write. Keep the prototype isolated until the proposal can be grounded safely. G3 and later tickets have not started.
+
+- December 15 isolated G2 prototype, disposable PostgreSQL and scripted HTTP providers. `python -m pytest -q -p no:cacheprovider tests/` → `290 passed in 97.53s (0:01:37)`. Ruff and Git whitespace checks passed. The block above is a qualification finding outside the passing suite. No hosted verification ran.
 
 ## Release evidence
 

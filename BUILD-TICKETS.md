@@ -20,20 +20,41 @@ For every replacement slice: freeze signed examples and identify callers; cut it
 
 Use the [verification skill](.agents/skills/verify-grocer/SKILL.md) for signed and real-provider checks. Score exact effects and safe independent replies, not valid JSON or no-write replies alone. An authorized live worker check uses disposable loopback PostgreSQL, no Swiggy writes, no Meta sends, and matching cart fingerprints before and after. No live changes, publishing, or destructive database operations are part of this build.
 
+## G1 signed acceptance cases
+
+Use synthetic shoppers and provider responses. These expected outcomes are frozen before changing routing. Exercise the signed WhatsApp webhook and assert the reply, exact provider calls, and final state. These are acceptance cases, not claims that the new route passes today.
+
+| Slice | Shopper journey | Required evidence |
+|---|---|---|
+| G2 | Ask for milk and the bill together with a saved address; ask for more choices after the reply. | One normal interpretation for the mixed read. Exact search at the selected address, matching provider bill in the same reply, and follow-up choices from the same search. No write. |
+| G2 | Ask for two products without selecting an address, then pick one saved address. | Preserve both searches; no search before address selection when no default or sole address exists. Both exact searches resume without repeating the products. |
+| G2 | A public search comes alongside a private contact detail, or an independent bill alongside a failed catalog lookup. | No private egress. If the public clause is safely cleared, do only that search. Show a verified independent bill despite the search failure. |
+| G3 | Add one exact previously shown pack; change an existing pack from two to four; remove a named pack. | Each clear edit needs no tap, verifies the exact pack and quote, and returns one final bill. Replay causes no second mutation. |
+| G3 | Correct an add to a final quantity; ask how many packs are already there; refer to a stale or ambiguous pack. | Only the corrected effect can proceed. A question only reads. Stale or ambiguous targets get a focused question and no write. |
+| G4 | Ask for multiple changes including an unverified condition and a separate, clear request. | Only verified effects run. Batch compatible changes once, show one final bill, and explain the unresolved sibling. |
+| G4 | A selected quote rises by one paise, or the shopper asks to empty the whole cart. | No affected write before one current, exact tap. Changed state invalidates the old tap. Unchanged or lower quotes do not add a tap to a routine edit. |
+| G5–G7 | Reconnect, resume, switch addresses, reorder an exact prior pack, and exercise privacy and simulated payment recovery. | Preserve the existing signed feature journeys and add parity checks at each cut. No substitution, repeated payment, private egress or live checkout. |
+
+## G1 cut map for G2
+
+- Keep the [signed webhook](grocer_backend/app.py#L376), AddressWorker, and the shared provider/renderer methods [`_search`](grocer_backend/addresses.py#L1646), [`_lookup`](grocer_backend/addresses.py#L2539), and [`_prepare_cart`](grocer_backend/addresses.py#L2342). They have live callers in the candidate, legacy or account flows.
+- Cut ordinary catalog and bill handoffs from the candidate's old [shortcuts and interpreter dispatch](grocer_backend/addresses.py#L1007) first. Keep documented account, support and checkout routes until their slices; the [existing typed reads](grocer_backend/addresses.py#L1489) are the replacement seam. Prove the frozen G2 journeys before removing shared helpers. No additional tracked file was proven dead in G1.
+- The separate unseen corpus is sealed in the isolated worktree per [STATUS.md](STATUS.md). Do not tune against it; use it only for qualification. Retain any failing case as a regression after the run.
+
 ## Capability baseline
 
-These 20 operations are in the [checked-in Instamart reference](docs/swiggy-mcp/llms-full.txt). Account-specific behavior and current catalog are not checked. Verify both under release authorization.
+All 20 tool headings in the [checked-in Instamart reference](docs/swiggy-mcp/llms-full.txt) are accounted for below. The first 15 have provider call sites in the repo; that is not fresh live proof. Account-specific availability is not checked.
 
-| Operations | First-release handling |
+| Operations | Current implementation and first-release handling |
 |---|---|
-| search_products, your_go_to_items | Product search, more choices and reorder |
-| get_addresses, create_address, delete_address | Address resolution, list and confirmed changes |
-| get_cart, update_cart, clear_cart | Cart and complete bill; direct unambiguous single-pack edit, one tap to clear the whole cart |
-| get_payment_options, checkout, check_payment_status, confirm_order | Exact approval and payment reconciliation |
-| get_orders, get_order_details, get_delivery_status | History, tracking and verified reorder |
-| track_order | Use for real-time tracking when verified inputs and provider access permit. Otherwise give the best confirmed status or direct to Swiggy. |
-| recommend_address | Private address resolution through the authorized provider if verified; ask for the missing detail if unavailable. |
-| report_error | Build a shopper-reviewed support draft. Verify provider behavior before using the tool and never send a report on the shopper's behalf. |
-| list_coupons, apply_coupon | Out of first-release scope. Direct to Swiggy. |
+| search_products, your_go_to_items | Local provider calls for catalog and go-to packs. Prove listing, browsing and exact pack selection through the replacement. |
+| get_addresses, create_address, delete_address | List/select saved addresses; writes have confirmed paths and are gated. Preserve private collection and exact confirmation. |
+| get_cart, update_cart, clear_cart | Provider-backed cart and bill with guarded writes. Candidate still needs a tap for routine edits; target is direct unambiguous specific-pack changes and one tap for the whole cart. |
+| get_payment_options, checkout, check_payment_status, confirm_order | Provider calls exist. Checkout is locked in the build; exercise exact approval and payment recovery only through simulation. |
+| get_orders, get_order_details, get_delivery_status | Provider-backed history, order detail and delivery status. Reorder verifies current pack and price. |
+| track_order | No caller under this tool name. Use the verified delivery-status route, or direct the shopper to Swiggy for real-time tracking. |
+| recommend_address | No caller. Ask for missing private address fields locally; direct the shopper to Swiggy if Grocer cannot resolve them. |
+| report_error | No provider call. Offer a local, shopper-reviewed draft the shopper can copy into Swiggy Help. Never submit it for them. |
+| list_coupons, apply_coupon | No provider calls; not in the first release. Grocer's support handler directs the shopper to Swiggy. |
 
 Cancellation is out of scope and is not one of the 20 catalog operations.

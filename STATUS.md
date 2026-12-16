@@ -1,5 +1,12 @@
 # Grocer status
 
+## G1 inventory and baseline — December 16, 2026
+
+- Local `main` fast-forwarded to `ec04a22`. The candidate route remains opt-in; no host settings changed. The original staged Swiggy index deletion is included. The full reference is present and `git diff --exit-code d7494f5 -- migrations` exited 0.
+- The reference/matrix comparison returned `Instamart reference: 20 tools; matrix: 20 tools`. The [G1 cut map and signed cases](BUILD-TICKETS.md#g1-signed-acceptance-cases) identify the old catalog/bill entry points and the shared owners to retain. No further whole file was proven dead.
+- Separate synthetic holdout: `.scratch/g1-unseen-holdout.json` in the `grocer-deletion-first` worktree. Frozen before implementation: `9 cases; SHA-256 20b0e6b2551f848269d5d776eaf0417a86d4ef898af79c499b4d0ef286c28411`. Do not use its wording for tuning. No model or live provider calls were made for G1.
+- Baseline with a fresh run-owned loopback PostgreSQL and checkout locked: `python -m pytest -q -p no:cacheprovider tests/ --tb=short` → `369 passed in 48.34s`. `python -m ruff check --no-cache . .agents/skills/verify-grocer/scripts` → `All checks passed!`. `git diff --check` exited 0. The test container was removed.
+
 ## Deletion-first branch — December 16, 2026
 
 The candidate shopping route uses one typed interpretation for ordinary catalog and bill reads, with independent agreement and an exact button for cart effects. Production configuration is unchanged. The normal factory can select the candidate via `GROCER_PREVIEW_SHARED_SHOPPING=true` only with the configured preview Groq adapter; leave it unset for rollback. Checkout remains locked.

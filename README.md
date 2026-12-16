@@ -1,14 +1,13 @@
-# Grocer redesign
+# Grocer
 
-Grocer lets shoppers use Swiggy Instamart through an ordinary English conversation on WhatsApp. The target experience requires no memorized commands, edit codes, or address format. STATUS.md distinguishes that target from the current preview.
+Grocer brings Swiggy Instamart to WhatsApp in everyday English. The approved backend rebuild is designed for any Instamart shopper.
 
-Use these three files for day-to-day work:
+- [Product requirements](PRD-REDESIGN.md) define shopper behavior.
+- [Architecture](ARCHITECTURE.md) and [technical specification](TECHNICAL-SPEC.md) define the target backend.
+- [Build tickets](BUILD-TICKETS.md) define dependencies and acceptance.
+- [Status](STATUS.md) records actual verification and current preview limits.
 
-- [Product requirements](PRD-REDESIGN.md) defines what shoppers can do.
-- [Build tickets](BUILD-TICKETS.md) records build order and what each slice must prove.
-- [Status](STATUS.md) records what has been verified and what is still open.
-
-For backend reference, start at [Architecture](ARCHITECTURE.md).
+Use local `main` in `D:/Grocer` for development. The hosting notes describe the existing preview and the proposed cutover. Hosted operations need separate approval.
 
 ## Local shopper journeys
 
@@ -38,7 +37,7 @@ The local schema is for disposable PostgreSQL. Review the Neon schema and app ro
 
 ## Render preview deployment
 
-[render.yaml](render.yaml) defines a separate Free service named `grocer-redesign-preview` that tracks `codex/grocer-redesign`. Deploy it separately from the live service that tracks `main`. The Grocer Meta app's WhatsApp callback now points to the separate redesign service.
+[render.yaml](render.yaml) defines the preview blueprint for `main` with automatic deployment disabled. The existing hosted preview used the redesign branch. Confirm its source branch, the public routing, and rollback before an approved deployment. See [STATUS.md](STATUS.md) for recorded hosted evidence.
 
 The preview service connects to the reviewed Neon preview schema. Use a restricted app role and set the connection string in the preview service's `DATABASE_URL`. Keep the existing database settings on the live Render service in place. The local schema file is for disposable tests.
 

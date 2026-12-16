@@ -13,7 +13,7 @@
 
 The preview runs `cb44a54` with tester writes closed. Local work now answers independent cart, address and search reads in the same message, even if a provider read fails. The preview router still depends on exact wording for some actions, and its Groq fallback handles reads only.
 
-## Isolated backend qualification
+## Shared shopping qualification
 
 - G2 passed the signed local cart-question regression. A separate interpretation of the same privacy-cleared turn can recover a cart read from an incorrect quantity-change proposal. The reply uses a fresh Swiggy cart read. Only exact agreement can lead to an action-bound confirmation. An unavailable, unresolved or conflicting interpretation produces no offer or provider write.
 - December 15, 2026, disposable loopback PostgreSQL and scripted HTTP. `python -m pytest -q -p no:cacheprovider tests/test_shared_shopping.py --tb=short` → `7 passed in 9.54s`. `python -m pytest -q -p no:cacheprovider tests/ --tb=short` → `292 passed in 105.29s (0:01:45)`. `python -m ruff check --no-cache .` → `All checks passed!`. `git diff --check f50b95f` exited 0.
@@ -26,7 +26,7 @@ The preview runs `cb44a54` with tester writes closed. Local work now answers ind
 
 ## Decision and remaining work
 
-Implementation is paused following the model-design discussion. The current uncommitted shared worker already sends a system prompt and a separate shopper message to Groq. Local privacy screening and the grouped intent contract are in progress. One signed local test verified a combined two-pack replacement and one final bill. A live read-only worker attempt reported a catalog failure before Groq dispatch. End-to-end qualification remains open. This documentation pass did not change the implementation.
+Local `main` is the active source for the rebuild. The shared worker sends a system prompt and a separate shopper message to Groq, with local privacy screening and grouped intent. A signed local journey verified two item changes in one provider replacement and one final bill. A live read-only worker attempt reported a catalog false positive before Groq dispatch. The shared route remains qualification-only, and end-to-end live verification is open.
 
 Use the existing free-tier Groq key. Keep GPT-OSS 120B at high reasoning and a 3,072 completion-token cap as the baseline. Compare Qwen 3.8 27B on the same fresh cases if needed. Select one model based on correct interpretations, invalid outputs, and latency. A paid key or second provider is outside scope.
 

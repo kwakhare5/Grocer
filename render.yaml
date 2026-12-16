@@ -3,7 +3,7 @@ services:
     name: grocer-redesign-preview
     runtime: python
     plan: free
-    branch: codex/grocer-redesign
+    branch: main
     autoDeployTrigger: "off"
     buildCommand: python -m pip install -r requirements.txt
     startCommand: python -m uvicorn grocer_backend.app:create_from_env --factory --host 0.0.0.0 --port $PORT --no-access-log

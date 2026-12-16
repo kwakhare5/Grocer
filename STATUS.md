@@ -15,6 +15,8 @@ The preview runs `cb44a54` with tester writes closed. Local work now answers ind
 
 ## Shared shopping qualification
 
+- December 16, 2026, consolidated local `main`. Disposable loopback PostgreSQL with checkout locked. `python -m pytest -q -p no:cacheprovider tests/ --tb=short` → `332 passed in 129.19s (0:02:09)`. `python -m ruff check --no-cache .` → `All checks passed!`. Both web JavaScript syntax checks and Git whitespace checks exited 0. Applied migrations match `cb74348`. Hosted and live-worker qualification remain open.
+
 - G2 passed the signed local cart-question regression. A separate interpretation of the same privacy-cleared turn can recover a cart read from an incorrect quantity-change proposal. The reply uses a fresh Swiggy cart read. Only exact agreement can lead to an action-bound confirmation. An unavailable, unresolved or conflicting interpretation produces no offer or provider write.
 - December 15, 2026, disposable loopback PostgreSQL and scripted HTTP. `python -m pytest -q -p no:cacheprovider tests/test_shared_shopping.py --tb=short` → `7 passed in 9.54s`. `python -m pytest -q -p no:cacheprovider tests/ --tb=short` → `292 passed in 105.29s (0:01:45)`. `python -m ruff check --no-cache .` → `All checks passed!`. `git diff --check f50b95f` exited 0.
 - The signed G2 checks used scripted providers. Both interpretations use the same Groq model, so their errors could agree. The live-model G3 qualification remains open. Checkout is locked.

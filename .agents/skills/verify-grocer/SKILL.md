@@ -5,7 +5,7 @@ description: Verify Grocer redesign journeys through signed WhatsApp webhooks, d
 
 # Verify Grocer
 
-Work in the redesign checkout. Use the current scope and evidence gates in BUILD-TICKETS.md.
+Work on local main in D:/Grocer. Use the current scope and evidence gates in BUILD-TICKETS.md.
 
 - Run with GROCER_CONNECT_TEST_DSN pointing to a disposable PostgreSQL database named grocer_connect_test on 127.0.0.1. Fixtures create isolated schemas and use the local DDL under db/.
 - Run python -m pytest -q -p no:cacheprovider tests/test_prose.py for signed text journeys and python -m pytest -q -p no:cacheprovider tests/ for the full local gate. Run python -m ruff check . for lint.

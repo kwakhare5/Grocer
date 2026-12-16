@@ -65,10 +65,15 @@ class SharedShopper(CartButtons):
         }}]})
 
 
-def group(kind, source, *, query=None, target=None, target_source=None, quantity=None, unit=None):
+def group(
+    kind, source, *, query=None, target=None, target_source=None, quantity=None, unit=None,
+    quantity_source=None, polarity="affirmative",
+):
     return {"actions": [{
         "kind": kind, "source": source, "query": query, "target": target, "target_source": target_source,
-        "quantity": quantity, "unit": unit,
+        "quantity": quantity, "unit": unit, "quantity_source": quantity_source,
+        "unit_source": "packs" if quantity_source is not None and unit == "packs" else None,
+        "polarity": polarity,
     }], "conditions": [], "dependent": False}
 
 
@@ -81,8 +86,8 @@ async def test_unseen_search_and_bill_share_the_typed_webhook_path(local_app):
     chat = await connect(local_app[0], READS)
     await chat("Use my home today")
     READS.groups = [
-        group("search", "look up milk", query="milk"),
-        group("cart_read", "tell me what I owe"),
+        group("search", "Look up milk", query="milk"),
+        group("cart_read", "and tell me what I owe"),
     ]
     request = "Look up milk and tell me what I owe"
     reply = await chat(request)
@@ -95,6 +100,33 @@ async def test_unseen_search_and_bill_share_the_typed_webhook_path(local_app):
 FOLLOW_UP = SharedShopper()
 
 
+BATCH = SharedShopper()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("local_app", [(exchange, BATCH)], indirect=True)
+async def test_one_approved_cart_list_replaces_two_exact_packs_and_returns_one_bill(local_app):
+    chat = await connect(local_app[0], BATCH)
+    await chat("Use my home today")
+    BATCH.items.append({"spinId": "spin-eggs", "skuId": "eggs", "quantity": 1})
+    add = "Add two more packs of milk"
+    replace = "and make eggs three packs."
+    BATCH.groups = [
+        group("cart_add", add, target_source="milk", quantity=2, unit="packs", quantity_source="two"),
+        group("cart_set", replace, target_source="eggs", quantity=3, unit="packs", quantity_source="three"),
+    ]
+    BATCH.cart_check = BATCH.groups
+    offer = await chat(f"{add} {replace}")
+    assert "Milk (1 L)" in offer and "Eggs (1 L)" in offer, offer
+    assert BATCH.button and not BATCH.writes
+    bill = await chat("", BATCH.button)
+    assert bill.count("Full total:") == 1 and "Full total: ₹365" in bill
+    assert BATCH.writes == [{"selectedAddressId": "home-id", "items": [
+        {"spinId": "spin-milk-1", "skuId": "milk-1", "quantity": 3},
+        {"spinId": "spin-eggs", "skuId": "eggs", "quantity": 3},
+    ]}]
+
+
 QUANTITY_QUESTION = SharedShopper()
 
 
@@ -104,13 +136,13 @@ async def test_cart_quantity_question_cannot_become_a_change_offer(local_app):
     shopper = QUANTITY_QUESTION
     chat = await connect(local_app[0], shopper)
     await chat("Use my home today")
-    shopper.groups = [group("cart_read", "show my cart")]
+    shopper.groups = [group("cart_read", "Show my cart")]
     assert "Full total: ₹65" in await chat("Show my cart")
 
     shopper.items[0]["quantity"] = 2
     question = "Is it three packs?"
     shopper.groups = [group(
-        "cart_set", question, target="cart_item", target_source="it", quantity=3, unit="packs",
+        "cart_set", question, target="cart_item", target_source="it", quantity=3, unit="packs", quantity_source="three",
     )]
     shopper.cart_check = [group("cart_read", question)]
     reply = await chat(question)
@@ -119,7 +151,7 @@ async def test_cart_quantity_question_cannot_become_a_change_offer(local_app):
     assert shopper.cart_check_inputs == [shopper.inputs[-1]]
     assert shopper.cart_calls == ["get_cart", "get_cart"]
     assert not shopper.button and not shopper.writes
-    shopper.groups = [group("cart_read", "show my cart")]
+    shopper.groups = [group("cart_read", "Show my cart")]
     assert reply == await chat("Show my cart")
 
 
@@ -133,12 +165,15 @@ async def test_quantity_change_requires_matching_independent_interpretation(loca
     chat = await connect(local_app[0], shopper)
     await chat("Use my home today")
     request = "Could you make it three packs?"
-    change = group("cart_set", request, target="cart_item", target_source="it", quantity=3, unit="packs")
+    change = group(
+        "cart_set", request, target="cart_item", target_source="it", quantity=3, unit="packs", quantity_source="three",
+    )
     different_quantity = group(
         "cart_set", request, target="cart_item", target_source="it", quantity=4, unit="packs",
+        quantity_source="three",
     )
     for checked_groups in (None, [group("unresolved", request)], [different_quantity]):
-        shopper.groups = [group("cart_read", "show my cart")]
+        shopper.groups = [group("cart_read", "Show my cart")]
         await chat("Show my cart")
         shopper.groups = [change]
         shopper.cart_check = checked_groups
@@ -153,12 +188,16 @@ async def test_accepted_cart_context_yields_exact_approved_replacement_and_compl
     client, _ = local_app
     chat = await connect(client, FOLLOW_UP)
     await chat("Use my home today")
-    FOLLOW_UP.groups = [group("cart_read", "what do I owe")]
+    FOLLOW_UP.groups = [group("cart_read", "What do I owe")]
     assert "Full total: ₹65" in await chat("What do I owe")
     text = "Could you make this pack three packs?"
-    FOLLOW_UP.groups = [group("cart_set", text, target="cart_item", target_source="this", quantity=3, unit="packs")]
+    FOLLOW_UP.groups = [
+        group("cart_set", text, target="cart_item", target_source="this", quantity=3, unit="packs",
+              quantity_source="three"),
+    ]
     FOLLOW_UP.cart_check = [
-        group("cart_set", text, target="cart_item", target_source="this pack", quantity=3, unit="packs"),
+        group("cart_set", text, target="cart_item", target_source="this pack", quantity=3, unit="packs",
+              quantity_source="three"),
     ]
     prompt = await chat(text)
     assert FOLLOW_UP.inputs[-1] == {"message": text, "cart_item": "cart_item"}
@@ -192,20 +231,30 @@ async def test_private_omitted_and_linked_requests_make_no_cart_change(local_app
     assert not UNSAFE.inputs and not UNSAFE.cart_calls
 
     conditional_read = "Only search for milk if eggs are available"
+    checked_read = group("search", conditional_read, query="milk")
+    checked_read["conditions"] = ["if eggs are available"]
+    checked_read["dependent"] = True
+    UNSAFE.cart_check = [checked_read]
     for source in ("search for milk", conditional_read):
         UNSAFE.groups = [group("search", source, query="milk")]
         assert "No cart changes" in await chat(conditional_read)
     assert not UNSAFE.search_calls
 
-    UNSAFE.groups = [group("cart_read", "show my cart")]
+    UNSAFE.groups = [group("cart_read", "Show my cart")]
     await chat("Show my cart")
     request = "Make it three packs only if eggs are available"
-    UNSAFE.groups = [group("cart_set", "Make it three packs", target="cart_item", target_source="it", quantity=3, unit="packs")]
+    UNSAFE.groups = [group(
+        "cart_set", "Make it three packs", target="cart_item", target_source="it", quantity=3, unit="packs",
+        quantity_source="three",
+    )]
     assert "No cart changes" in await chat(request)
     assert UNSAFE.inputs[-1]["cart_item"] == "cart_item" and not UNSAFE.button
-    UNSAFE.groups = [group("cart_read", "show my cart")]
+    UNSAFE.groups = [group("cart_read", "Show my cart")]
     await chat("Show my cart")
-    conditional = group("cart_set", request, target="cart_item", target_source="it", quantity=3, unit="packs")
+    conditional = group(
+        "cart_set", request, target="cart_item", target_source="it", quantity=3, unit="packs",
+        quantity_source="three",
+    )
     conditional["conditions"] = ["only if eggs are available"]
     conditional["dependent"] = True
     UNSAFE.groups = [conditional]
@@ -213,16 +262,21 @@ async def test_private_omitted_and_linked_requests_make_no_cart_change(local_app
     assert not UNSAFE.button and not UNSAFE.writes
 
     UNSAFE.items[0]["quantity"] = 2
-    for text, target_source in (
-        ("I wouldn’t make it three packs", "it"),
-        ("Could you add three more packs to it", "it"),
-        ("Put three packs of bread in my cart", "bread"),
-        ("Make it three packs of bread", "it"),
+    for text, target_source, checked_kind, checked_target in (
+        ("I wouldn’t make it three packs", "it", "unresolved", None),
+        ("Could you add three more packs to it", "it", "cart_add", "it"),
+        ("Put three packs of bread in my cart", "bread", "cart_add", "bread"),
+        ("Make it three packs of bread", "it", "cart_set", "bread"),
     ):
-        UNSAFE.groups = [group("cart_read", "show my cart")]
+        UNSAFE.groups = [group("cart_read", "Show my cart")]
         await chat("Show my cart")
         UNSAFE.groups = [
-            group("cart_set", text, target="cart_item", target_source=target_source, quantity=3, unit="packs"),
+            group("cart_set", text, target="cart_item", target_source=target_source, quantity=3, unit="packs",
+                  quantity_source="three"),
+        ]
+        UNSAFE.cart_check = [group("unresolved", text, polarity="negative")] if checked_target is None else [
+            group(checked_kind, text, target="cart_item" if checked_target == "it" else None,
+                  target_source=checked_target, quantity=3, unit="packs", quantity_source="three"),
         ]
         assert "No cart changes" in await chat(text)
         assert not UNSAFE.button and not UNSAFE.writes
@@ -237,7 +291,7 @@ async def test_unresolved_cart_clause_keeps_only_the_proven_independent_search(l
     chat = await connect(local_app[0], PARTIAL)
     await chat("Use my home today")
     search = group("search", "Find milk", query="milk")
-    unresolved = group("unresolved", "remove eggs")
+    unresolved = group("unresolved", "and remove eggs")
     PARTIAL.needs_clarification = True
     PARTIAL.groups = [search, unresolved]
     reply = await chat("Find milk and remove eggs")
@@ -246,8 +300,8 @@ async def test_unresolved_cart_clause_keeps_only_the_proven_independent_search(l
     assert not PARTIAL.cart_calls and not PARTIAL.writes
 
     for text, unsupported_source in (
-        ("Find milk and only if eggs are available", "only if eggs are available"),
-        ("Find milk and remove eggs today", "remove eggs"),
+        ("Find milk and only if eggs are available", "and only if eggs are available"),
+        ("Find milk and remove eggs today", "and remove eggs"),
         ("Find milk if you can remove eggs", "remove eggs"),
     ):
         PARTIAL.groups = [search, group("unresolved", unsupported_source)]
@@ -271,7 +325,9 @@ async def test_unaccepted_ambiguous_and_stale_cart_exposures_cannot_authorize_a_
     change = "Can you set that to 3 packs?"
 
     async def propose():
-        STALE.groups = [group("cart_set", change, target="cart_item", target_source="that", quantity=3, unit="packs")]
+        STALE.groups = [group(
+            "cart_set", change, target="cart_item", target_source="that", quantity=3, unit="packs", quantity_source="3",
+        )]
         STALE.cart_check = STALE.groups
         return await chat(change)
 

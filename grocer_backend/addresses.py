@@ -72,17 +72,15 @@ from grocer_backend.products import (
     SearchPage,
     describe_changes,
     rank,
+    rupees,
     search_query,
     variants,
 )
 from grocer_backend.reorder import ReorderRequest, ReorderUnavailable, plan_reorder
 from grocer_backend.shared_shopping import (
+    SharedAction,
     SharedContext,
     SharedPlan,
-    has_full_read_evidence,
-    has_quantity_evidence,
-    source_present,
-    uncertain_scope,
 )
 from grocer_backend.shopper_language import (
     ADD_ADDRESS,
@@ -91,6 +89,7 @@ from grocer_backend.shopper_language import (
     named_edit,
     public_text,
 )
+from grocer_backend.shopping_projection import has_unresolved_clause_scope
 from grocer_backend.support import support_reply
 from grocer_backend.swiggy_oauth import (
     TOKEN_URL,
@@ -359,8 +358,12 @@ class SharedCartApproval(Strict):
     fingerprint: str
     bill_digest: str
     address_fingerprint: str
-    identity: tuple[str, str]
-    quantity: int = Field(ge=1, le=99)
+    actions: list[SharedAction] | None = None
+    reference_identity: tuple[str, str] | None = None
+    replacement_digest: str | None = None
+    # Existing encrypted sessions may contain the old single-item approval.
+    identity: tuple[str, str] | None = None
+    quantity: int | None = Field(default=None, ge=1, le=99)
     message_id: int = Field(gt=0)
     outbox_id: int | None = None
     accepted_at: datetime | None = None
@@ -1223,11 +1226,11 @@ class AddressWorker:
     ) -> str | AddressPrompt | PreparedCartEdit:
         sender = row["sender_hash"]
         reference = None
-        requested_quantity = None
+        actions = ()
         plan = None
         if approval is None:
-            if self._intent is None or not public_text(body, shared=True):
-                return "What should I check? Please leave out personal details."
+            if self._intent is None:
+                return "I couldn’t interpret that request. What should I check?"
             shown = session.cart_reference
             if (
                 not queued and shown and session.cart_account
@@ -1238,20 +1241,30 @@ class AddressWorker:
             context = SharedContext(message=body, cart_item="cart_item" if reference else None)
             plan = await self._intent.interpret_shopping(context)
             if plan is None:
-                return "I couldn’t interpret that request. What should I check?"
-            action = plan.single_independent_action()
-            if action and action.kind == "cart_set" and has_quantity_evidence(body, action):
-                if reference is None:
-                    return "Please check your cart and tell me which pack you mean. No changes were made."
-                checked_plan = await self._intent.interpret_shopping(context, verify_cart_request=True)
-                checked_action = checked_plan.single_independent_action() if checked_plan is not None else None
-                if (checked_action and checked_action.kind == "cart_set"
-                        and checked_action.quantity == action.quantity and has_quantity_evidence(body, checked_action)):
-                    requested_quantity = action.quantity
-                elif checked_action and checked_action.kind == "cart_read" and checked_action.source == body:
-                    plan = checked_plan
-                else:
-                    return "Should I check the current quantity or change it? No cart changes were made."
+                return "What should I check? Please leave out personal details."
+            actions = plan.independent_cart_actions(context) or ()
+            if actions:
+                checked = await self._intent.interpret_shopping(context, verify_cart_request=True)
+                checked_actions = checked.independent_cart_actions(context) if checked else None
+                if not checked_actions or self._shared_effects(checked_actions) != self._shared_effects(actions):
+                    if checked and (read := checked.single_independent_action()) and read.kind == "cart_read":
+                        plan, actions = checked, ()
+                    else:
+                        return "Please clarify the cart change. No cart changes were made."
+            elif reference is None and any(
+                action.target == "cart_item" for group in plan.groups for action in group.actions
+            ):
+                return "Please check your cart and tell me which pack you mean. No changes were made."
+            elif (plan.has_complete_evidence(body) and self._shared_read_effects(plan)
+                  and has_unresolved_clause_scope(body)):
+                checked = await self._intent.interpret_shopping(context, verify_cart_request=True)
+                if (not checked or not checked.has_complete_evidence(body)
+                        or self._shared_read_effects(checked) != self._shared_read_effects(plan)):
+                    return "Which part should I check first? No cart changes were made."
+        else:
+            if not approval.actions or approval.replacement_digest is None:
+                return "That cart confirmation isn’t current. Please check your cart again."
+            actions = tuple(approval.actions)
         now = time.monotonic()
         if now < self._retry_until:
             return retry_message(self._retry_until - now)
@@ -1263,18 +1276,24 @@ class AddressWorker:
             refreshed = row["access_expires_at"] <= datetime.now(UTC)
             if refreshed:
                 tokens = await self._refresh(client, db, sender, tokens)
+
             async def dispatch(active: TokenResponse) -> str | AddressPrompt | PreparedCartEdit:
                 default, state = await self._load_state(db, sender)
-                if approval is not None:
-                    return await self._shared_cart_set(
-                        db, sender, default, state, client, active.access_token, message_id,
-                        approval.identity, approval.quantity, approval=approval,
+                if actions:
+                    result = await self._prepare_shared_cart(
+                        db, sender, default, state, client, active.access_token, message_id, actions,
+                        reference.identity if reference else None, approval=approval,
                     )
-                if reference is not None and requested_quantity is not None:
-                    return await self._shared_cart_set(
-                        db, sender, default, state, client, active.access_token, message_id,
-                        reference.identity, requested_quantity,
-                    )
+                    if plan is not None and isinstance(result, (str, AddressPrompt)):
+                        catalog = await self._shared_reads(
+                            db, sender, default, state, client, active.access_token, body, message_id,
+                            plan, catalog_only=True,
+                        )
+                        if catalog:
+                            if isinstance(result, AddressPrompt):
+                                return replace(result, text=f"{catalog}\n\n{result.text}")
+                            return f"{catalog}\n\n{result}"
+                    return result
                 if plan is None:
                     return "No changes were made."
                 return await self._shared_reads(db, sender, default, state, client, active.access_token,
@@ -1289,10 +1308,25 @@ class AddressWorker:
                 tokens = await self._refresh(client, db, sender, tokens)
                 return await dispatch(tokens)
 
-    async def _shared_cart_set(
+    @staticmethod
+    def _shared_effects(actions: tuple[SharedAction, ...]) -> tuple[tuple[str, str, int | None], ...]:
+        return tuple(
+            (action.kind, action.target or " ".join((action.target_source or "").casefold().split()), action.quantity)
+            for action in actions
+        )
+
+    @staticmethod
+    def _shared_read_effects(plan: SharedPlan) -> tuple[tuple[str, str | None], ...]:
+        return tuple(
+            (action.kind, action.query) for group in plan.groups
+            if not group.conditions and not group.dependent and len(group.actions) == 1
+            for action in group.actions if action.has_read_evidence()
+        )
+
+    async def _prepare_shared_cart(
         self, db: asyncpg.Connection, sender: bytes, saved: str | None, session: AddressSession,
-        client: httpx.AsyncClient, token: str, message_id: int, identity: tuple[str, str], quantity: int, *,
-        approval: SharedCartApproval | None = None,
+        client: httpx.AsyncClient, token: str, message_id: int, actions: tuple[SharedAction, ...],
+        reference_identity: tuple[str, str] | None, *, approval: SharedCartApproval | None = None,
     ) -> str | AddressPrompt | PreparedCartEdit:
         session.shared_cart_approval = None
         session.cart_reference = None
@@ -1306,54 +1340,106 @@ class AddressWorker:
             return CART_UNCERTAIN
         current = await self._cart(client, token).read()
         latest = current.bill_reply()
-        account = await self._get_cart_generation(db, sender)
-        prior_fingerprint = approval.fingerprint if approval else session.cart_fingerprint
-        prior_account = approval.account if approval else session.cart_account
-        if (not account or account != prior_account or current.fingerprint != prior_fingerprint
-                or not current.safe_to_replace or len(current.items) != 1
-                or current.items[0].identity != identity):
+        account = await self._get_cart_generation(db, sender, initialize=approval is None)
+        if not account or not current.safe_to_replace:
+            return f"I can’t safely edit this cart here. Please review it in Swiggy.\n\n{latest}"
+        if approval:
+            reference_identity = approval.reference_identity
+        if ((approval and (approval.account != account or approval.fingerprint != current.fingerprint))
+                or (reference_identity and (session.cart_account != account
+                                            or session.cart_fingerprint != current.fingerprint))):
             return f"Your Swiggy cart changed. Please check it before asking again.\n\n{latest}"
-        address = current.address_id
-        if not address or (session.active_id or saved) not in {None, address}:
+        selected = session.active_id or saved
+        address = current.address_id or (selected if not current.items else None)
+        if not address or selected not in {None, address}:
             return "I couldn’t verify the cart’s delivery address. No changes were made."
         saved_address = next((item for item in await self._list(client, token) if item.id == address), None)
         address_fingerprint = self._address_fingerprint(saved_address) if saved_address else None
         if not address_fingerprint or (approval and address_fingerprint != approval.address_fingerprint):
             return "I couldn’t verify the cart’s delivery address. No changes were made."
-        [item] = current.items
-        if item.quantity == quantity:
-            return latest
         bill_digest = hashlib.sha256(json.dumps(
             [current.cart_total, current.raw_bill], sort_keys=True, separators=(",", ":"),
+        ).encode()).hexdigest()
+        if approval and bill_digest != approval.bill_digest:
+            return f"Your Swiggy bill changed. Please check it before asking again.\n\n{latest}"
+        result = await self._shared_replacement(client, token, current, address, actions, reference_identity)
+        if result is None:
+            return "I couldn’t match every change to one available pack. Which exact packs should I use? No cart changes were made."
+        items, changes, prices = result
+        if not changes:
+            return latest
+        digest = hashlib.sha256(json.dumps(
+            [self._cart_target(sender, account, address, items).hex(), prices], separators=(",", ":"),
         ).encode()).hexdigest()
         if approval:
             if approval.expires_at <= time.time():
                 return "That cart confirmation expired. Please check your cart again."
-            if bill_digest != approval.bill_digest:
-                return f"Your Swiggy bill changed. Please check it before asking again.\n\n{latest}"
-            [line] = current.quantities
-            return await self._claim_cart(
-                db, sender, saved, session, token, current, address,
-                [line.model_copy(update={"quantity": quantity})], latest,
-            )
+            if digest != approval.replacement_digest:
+                return "The pack or price changed. Please review your list before asking again. No cart changes were made."
+            return await self._claim_cart(db, sender, saved, session, token, current, address, items, latest)
+
         code = secrets.token_hex(16)
         session.shared_cart_approval = SharedCartApproval(
             code=code, expires_at=int(time.time()) + 300, account=account, fingerprint=current.fingerprint,
-            bill_digest=bill_digest, address_fingerprint=address_fingerprint, identity=identity,
-            quantity=quantity, message_id=message_id,
+            bill_digest=bill_digest, address_fingerprint=address_fingerprint, actions=list(actions),
+            replacement_digest=digest, reference_identity=reference_identity, message_id=message_id,
         )
         await self._save_state(db, sender, saved, session)
-        packs = "pack" if quantity == 1 else "packs"
-        return AddressPrompt(
-            f"Set {item.label} from {item.quantity} to {quantity} {packs}? "
-            "Confirm only if you want this change on its own.", code, "Set quantity", "cart",
-        )
+        return AddressPrompt("\n".join(["Confirm these cart changes?", *changes]), code, "Update cart", "cart")
+
+    async def _shared_replacement(
+        self, client: httpx.AsyncClient, token: str, current: CartSnapshot, address: str,
+        actions: tuple[SharedAction, ...], reference_identity: tuple[str, str] | None,
+    ) -> tuple[list[CartQuantity], list[str], list[tuple[tuple[str, str], int]]] | None:
+        quantities = {line.identity: line for line in current.quantities}
+        prices = []
+        changes = []
+        seen = set()
+        for action in actions:
+            if action.target == "cart_item":
+                if reference_identity is None or len(current.items) != 1 or current.items[0].identity != reference_identity:
+                    return None
+                [item] = current.items
+            else:
+                item = bind_named_product(action.target_source or "", current.items)
+            if item is not None:
+                identity, label = item.identity, item.label
+            elif action.kind == "cart_add" and action.target_source:
+                choices = rank(action.target_source, address, await self._search(client, token, action.target_source, address))
+                if choices.alternative or len(choices.packs) != 1:
+                    return None
+                [pack] = choices.packs
+                identity, label = pack.identity, f"{pack.label} at {rupees(pack.price_paise)} per pack"
+                prices.append((identity, pack.price_paise))
+            else:
+                return None
+            if identity in seen:
+                return None
+            seen.add(identity)
+            previous = quantities[identity].quantity if identity in quantities else 0
+            if action.kind == "cart_remove":
+                quantity = previous - (action.quantity if action.quantity is not None else previous)
+            elif action.quantity is not None:
+                quantity = previous + action.quantity if action.kind == "cart_add" else action.quantity
+            else:
+                return None
+            if not 0 <= quantity <= 99:
+                return None
+            if quantity == previous:
+                continue
+            if quantity:
+                quantities[identity] = CartQuantity(spin_id=identity[0], sku_id=identity[1], quantity=quantity)
+            else:
+                quantities.pop(identity)
+            changes.append(f"{label}: {previous} → {quantity} {'pack' if quantity == 1 else 'packs'}")
+        return list(quantities.values()), changes, prices
 
     async def _shared_reads(
         self, db: asyncpg.Connection, sender: bytes, saved: str | None, session: AddressSession,
         client: httpx.AsyncClient, token: str, body: str, message_id: int, plan: SharedPlan,
+        *, catalog_only: bool = False,
     ) -> str:
-        if not has_full_read_evidence(body, plan):
+        if not plan.has_complete_evidence(body):
             return "Which part should I check first? No cart changes were made."
         replies = []
         seen: set[tuple[str, str | None]] = set()
@@ -1363,26 +1449,20 @@ class AddressWorker:
                 unresolved = True
                 continue
             [action] = group.actions
-            if action.kind == "unresolved":
-                unresolved = True
+            if catalog_only and action.kind != "search":
                 continue
             key = (action.kind, action.query.casefold() if action.query else None)
-            if key in seen or uncertain_scope(action.source):
+            if key in seen or not action.has_read_evidence():
                 unresolved = True
                 continue
             seen.add(key)
-            if (action.target is not None or action.target_source is not None
-                    or action.quantity is not None or action.unit is not None):
-                unresolved = True
-                continue
             try:
-                if action.kind == "cart_read" and action.query is None:
+                if action.kind == "cart_read":
                     replies.append(await self._prepare_cart(
                         db, sender, saved, session, client, token, message_id=message_id,
                         remember_cart=len(plan.groups) == 1 and not unresolved,
                     ))
-                elif (action.kind == "search" and action.query and public_text(action.query)
-                      and source_present(action.query, action.source)):
+                elif action.kind == "search" and action.query:
                     addresses = await self._list(client, token)
                     address = next((item for item in addresses if item.id == (session.active_id or saved)), None)
                     if not address:
@@ -1401,7 +1481,7 @@ class AddressWorker:
                     unresolved = True
             except (httpx.HTTPError, ValidationError, SavedAddressesUnavailable):
                 replies.append("I couldn’t verify that request with Swiggy.")
-        if unresolved or not replies:
+        if not catalog_only and (unresolved or not replies):
             question = "Please clarify the rest." if replies else "Which part should I check first?"
             replies.append(f"{question} No cart changes were made.")
         return "\n".join(replies)

@@ -1,9 +1,7 @@
 """Turn text cleared for Groq into an untrusted action plan.
 
-The caller must first route private turns locally and pass only text cleared
-for transmission by the local privacy gate. The pattern checks here catch
-known examples as a second layer. They cannot establish that free-form text
-is safe to send. The worker clears public vocabulary before calling this adapter.
+The shared shopping path screens text locally before making the request.
+The older conversation path retains its narrower clearance checks.
 """
 
 import asyncio
@@ -21,6 +19,7 @@ from grocer_backend.shared_shopping import (
     SharedPlan,
 )
 from grocer_backend.shopper_language import public_text
+from grocer_backend.shopping_projection import project_shopping_text
 
 GROQ_COMPLETIONS = "https://api.groq.com/openai/v1/chat/completions"
 GROQ_MODEL = "openai/gpt-oss-120b"
@@ -82,19 +81,22 @@ def _strict_schema(plan: type[BaseModel]) -> dict[str, object]:
     for shape in [schema, *schema.get("$defs", {}).values()]:
         # Groq strict mode requires even fields with local defaults to be explicit.
         shape["required"] = list(shape["properties"])
+        if plan is SharedPlan:
+            for name, field in shape["properties"].items():
+                alternatives = field.get("anyOf", [])
+                if len(alternatives) == 2 and alternatives[1] == {"type": "null"}:
+                    # Groq rejected null for optional literal fields encoded as an anyOf.
+                    typed = alternatives[0].copy()
+                    typed["type"] = [typed["type"], "null"]
+                    if "const" in typed:
+                        typed["enum"] = [typed.pop("const"), None]
+                    shape["properties"][name] = {**field, **typed}
+                    del shape["properties"][name]["anyOf"]
     return schema
 
 
-_PRIVATE_SHOPPING_NUMBER = re.compile(
-    r"\b(?:order|orders|tracking)\b|(?=.*\d)\b(?:delivery|address|number|total)\b", re.IGNORECASE,
-)
-
-
-def _passes_text_checks(text: str, *, shared: bool = False) -> bool:
-    return (
-        public_text(text, shared=shared) and _PRIVATE_INPUT.search(text) is None and _PRIVATE_DETAIL.search(text) is None
-        and (not shared or _PRIVATE_SHOPPING_NUMBER.search(text) is None)
-    )
+def _passes_text_checks(text: str) -> bool:
+    return public_text(text) and _PRIVATE_INPUT.search(text) is None and _PRIVATE_DETAIL.search(text) is None
 
 
 class GroqConversationInterpreter:
@@ -130,18 +132,27 @@ class GroqConversationInterpreter:
         return plan
 
     async def interpret_shopping(self, context: SharedContext, *, verify_cart_request: bool = False) -> SharedPlan | None:
-        if not self._key or not _passes_text_checks(context.message, shared=True) or self._key in context.message:
+        if not self._key or self._key in context.message:
             return None
+        message = project_shopping_text(context.message)
+        if (message is None or message != context.message.strip()
+                or _PRIVATE_INPUT.search(message) or _PRIVATE_DETAIL.search(message)):
+            return None
+        projected = SharedContext(message=message, cart_item=context.cart_item)
         guidance = CART_REQUEST_GUIDANCE if verify_cart_request else SHARED_GUIDANCE
         schema = "cart_request_check" if verify_cart_request else "shopping_plan"
         try:
-            content = await self._complete(context.model_dump_json(), guidance, SharedPlan, schema)
+            content = await self._complete(
+                projected.model_dump_json(), guidance, SharedPlan, schema,
+                reasoning_effort="high", max_completion_tokens=3072,
+            )
             return SharedPlan.model_validate_json(content) if content is not None else None
         except (httpx.HTTPError, TimeoutError, ValidationError):
             return None
 
     async def _complete(
         self, sanitized_text: str, guidance: str, plan: type[BaseModel], schema_name: str,
+        *, reasoning_effort: Literal["low", "high"] = "low", max_completion_tokens: int = 1024,
     ) -> str | None:
         async with (
             asyncio.timeout(_TIMEOUT_SECONDS),
@@ -153,9 +164,9 @@ class GroqConversationInterpreter:
                 headers={"Authorization": f"Bearer {self._key}"},
                 json={
                     "model": GROQ_MODEL,
-                    "reasoning_effort": "low",
+                    "reasoning_effort": reasoning_effort,
                     "temperature": 0,
-                    "max_completion_tokens": 1024,
+                    "max_completion_tokens": max_completion_tokens,
                     "messages": [
                         {"role": "system", "content": guidance},
                         {"role": "user", "content": sanitized_text},

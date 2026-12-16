@@ -15,6 +15,13 @@ One release. The original eight release tickets and the December 14 conversation
 
 ## Next build wave
 
+### Conversation qualification before expansion
+
+1. Verify local privacy screening on fresh inputs, including unfamiliar product words and private details in otherwise ordinary shopping messages.
+2. Qualify the system prompt and typed interpretation using the existing free Groq key. Verify reads versus writes, counts, corrections, and conditional clauses through the worker.
+3. Check real Swiggy reads independently of cart-write proof. Use approved read-only MCP and disposable PostgreSQL, with checkout locked.
+4. Verify one combined cart update and final bill using signed local tests. Cover confirmation, stale state, replay, and conditions. Retire earlier routes only after parity and rollback review.
+
 This is the execution order for release tickets 1–8. Each wave records what passed, what still needs work, and whether the evidence is local or live.
 
 | Order | Work | Ready when |

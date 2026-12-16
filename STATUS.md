@@ -1,6 +1,6 @@
 # Grocer redesign status
 
-**December 15, 2026 · Preview works for some journeys. Implementation and release verification are both open.**
+**December 16, 2026 · Preview works for some journeys. Shared-shopping qualification is still open.**
 
 | Shopper journey | Built | Verified live | Still open |
 |---|---|---|---|
@@ -17,9 +17,23 @@ The preview runs `cb44a54` with tester writes closed. Local work now answers ind
 
 - G2 passed the signed local cart-question regression. A separate interpretation of the same privacy-cleared turn can recover a cart read from an incorrect quantity-change proposal. The reply uses a fresh Swiggy cart read. Only exact agreement can lead to an action-bound confirmation. An unavailable, unresolved or conflicting interpretation produces no offer or provider write.
 - December 15, 2026, disposable loopback PostgreSQL and scripted HTTP. `python -m pytest -q -p no:cacheprovider tests/test_shared_shopping.py --tb=short` → `7 passed in 9.54s`. `python -m pytest -q -p no:cacheprovider tests/ --tb=short` → `292 passed in 105.29s (0:01:45)`. `python -m ruff check --no-cache .` → `All checks passed!`. `git diff --check f50b95f` exited 0.
-- Qualification uses scripted providers. Both interpretations use the same Groq model, so their errors could agree. The separately authorized real-model holdout (G3) remains open. Keep this branch isolated and checkout locked.
+- The signed G2 checks used scripted providers. Both interpretations use the same Groq model, so their errors could agree. The live-model G3 qualification remains open. Checkout is locked.
+- December 15, 2026, G3 work in progress. The real Groq adapter returned HTTP 200 after a structured-output schema fix, but failed several ordinary requests, including the cart-quantity question. Read-only real Swiggy MCP cart and three search calls returned HTTP 200, and the cart fingerprint matched before and after. Integrated live verification did not run. The expanded filter still clears some location text and blocks further live qualification. See [.scratch/HANDOFF.md](.scratch/HANDOFF.md).
+- December 16, 2026, real Groq high-reasoning smoke. GPT-OSS 120B returned one valid plan and three HTTP 400 `json_validate_failed` responses with the existing action schema. Qwen 3.8 27B correctly identified the current-quantity question as a cart read and returned HTTP 400 for a mixed read. Both returned HTTP 400 on a separate experimental intent schema for a relative change plus a product search. These diagnostic probes used synthetic messages and made no Swiggy calls. The high-reasoning configuration was reverted locally after verification. No model switch was qualified.
+- December 16, 2026, GPT-OSS 120B mixed-read retry. At high reasoning and 3,072 completion tokens, the same request returned HTTP 200 and separate search and cart-read actions. Groq reported 1,969 completion tokens, above the original 1,024-token cap. The isolated shared path now uses this higher budget with high reasoning. The revised intent contract and live worker qualification remain open.
+- December 16, 2026, live follow-up through the adapter at the new settings. The quantity question returned HTTP 200 with `cart_read` and 2,274 completion tokens. A request to add two packs of milk and three packs of eggs returned HTTP 200 with two `cart_set` actions, an incorrect mapping. No Swiggy call was made. The focused local suites reported `50 passed in 0.14s`, Ruff reported `All checks passed!`, and the diff whitespace check exited 0. The full database suite was not rerun because the local Docker engine was unavailable.
+- December 16, 2026, standalone synthetic intent probe using the existing Groq key. GPT-OSS 120B and Qwen 3.8 27B both returned HTTP 200 and extracted an addition of two oat milks, a removal of crackers, and an egg addition conditional on free-range availability from one colloquial message. The current shared input gate returned `False` for the same message. The probe used an experimental intent schema and made no Swiggy calls.
 
-**Next work:** Extend the shared route to support and broader shopping requests. Keep model-driven mutations behind explicit grounding and write checks. Continue the approved [conversation spec](TECHNICAL-SPEC.md#whole-project-conversation) and [ordered tickets](BUILD-TICKETS.md#next-build-wave). Routine verification goes through the agent. Use a dedicated approved WhatsApp test identity when available and record the missing capability when live proof is blocked.
+## Decision and remaining work
+
+Implementation is paused following the model-design discussion. The current uncommitted shared worker already sends a system prompt and a separate shopper message to Groq. Local privacy screening and the grouped intent contract are in progress. One signed local test verified a combined two-pack replacement and one final bill. A live read-only worker attempt reported a catalog failure before Groq dispatch. End-to-end qualification remains open. This documentation pass did not change the implementation.
+
+Use the existing free-tier Groq key. Keep GPT-OSS 120B at high reasoning and a 3,072 completion-token cap as the baseline. Compare Qwen 3.8 27B on the same fresh cases if needed. Select one model based on correct interpretations, invalid outputs, and latency. A paid key or second provider is outside scope.
+
+1. **Fix private-text handling.** Replace the shopping-word allowlist with local handling of private details and send only shopping text cleared for Groq. Unfamiliar wording alone should not block a request. Ask locally when removing private text could change the meaning. Verify both ordinary-language coverage and that private details stay local.
+2. **Represent shopper intent.** Let the model distinguish reads, additions, removals, final quantities, negations, conditions, and ambiguous references in one response for the whole message. Use the shopper's wording as evidence. Keep pack resolution, provider capability checks, and authorization in Python.
+3. **Qualify the integrated worker.** Use fresh paraphrases, unfamiliar products, mixed requests, and privacy cases with real Groq and approved read-only Swiggy MCP. Rerun the full disposable-database suite. The separate provider probes leave end-to-end qualification open.
+4. **Complete cart batching.** Apply verified changes from one shopping list together and return one final bill, with one combined confirmation when required. Verify stale-state, duplicate, and conditional cases before authorizing live writes. Checkout stays locked.
 
 ## Release evidence
 

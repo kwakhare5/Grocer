@@ -4,7 +4,7 @@ from dataclasses import dataclass, replace
 
 # Only public vocabulary can cross the model boundary. Unknown text stays local.
 PUBLIC_PRODUCT_TERMS = frozenset({
-    "milk", "eggs", "egg", "bread", "rice", "oats", "butter", "cheese", "curd", "yogurt", "paneer",
+    "milk", "eggs", "egg", "bread", "rice", "oat", "oats", "butter", "cheese", "curd", "yogurt", "paneer",
     "ghee", "oil", "wheat", "flour", "atta", "sugar", "salt", "tea", "coffee", "biscuits", "chocolate",
     "apples", "apple", "bananas", "banana", "tomato", "tomatoes", "onion", "onions", "potato", "potatoes",
     "fruit", "fruits", "vegetables", "coriander", "broccoli", "spinach", "cucumber", "lemon", "garlic",
@@ -26,29 +26,15 @@ _PUBLIC = frozenset([
 ]) | PUBLIC_PRODUCT_TERMS
 
 
-_PUBLIC_SHOPPING = frozenset({
-    'look', 'up', 'tell', 'owe', 'please', 'contents', 'inside', 'currently', 'present', 'display', 'pull',
-    'carry', 'browse', 'list', 'offer', 'offers', 'include', 'costs', 'payable', 'amount', 'running',
-    'couldn', 'wouldn', 't', 's', 'd', 'let', 'count', 'number', 'keep', 'instead', 'quantity', 'packs',
-    'increase', 'reduce', 'decrease', 'lower', 'raise', 'switch', 'put', 'of', 'them', 'these', 'those',
-    'until', 'unless', 'except', 'otherwise', 'under', 'over', 'less', 'than', 'not', 'without', 'both',
-})
-
-
-def public_text(text: str, *, shared: bool = False) -> bool:
-    alphabet = r"[A-Za-z0-9 ?.!,']+" if shared else r"[A-Za-z0-9 ?.!,]+"
-    if shared:
-        text = text.replace('’', "'")
-    vocabulary = _PUBLIC | _PUBLIC_SHOPPING if shared else _PUBLIC
-    if not 0 < len(text) <= 240 or not re.fullmatch(alphabet, text):
+def public_text(text: str) -> bool:
+    if not 0 < len(text) <= 240 or not re.fullmatch(r"[A-Za-z0-9 ?.!,]+", text):
         return False
     tokens = re.findall(r"[a-z]+|[0-9]+", text.lower())
     return bool(tokens) and all(
-        token in vocabulary or (
+        token in _PUBLIC or (
             token.isdigit() and len(token) <= 3 and i + 1 < len(tokens)
             and tokens[i + 1] in {"kg", "g", "ml", "l", "pcs", "pieces"}
-        ) or (shared and token.isdigit() and len(token) <= 2 and i + 1 < len(tokens)
-              and tokens[i + 1] in {"pack", "packs", "packet", "packets"}) for i, token in enumerate(tokens)
+        ) for i, token in enumerate(tokens)
     )
 
 

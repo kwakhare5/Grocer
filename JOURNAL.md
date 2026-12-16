@@ -26,3 +26,8 @@ Kept live writes and checkout closed while the shared conversation work continue
 Required a separate interpretation before offering a contextual quantity change.
 Verified the signed cart question, exact approved change, and failed or conflicting interpretations locally.
 Kept the prototype isolated and checkout locked pending real-model qualification.
+
+### December 16 — Groq reasoning budget
+Tested high reasoning on live Groq with synthetic shopping requests.
+Enabled high reasoning and a higher completion budget for the isolated shared interpreter.
+Kept the work isolated while evaluating the intent contract and privacy projection.

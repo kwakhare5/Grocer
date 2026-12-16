@@ -1,0 +1,58 @@
+"""Check the text allowed to leave Grocer using the installed local model."""
+
+import pytest
+
+from grocer_backend.shopping_projection import project_shopping_text
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        "Chuck two more oat milks in there, ditch the crackers, and only grab eggs if the free-range ones are available.",
+        "Does my basket have three packs?",
+        "Can you find gochujang and broken rice?",
+        "Find some Amul chocolate ice cream.",
+        "Check if oat milk is in stock.",
+        "I need eggs by tuesday.",
+        "Can you look for oat milk?",
+    ],
+)
+def test_ordinary_shopping_keeps_the_exact_original_text(message: str) -> None:
+    assert project_shopping_text(message) == message
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        "I'm right by White Farm. Do you have milk?",
+        "Do you carry oat milk in White Farm?",
+        "Do you carry oat milk in white farm?",
+        "I'm next to blue towers, grab milk.",
+        "I live in bangalore. Could you show my cart?",
+        "get 2 onions and milk for jane doe",
+        "For Alice, grab milk.",
+        "For alice, grab milk.",
+        "Will you check the cart for Carol?",
+        "Chuck wants milk.",
+        "My name is Jane Doe. Please look up bread.",
+        "My name is Sample Shopper",
+        "My building is brooklands. Can you find bread?",
+        "My flat is bluebell, show the cart",
+        "Flat 2B, Sample Street",
+        "My card number is 12345678",
+        "My order number is 12",
+        "Email test@example.invalid about my cart",
+        "Milk for the address I just gave you",
+        "Call me on +91 98765 43210",
+        "आधे किलो चावल खरीदो",
+    ],
+)
+def test_private_or_unclear_shopping_text_stays_local(message: str) -> None:
+    assert project_shopping_text(message) is None
+
+
+def test_conditional_modifier_requests_more_evidence_than_a_complement() -> None:
+    from grocer_backend.shopping_projection import has_unresolved_clause_scope
+
+    assert has_unresolved_clause_scope("Find oat milk only if eggs are available.")
+    assert not has_unresolved_clause_scope("Can you tell me if oat milk is available?")

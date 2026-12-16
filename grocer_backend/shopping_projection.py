@@ -1,0 +1,106 @@
+"""Screen shopping text locally before any external interpretation."""
+
+from __future__ import annotations
+
+import logging
+import re
+from functools import lru_cache
+from typing import TYPE_CHECKING
+from unicodedata import category, name
+
+if TYPE_CHECKING:
+    from spacy.language import Language
+    from spacy.tokens import Doc
+
+_LOGGER = logging.getLogger(__name__)
+_PRIVATE_ENTITIES = frozenset({"PERSON", "GPE", "LOC", "FAC"})
+_PLACE_RELATIONS = frozenset({"above", "across", "at", "behind", "below", "beside", "by", "in", "near", "on", "outside", "under"})
+_PUBLIC_SHOPPING_REFERENCES = frozenset({"basket", "cart", "stock"})
+_PRIVATE_FORMS = re.compile(
+    r"@|https?://|(?:\d[ .()+-]*){4,}"
+    r"|\b(?:otp|passcode|password|cvv|api[ _-]?key|access token|refresh token|"
+    r"account number|card number|order number|tracking number|street address|address|pincode|"
+    r"postal code|phone number|mobile number|my name|verification code)\b"
+    r"|\b(?:my|our)\s+(?:apartment|building|city|flat|house|location|street)\b"
+    r"|\b(?:flat|apartment|apt\.?|house|unit|door|building|plot)\s*(?:no\.?|number|#)?\s*[0-9]"
+    r"|\b[0-9]{1,3}[a-z]?\s+(?:[\w'-]+\s+){0,4}(?:street|road|lane|avenue|drive|marg|nagar)\b",
+    re.IGNORECASE,
+)
+
+
+@lru_cache(maxsize=1)
+def _local_privacy_model() -> Language | None:
+    try:
+        import en_core_web_sm
+
+        return en_core_web_sm.load(enable=["tok2vec", "tagger", "parser", "attribute_ruler", "ner"])
+    except (ImportError, OSError, ValueError):
+        _LOGGER.error("Local shopping privacy model is unavailable.")
+        return None
+
+
+def _possible_private_place(document: Doc) -> bool:
+    # Named and compound objects of locative phrases can identify a place even
+    # when the entity recognizer labels them as an organization or misses them.
+    for token in document:
+        if token.dep_ != "pobj" or token.lower_ in _PUBLIC_SHOPPING_REFERENCES or token.ent_type_ in {"DATE", "TIME"}:
+            continue
+        if token.pos_ == "PROPN":
+            return True
+        spatial = token.head.lower_ in _PLACE_RELATIONS or token.head.head.lower_ == "next"
+        qualified = any(child.dep_ in {"amod", "compound", "poss"} for child in token.children)
+        bare_singular = token.tag_ == "NN" and not any(child.dep_ == "det" for child in token.children)
+        governor = token.head.head
+        recipient = token.head.lower_ == "for" and (
+            governor.pos_ == "NOUN" or any(child.dep_ == "dobj" for child in governor.children)
+        )
+        if (spatial or recipient) and (qualified or bare_singular):
+            return True
+    return False
+
+
+def _possible_private_entity(document: Doc, model: Language) -> bool:
+    for entity in document.ents:
+        if entity.label_ not in _PRIVATE_ENTITIES:
+            continue
+        if entity.label_ == "PERSON" and len(entity) == 1:
+            head = entity.root.head
+            if entity.root.dep_ == "compound" and head.pos_ == "NOUN" and head.dep_ in {"dobj", "conj", "pobj"}:
+                # A brand can be tagged as a person inside a product phrase.
+                # A recipient or possessive has a different grammatical role.
+                continue
+        if entity.label_ == "PERSON" and entity.start == 0 and entity.end == 1:
+            # Capitalization can make a sentence-initial imperative look like a
+            # name. Recheck the grammatical role without forwarding that rewrite.
+            alternate = model(document.text.lower())[0]
+            if alternate.tag_ == "VB" and any(child.dep_ == "dobj" for child in alternate.children):
+                continue
+        return True
+    return False
+
+
+def project_shopping_text(text: str) -> str | None:
+    """Keep a possibly private turn local without rewriting its meaning."""
+    projected = text.strip()
+    if not (
+        0 < len(projected) <= 240
+        and any(char.isalpha() for char in projected)
+        and all(not char.isalpha() or name(char, "").startswith("LATIN") for char in projected)
+        and all(not category(char).startswith("C") or char in "\n\r\t" for char in projected)
+    ) or _PRIVATE_FORMS.search(projected):
+        return None
+    model = _local_privacy_model()
+    if model is None:
+        return None
+    document = model(projected)
+    if _possible_private_place(document) or _possible_private_entity(document, model):
+        return None
+    return projected
+
+
+def has_unresolved_clause_scope(text: str) -> bool:
+    """Flag a syntactic modifier for a second interpretation before dispatch."""
+    model = _local_privacy_model()
+    if model is None:
+        return True
+    return any(token.dep_ == "mark" and token.head.dep_ != "ccomp" for token in model(text))

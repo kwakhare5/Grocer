@@ -1,0 +1,106 @@
+"""The shopping contract preserves meaning and binds proposals to source text."""
+
+import json
+
+import httpx
+import pytest
+
+from grocer_backend.conversation_interpreter import GroqConversationInterpreter
+from grocer_backend.shared_shopping import (
+    SharedAction,
+    SharedContext,
+    SharedGroup,
+    SharedPlan,
+)
+
+
+def make_action(kind, text, *, reference=None, quantity=None, count=None):
+    return SharedAction(
+        kind=kind, source=text, query=None, target=None, target_source=reference, quantity=quantity,
+        quantity_source=count, unit="packs" if quantity is not None else None,
+        unit_source="packs" if quantity is not None else None,
+    )
+
+
+def make_plan(*actions):
+    return SharedPlan(
+        groups=[SharedGroup(actions=[action], conditions=[], dependent=False) for action in actions],
+        needs_clarification=False,
+    )
+
+
+def test_distinct_cart_effects_preserve_a_whole_list():
+    first = "Chuck two more packs of oat milk in there"
+    second = "and ditch the crackers"
+    context = SharedContext(message=f"{first}, {second}.", cart_item=None)
+    add = make_action("cart_add", first, reference="oat milk", quantity=2, count="two")
+    remove = make_action("cart_remove", second, reference="crackers")
+    assert make_plan(add, remove).independent_cart_actions(context) == (add, remove)
+
+
+def test_missing_scope_and_invented_counts_cannot_reach_cart_offers():
+    source = "Chuck two packs of oat milk in there"
+    ordinary = SharedContext(message=source, cart_item=None)
+    conditional = SharedContext(message=f"{source} if eggs are available", cart_item=None)
+    valid = make_action("cart_add", source, reference="oat milk", quantity=2, count="two")
+    wrong_count = make_action("cart_add", source, reference="oat milk", quantity=3, count="two")
+    assert make_plan(valid).independent_cart_actions(conditional) is None
+    assert make_plan(wrong_count).independent_cart_actions(ordinary) is None
+
+
+def test_evidence_does_not_classify_read_questions_by_keyword():
+    text = "Check if oat milk is available"
+    search = SharedAction(
+        kind="search", source=text, query="oat milk", target=None, target_source=None, quantity=None, unit=None,
+    )
+    assert make_plan(search).has_complete_evidence(text)
+
+
+def test_relative_count_preserves_a_hyphenated_number():
+    message = "Chuck twenty-two packs of oat milk in there"
+    context = SharedContext(message=message, cart_item=None)
+    accurate = make_action("cart_add", message, reference="oat milk", quantity=22, count="twenty-two")
+    isolated_suffix = make_action("cart_add", message, reference="oat milk", quantity=2, count="two")
+    assert make_plan(accurate).independent_cart_actions(context) == (accurate,)
+    assert make_plan(isolated_suffix).independent_cart_actions(context) is None
+
+
+@pytest.mark.parametrize("count", ["2.5", "-2", "2/3"])
+def test_non_integer_quantity_is_not_a_pack_count(count):
+    message = f"Chuck {count} packs of oat milk in there"
+    context = SharedContext(message=message, cart_item=None)
+    coerced = make_action("cart_add", message, reference="oat milk", quantity=2, count="2")
+    assert make_plan(coerced).independent_cart_actions(context) is None
+
+
+def test_alternate_units_cannot_be_invented_as_packs():
+    message = "Chuck two cartons of oat milk in there"
+    context = SharedContext(message=message, cart_item=None)
+    cartons = make_action("cart_add", message, reference="oat milk", quantity=2, count="two")
+    invented = cartons.model_copy(update={"unit_source": "cartons"})
+    assert make_plan(cartons).independent_cart_actions(context) is None
+    assert make_plan(invented).independent_cart_actions(context) is None
+
+
+def test_number_inside_product_name_is_not_a_requested_quantity():
+    message = "Add packs of Seven Up"
+    context = SharedContext(message=message, cart_item=None)
+    proposal = make_action("cart_add", message, reference="Seven Up", quantity=7, count="Seven")
+    assert make_plan(proposal).independent_cart_actions(context) is None
+
+
+@pytest.mark.asyncio
+async def test_adapter_preserves_cleared_wording_and_withholds_private_context():
+    # A provider outage reveals the outgoing body without simulating model decisions.
+    seen = []
+
+    def unavailable(request):
+        seen.append(json.loads(json.loads(request.content)["messages"][-1]["content"]))
+        return httpx.Response(503)
+
+    adapter = GroqConversationInterpreter("synthetic-key", httpx.MockTransport(unavailable))
+    public = "Could you snag two packs of crunchy crackers?"
+    private = "Send the cart to 42 Sample Road."
+    for message in (public, private):
+        assert await adapter.interpret_shopping(SharedContext(message=message, cart_item=None)) is None
+    assert seen == [{"message": public, "cart_item": None}]

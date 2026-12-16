@@ -12,6 +12,8 @@ Any Swiggy Instamart shopper can build, pay for, and track an order in everyday 
 
 The first release handles typed English, typos, brands, shorthand, corrections, and references to previous replies. For voice notes and photos, ask for the detail in text. Proactive alerts, savings tips, personalization, Hinglish, and media interpretation are deferred. Cancellation, coupons, or other actions outside the approved scope or an account's verified capabilities get an honest unsupported reply.
 
+The landing page makes Connect the primary action, explains the handoff briefly, and links to Privacy and Proof. Show useful loading and failure states and let shoppers retry. On narrow screens, place the form before the decorative phone illustration. Keep the illustration outside the accessibility tree and support keyboard focus and reduced motion. The shared styles in `web/connect.css` own the visual tokens. Add the animated shopping demo after the complete shopper journey is verified.
+
 ## Shopping UX
 
 Use buttons for short choices and accept clear everyday text for routine choices. Connect may populate its own token. Never require shoppers to type a code, numbered choice, keyword, or structured address.

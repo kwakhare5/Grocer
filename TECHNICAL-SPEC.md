@@ -8,6 +8,8 @@ Use one FastAPI backend, one PostgreSQL-backed work queue and state store, and t
 
 Verify webhook signatures and configured sender identity. Durably deduplicate before acknowledgement. Recover pending work on wake. Bind button actions to shopper, account generation, action, target and expiry. OAuth ownership, callbacks and buttons bypass interpretation. Refresh tokens before asking the shopper to reconnect. Preserve queued intent, then revalidate state and consent before resuming.
 
+The Connect landing hands off to WhatsApp. WhatsApp sends signed events to [FastAPI](grocer_backend/app.py), which records work in PostgreSQL. [Scheduled recovery](grocer_backend/scheduled_recovery.py) wakes the worker. The worker calls Groq for interpretation and Swiggy for verified facts and permitted effects, then queues the reply for WhatsApp. [Cart validation](grocer_backend/cart.py), [product binding](grocer_backend/product_binding.py), and [checkout approval](grocer_backend/checkout_approval.py) own their respective checks. Preserve preview configuration and applied SQL for rollback until cutover.
+
 ## Conversation
 
 ### Model freedom and application controls

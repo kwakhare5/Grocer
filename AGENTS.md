@@ -34,6 +34,7 @@ Global rules: read C:\Users\kwakh\.agents\AGENTS.md first. This file adds projec
 - Security and privacy rules: 24h data minimization. Website stores no phone number; bot sends Swiggy login link only after number messages `connect <code>`.
 
 ## 4. UI rules (only for projects with a UI)
+- Follow the landing requirements in PRD-REDESIGN.md and the shared styles in web/connect.css.
 - No inline styles.
 - Handle loading, empty and error states for every async call.
 
@@ -60,7 +61,9 @@ Global rules: read C:\Users\kwakh\.agents\AGENTS.md first. This file adds projec
 - Historic tags `legacy-main-2026-10-28` and `legacy-codex-2026-10-28`.
 
 ## 10. Doc map
-- `STATUS.md`: The single source of current truth.
-- PRD-REDESIGN.md: product target requirements.
-- `JOURNAL.md`: Append-only historical log.
-- `docs/adr/`: Architecture decision records.
+- `README.md` explains setup and links to the working docs.
+- `PRD-REDESIGN.md` defines product requirements.
+- `TECHNICAL-SPEC.md` defines the architecture and safety rules.
+- `BUILD-TICKETS.md` defines work order and acceptance.
+- `STATUS.md` records current evidence and release gaps.
+- `.scratch/HANDOFF.md` carries context between chats.

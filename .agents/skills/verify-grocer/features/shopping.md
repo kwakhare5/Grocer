@@ -1,0 +1,23 @@
+# Find products, change the cart and read the bill
+
+A shopper can request catalog results and the full bill together, or confirm an exact change and get the verified final bill.
+
+## Sub-features
+
+- `shopping-reads`: Search and show the current bill together.
+- `shopping-batch`: Confirm one update for multiple exact packs.
+- `shopping-uncertain`: Reject stale context, unclear counts and conflicting scopes without a write.
+
+## How to get to it (user POV)
+
+Connect in WhatsApp and select a saved address. Ask for a product and what you owe. Request a cart change; if there is a current confirmation, tap it to apply the shown change.
+
+## Driving it with the signed HTTP harness
+
+Preconditions: Doctor passes; the shopping fixture supplies a confirmed saved address and exact catalog/cart packs.
+
+- Run `python .agents/skills/verify-grocer/scripts/verify-local.py drive shopping`. Check the normal signed catalog entry point and its exact pack selection. Confirm one typed mixed read produces the exact provider search and a same-turn bill. A two-item quantity change must have no write until the tap, then one provider update with exact pack IDs and quantities and one reconciled final bill. Negated, stale and unclear edits must not write.
+
+## Gotchas
+
+The scripted model can intentionally return a misleading plan; the case must check Python's decision, not only that Groq parsed. The verifier exercises both default app routing and cases that explicitly select the shared lane; fixed provider responses are not live provider proof. Real-provider verification is read-only and cannot prove a real cart write.

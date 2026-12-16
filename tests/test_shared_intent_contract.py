@@ -11,7 +11,9 @@ from grocer_backend.shared_shopping import (
     SharedContext,
     SharedGroup,
     SharedPlan,
+    ShoppingRequest,
 )
+from grocer_backend.shopping_projection import ShoppingIssue
 
 
 def make_action(kind, text, *, reference=None, quantity=None, count=None):
@@ -104,8 +106,12 @@ async def test_adapter_preserves_cleared_wording_and_withholds_private_context(p
 
     adapter = GroqConversationInterpreter("synthetic-key", httpx.MockTransport(unavailable))
     private = "Send the cart to 42 Sample Road."
-    for message in (public, private):
-        assert await adapter.interpret_shopping(SharedContext(message=message, cart_item=None)) is None
+    assert await adapter.interpret_shopping(
+        SharedContext(message=public, cart_item=None)
+    ) is ShoppingIssue.UNAVAILABLE
+    assert await adapter.interpret_shopping(
+        SharedContext(message=private, cart_item=None)
+    ) is ShoppingIssue.PRIVATE
     assert seen == [{"message": public, "cart_item": None}]
 
 
@@ -128,7 +134,7 @@ async def test_adapter_turns_a_short_shopping_list_into_grounded_actions(pack_un
     adapter = GroqConversationInterpreter("synthetic-key", httpx.MockTransport(complete))
     context = SharedContext(message=message, cart_item=None)
     plan = await adapter.interpret_shopping(context)
-    assert plan is not None
+    assert isinstance(plan, SharedPlan)
     actions = plan.independent_cart_actions(context)
     assert actions is not None
     assert [(action.kind, action.target_source, action.quantity) for action in actions] == [
@@ -149,6 +155,32 @@ def test_ignored_clause_cannot_authorize_cart_offer():
     assert plan.independent_cart_actions(context) is None
 
 
+@pytest.mark.parametrize("extra", [
+    {"item": "milk"},
+    {"reference": True},
+    {"count": "two", "unit": "packs"},
+    {"unit": "packs"},
+])
+def test_clear_proposal_rejects_pack_arguments(extra):
+    with pytest.raises(ValueError):
+        ShoppingRequest(kind="cart_clear", source="Empty the whole cart.", **extra).to_group()
+
+
+def test_clear_proposal_requires_standalone_exact_evidence():
+    source = "Empty the whole cart."
+    action = make_action("cart_clear", source)
+    plan = make_plan(action)
+    assert plan.independent_cart_actions(SharedContext(message=source, cart_item=None)) == (action,)
+    mixed = make_plan(action, make_action("cart_read", "Show my bill."))
+    assert mixed.independent_cart_actions(
+        SharedContext(message=source + " Show my bill.", cart_item=None)
+    ) is None
+    group = ShoppingRequest(kind="cart_clear", source=source, linked=True).to_group()
+    assert SharedPlan(groups=[group], needs_clarification=False).independent_cart_actions(
+        SharedContext(message=source, cart_item=None)
+    ) is None
+
+
 @pytest.mark.asyncio
 async def test_adapter_rejects_numeric_reference_flag():
     message = "Add two packs of milk"
@@ -162,4 +194,6 @@ async def test_adapter_rejects_numeric_reference_flag():
         }}]})
 
     adapter = GroqConversationInterpreter("synthetic-key", httpx.MockTransport(complete))
-    assert await adapter.interpret_shopping(SharedContext(message=message, cart_item="cart_item")) is None
+    assert await adapter.interpret_shopping(
+        SharedContext(message=message, cart_item="cart_item")
+    ) is ShoppingIssue.UNAVAILABLE

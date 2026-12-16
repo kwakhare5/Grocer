@@ -61,6 +61,7 @@ class Settings:
     preview_shopping_enabled: bool = False
     preview_shopper_number: str = field(default="", repr=False)
     preview_groq_enabled: bool = False
+    preview_shared_shopping_enabled: bool = False
     groq_api_key: str = field(default="", repr=False)
     recovery: QStashRecovery | None = None
     preview_writes_until: datetime | None = None
@@ -92,6 +93,8 @@ class Settings:
             raise ValueError("Preview shopping requires a Meta test sender, verified DB TLS, and one tester.")
         if self.preview_groq_enabled and (not self.preview_shopping_enabled or not self.groq_api_key):
             raise ValueError("Preview Groq needs the existing shopping preview and a Groq key.")
+        if self.preview_shared_shopping_enabled and not self.preview_groq_enabled:
+            raise ValueError("Typed preview shopping needs the configured Groq adapter.")
 
 
 class StrictModel(BaseModel):
@@ -207,15 +210,20 @@ def create_app(
     cart_writes_enabled: bool = False,
     address_writes_enabled: bool = False,
     checkout_simulation: bool = False,
-    shared_shopping_enabled: bool = False,
+    shared_shopping_enabled: bool | None = None,
 ) -> FastAPI:
-    if shared_shopping_enabled and (
-        pool is None or settings.preview_shopping_enabled or checkout_simulation or not all(
-            isinstance(transport, httpx.MockTransport)
-            for transport in (token_transport, address_transport, groq_transport, whatsapp_transport)
-        )
+    isolated_shopping = pool is not None and all(
+        isinstance(transport, httpx.MockTransport)
+        for transport in (token_transport, address_transport, groq_transport, whatsapp_transport)
+    )
+    if shared_shopping_enabled is True and (
+        not isolated_shopping or settings.preview_shopping_enabled or checkout_simulation
     ):
-        raise ValueError('Shared shopping qualification needs isolated HTTP transports.')
+        raise ValueError("Explicit shared shopping qualification needs isolated HTTP transports.")
+    if shared_shopping_enabled is None:
+        shared_shopping_enabled = settings.preview_shared_shopping_enabled or (
+            isolated_shopping and not settings.preview_shopping_enabled and not checkout_simulation
+        )
     encryption = Fernet(settings.token_encryption_key.encode()) if settings.token_encryption_key else None
 
     def make_callback(db: asyncpg.Pool | None) -> SwiggyCallback | None:
@@ -434,6 +442,7 @@ def create_from_env() -> FastAPI:
             preview_shopping_enabled=os.environ.get("GROCER_PREVIEW_SHOPPING_ENABLED") == "true",
             preview_shopper_number=os.environ.get("GROCER_PREVIEW_SHOPPER_NUMBER", "").removeprefix("+"),
             preview_groq_enabled=os.environ.get("GROCER_PREVIEW_GROQ_ENABLED") == "true",
+            preview_shared_shopping_enabled=os.environ.get("GROCER_PREVIEW_SHARED_SHOPPING") == "true",
             groq_api_key=os.environ.get("GROQ_API_KEY", ""),
             recovery=QStashRecovery(*recovery) if any(recovery) else None,
             preview_writes_until=datetime.fromisoformat(deadline) if deadline else None,

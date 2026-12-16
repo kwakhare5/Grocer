@@ -5,16 +5,18 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+SHOPPING_MESSAGE_LIMIT = 240
+
 
 class _Strict(BaseModel):
     model_config = ConfigDict(strict=True, extra="forbid", hide_input_in_errors=True)
 
 
-_CART_EFFECTS = {"cart_set", "cart_add", "cart_remove"}
+_NAMED_CART_EFFECTS = {"cart_set", "cart_add", "cart_remove"}
 
 
 class SharedAction(_Strict):
-    kind: Literal["search", "cart_read", "cart_set", "cart_add", "cart_remove", "unresolved", "ignore"]
+    kind: Literal["search", "cart_read", "cart_set", "cart_add", "cart_remove", "cart_clear", "unresolved", "ignore"]
     source: str = Field(min_length=1, max_length=240)
     query: str | None = Field(max_length=80)
     target: Literal["cart_item"] | None
@@ -36,7 +38,16 @@ class SharedAction(_Strict):
         return bool(self.query and self.query == self.query.strip() and _verbatim_evidence(self.query, self.source))
 
     def has_cart_evidence(self, context: "SharedContext") -> bool:
-        if (self.kind not in _CART_EFFECTS or self.polarity != "affirmative" or self.query is not None
+        if self.kind == "cart_clear":
+            return (
+                self.polarity == "affirmative"
+                and self.source == context.message.strip()
+                and all(value is None for value in (
+                    self.query, self.target, self.target_source, self.quantity,
+                    self.unit, self.quantity_source, self.unit_source,
+                ))
+            )
+        if (self.kind not in _NAMED_CART_EFFECTS or self.polarity != "affirmative" or self.query is not None
                 or not self.target_source or self.target_source != self.target_source.strip()
                 or not _verbatim_evidence(self.target_source, self.source)
                 or (self.target == "cart_item" and context.cart_item is None)):
@@ -122,14 +133,14 @@ class SharedPlan(_Strict):
 
 
 class SharedContext(_Strict):
-    message: str = Field(min_length=1, max_length=240)
+    message: str = Field(min_length=1, max_length=SHOPPING_MESSAGE_LIMIT)
     cart_item: Literal["cart_item"] | None
 
 
 class ShoppingRequest(_Strict):
     """One short model proposal; Python derives quantities and never trusts it as consent."""
 
-    kind: Literal["search", "cart_read", "cart_set", "cart_add", "cart_remove", "unresolved", "ignore"]
+    kind: Literal["search", "cart_read", "cart_set", "cart_add", "cart_remove", "cart_clear", "unresolved", "ignore"]
     source: str = Field(min_length=1, max_length=240)
     item: str | None = Field(default=None, min_length=1, max_length=80)
     count: str | None = Field(default=None, min_length=1, max_length=24)
@@ -139,10 +150,10 @@ class ShoppingRequest(_Strict):
     linked: bool = False
 
     def to_group(self) -> SharedGroup:
-        cart_change = self.kind in _CART_EFFECTS
-        if not cart_change and (self.count is not None or self.unit is not None or self.reference):
+        named_cart_change = self.kind in _NAMED_CART_EFFECTS
+        if not named_cart_change and (self.count is not None or self.unit is not None or self.reference):
             raise ValueError("non-cart request has cart arguments")
-        if self.item is not None and not (cart_change or self.kind == "search"):
+        if self.item is not None and not (named_cart_change or self.kind == "search"):
             raise ValueError("request does not take an item")
         if (self.count is None) != (self.unit is None):
             raise ValueError("a count must have a pack unit")
@@ -153,7 +164,7 @@ class ShoppingRequest(_Strict):
             raise ValueError("count is not a whole number")
         action = SharedAction(
             kind=self.kind, source=self.source, query=self.item if self.kind == "search" else None,
-            target="cart_item" if self.reference else None, target_source=self.item if cart_change else None,
+            target="cart_item" if self.reference else None, target_source=self.item if named_cart_change else None,
             quantity=quantity, quantity_source=self.count, unit="packs" if self.unit else None, unit_source=self.unit,
         )
         return SharedGroup(actions=[action], conditions=self.conditions, dependent=bool(self.linked or self.conditions))
@@ -176,7 +187,10 @@ SHARED_GUIDANCE = (
     "including connectors, prohibitions and conditions. Use search for a product/availability lookup, cart_read for "
     "a cart or bill question, cart_add for a delta, cart_set for a final quantity, cart_remove for removal, "
     "ignore for an explicitly prohibited effect, and unresolved if unclear or unsupported. "
-    "For search or a cart change copy the product or reference into item. Set reference:true for a contextual "
+    "Use cart_clear only for a standalone, explicit request to empty the whole cart, not a question, "
+    "a prohibition, a conditional request, or removal of individual items. Copy the complete message as source "
+    "for cart_clear and omit item, count, unit, and reference. "
+    "For search or a change to an individual pack copy the product or reference into item. Set reference:true for a contextual "
     "reference to the previously shown pack, never a named product. For a specified pack quantity copy the number "
     "words or digits into count as text, and the stated pack or packs into unit. Do not infer quantities or units. "
     "Copy stated prerequisites or limits into conditions (a list of exact strings); set linked:true if an action "

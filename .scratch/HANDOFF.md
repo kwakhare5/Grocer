@@ -1,13 +1,9 @@
-# Grocer local main handoff
+# Grocer deletion-first handoff
 
-Work in `D:/Grocer` on local `main`. Start with [STATUS.md](../STATUS.md), [SPEC.md](../SPEC.md), and [BUILD-TICKETS.md](../BUILD-TICKETS.md).
+The attached worktree is `C:/Users/kwakh/.codex/worktrees/grocer-deletion-first/Grocer` on `codex/grocer-deletion-first`, based on local main `d7494f5`. Do not touch `D:/Grocer` or its original staged deletion. Swiggy's unused index is deleted here; the full reference and migrations stay. No push, PR, merge, deployment or real writes authorized.
 
-The shared worker screens private text locally and asks Groq for a compact list of requests. Python builds and verifies the execution plan. The signed local list case proves one combined cart update and one final bill; the shared path is qualification-only. Checkout stays locked.
+Read [STATUS.md](../STATUS.md) for candidate and provider evidence. The preview factory leaves typed shopping off unless `GROCER_PREVIEW_SHARED_SHOPPING` is explicitly enabled with preview Groq; do not set it on the hosted preview. The catalog/bill and cart candidate is exercised through signed local WhatsApp requests. Restore no retired reference or route just to make a fixture pass.
 
-Use the maintained [verify-grocer skill](../.agents/skills/verify-grocer/SKILL.md) and its verifier, not the retired scratch script. [HOLDOUT.md](HOLDOUT.md) is historical wording, not a fresh corpus. Use fresh examples for cases that have informed the implementation, and keep credentials out of output. The disposable PostgreSQL container is `grocer-g3-postgres` on loopback, database `grocer_connect_test`.
+The [verifier](../.agents/skills/verify-grocer/SKILL.md) describes launch, doctor, drive, evidence and cleanup. Do not run multiple signed test processes against one database: per-shopper advisory locks are database-wide, even with isolated fixture schemas. Use a disposable loopback PostgreSQL database only. Never copy release credentials into this worktree.
 
-The former worktree drafts and local evidence are archived in `.scratch/consolidation-archive`. The previous implementation and both redesign histories are reachable in Git. A push or deployment needs separate approval.
-
-Resume at the G3 gate shown in [STATUS.md](../STATUS.md). Preserve the staged removal of `docs/swiggy-mcp/llms.txt`; the full reference is still used. Keep older routes until replacement parity. Live qualification uses the approved account and an existing saved address chosen in local state only. The verifier refuses non-read Swiggy calls, paces Groq requests at 35 seconds, and does not send to Meta.
-
-Obsolete generated scratch files were removed after the verifier moved. Existing rollback and worktree archives, the parked patch, and historical proof were retained.
+Replay fixed the local privacy false positive, but correction and conditional latency remain unqualified. After the prompt change the Groq-only correction run scored 0/3; the frozen cases now replay with `--model-only --corrections`. Final local result: 369 passed; mapped verifier: 37 passed. Block cutover: exact catalog follow-up/conditional add, general mixed private/public handling, and the remaining account/recovery migration still need parity. No live Meta, account writes or checkout checks were run.

@@ -20,7 +20,7 @@ from grocer_backend.shared_shopping import (
     ShoppingRequests,
 )
 from grocer_backend.shopper_language import public_text
-from grocer_backend.shopping_projection import project_shopping_text
+from grocer_backend.shopping_projection import ShoppingIssue, project_shopping_text
 
 GROQ_COMPLETIONS = "https://api.groq.com/openai/v1/chat/completions"
 GROQ_MODEL = "openai/gpt-oss-120b"
@@ -121,13 +121,16 @@ class GroqConversationInterpreter:
             return None
         return plan
 
-    async def interpret_shopping(self, context: SharedContext, *, verify_cart_request: bool = False) -> SharedPlan | None:
-        if not self._key or self._key in context.message:
-            return None
+    async def interpret_shopping(
+        self, context: SharedContext, *, verify_cart_request: bool = False,
+    ) -> SharedPlan | ShoppingIssue:
+        if not self._key:
+            return ShoppingIssue.UNAVAILABLE
+        if self._key in context.message or _PRIVATE_INPUT.search(context.message) or _PRIVATE_DETAIL.search(context.message):
+            return ShoppingIssue.PRIVATE
         message = project_shopping_text(context.message)
-        if (message is None or message != context.message.strip()
-                or _PRIVATE_INPUT.search(message) or _PRIVATE_DETAIL.search(message)):
-            return None
+        if isinstance(message, ShoppingIssue):
+            return message
         projected = SharedContext(message=message, cart_item=context.cart_item)
         guidance = CART_REQUEST_GUIDANCE if verify_cart_request else SHARED_GUIDANCE
         try:
@@ -135,9 +138,11 @@ class GroqConversationInterpreter:
                 projected.model_dump_json(), guidance,
                 reasoning_effort="high", max_completion_tokens=3072,
             )
-            return ShoppingRequests.model_validate_json(content).to_plan() if content is not None else None
+            if content is None:
+                return ShoppingIssue.UNAVAILABLE
+            return ShoppingRequests.model_validate_json(content).to_plan()
         except (httpx.HTTPError, TimeoutError, ValueError):
-            return None
+            return ShoppingIssue.UNAVAILABLE
 
     async def _complete(
         self, sanitized_text: str, guidance: str, plan: type[BaseModel] | None = None,

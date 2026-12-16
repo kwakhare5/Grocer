@@ -21,6 +21,7 @@ class SharedShopper(CartButtons):
         self.cart_check = None
         self.cart_check_inputs = []
         self.fee = 5
+        self.existing_milk_price = 60
         self.writes = []
         self.reject_next_reply = False
 
@@ -37,6 +38,14 @@ class SharedShopper(CartButtons):
                 data["billBreakdown"]["toPay"]["value"] = str(int(data["cartTotalAmount"]) + self.fee)
             return httpx.Response(200, json=envelope)
         return response
+
+    def search_products(self, args):
+        response = super().search_products(args)
+        data = response.json()
+        products = data["result"]["structuredContent"]["data"]["products"]
+        if args["query"].lower() == "milk":
+            products[0]["variations"][0]["price"]["offerPrice"] = self.existing_milk_price
+        return httpx.Response(200, json=data)
 
     async def handle_async_request(self, request):
         if self.reject_next_reply:
@@ -72,7 +81,11 @@ def action(kind, source, *, item=None, reference=False, count=None, unit=None):
     return evidence
 
 
-READS = SharedShopper()
+class DefaultShopper(SharedShopper):
+    shared_shopping_enabled = None
+
+
+READS = DefaultShopper()
 
 
 @pytest.mark.asyncio
@@ -103,7 +116,7 @@ BATCH = SharedShopper()
 async def test_one_approved_cart_list_replaces_two_exact_packs_and_returns_one_bill(local_app):
     chat = await connect(local_app[0], BATCH)
     await chat("Use my home today")
-    BATCH.items.append({"spinId": "spin-eggs", "skuId": "eggs", "quantity": 1})
+    BATCH.items.append({"spinId": "spin-eggs-6", "skuId": "eggs-6", "quantity": 1})
     add = "Add two more packs of milk"
     replace = "and make eggs three packs"
     bill_request = "and show my bill."
@@ -121,7 +134,7 @@ async def test_one_approved_cart_list_replaces_two_exact_packs_and_returns_one_b
     assert bill.count("Full total:") == 1 and "Full total: ₹365" in bill
     assert BATCH.writes == [{"selectedAddressId": "home-id", "items": [
         {"spinId": "spin-milk-1", "skuId": "milk-1", "quantity": 3},
-        {"spinId": "spin-eggs", "skuId": "eggs", "quantity": 3},
+        {"spinId": "spin-eggs-6", "skuId": "eggs-6", "quantity": 3},
     ]}]
 
 
@@ -356,7 +369,7 @@ async def test_unaccepted_ambiguous_and_stale_cart_exposures_cannot_authorize_a_
     assert "which pack" in await propose()
     assert STALE.inputs[-1]["cart_item"] is None and not STALE.button
 
-    STALE.items.append({"spinId": "spin-eggs", "skuId": "eggs", "quantity": 1})
+    STALE.items.append({"spinId": "spin-eggs-6", "skuId": "eggs-6", "quantity": 1})
     STALE.actions = [action("cart_read", view)]
     await chat(view)
     assert "which pack" in await propose()
@@ -377,3 +390,83 @@ async def test_unaccepted_ambiguous_and_stale_cart_exposures_cannot_authorize_a_
     assert "bill changed" in await chat("", code)
     assert "isn’t current" in await chat("", code)
     assert not STALE.writes
+
+
+PRICE_CHANGE = DefaultShopper()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("local_app", [(exchange, PRICE_CHANGE)], indirect=True)
+async def test_existing_pack_price_is_rechecked_at_cart_approval(local_app):
+    shopper = PRICE_CHANGE
+    chat = await connect(local_app[0], shopper)
+    await chat("Use my home today")
+    shopper.actions = [action("cart_add", "Add two packs of milk", item="milk", unit="packs", count="two")]
+    shopper.cart_check = shopper.actions
+    assert "₹60 per pack" in await chat("Add two packs of milk")
+    button = shopper.button
+    assert button
+    shopper.existing_milk_price = 61
+    assert "pack or price changed" in await chat("", button)
+    assert shopper.writes == []
+
+
+READ_ONLY = DefaultShopper()
+READ_ONLY.cart_writes_enabled = False
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("local_app", [(exchange, READ_ONLY)], indirect=True)
+async def test_read_only_worker_keeps_the_bill_requested_with_an_edit(local_app):
+    chat = await connect(local_app[0], READ_ONLY)
+    await chat("Use my home today")
+    READ_ONLY.actions = [
+        action("cart_add", "Add two packs of milk", item="milk", unit="packs", count="two"),
+        action("cart_read", "and show my bill"),
+    ]
+    READ_ONLY.cart_check = READ_ONLY.actions
+    reply = await chat("Add two packs of milk and show my bill")
+    assert "Full total: ₹65" in reply and "To change it, open Swiggy" in reply
+    assert READ_ONLY.cart_calls == ["get_cart"] and READ_ONLY.writes == []
+
+
+CORRECTION = DefaultShopper()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("local_app", [(exchange, CORRECTION)], indirect=True)
+async def test_only_the_corrected_final_quantity_is_offered_and_applied(local_app):
+    chat = await connect(local_app[0], CORRECTION)
+    await chat("Use my home today")
+    request = "Add two more packs of milk. Actually, set the milk to four packs altogether."
+    CORRECTION.actions = [action("cart_set", request, item="milk", unit="packs", count="four")]
+    CORRECTION.cart_check = CORRECTION.actions
+    assert "1 → 4 packs" in await chat(request)
+    assert not CORRECTION.writes
+    assert "Full total: ₹245" in await chat("", CORRECTION.button)
+    assert CORRECTION.writes == [{"selectedAddressId": "home-id", "items": [
+        {"spinId": "spin-milk-1", "skuId": "milk-1", "quantity": 4},
+    ]}]
+
+
+PENDING_CATALOG = DefaultShopper()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("local_app", [(exchange, PENDING_CATALOG)], indirect=True)
+async def test_several_searches_resume_after_a_single_address_choice(local_app):
+    shopper = PENDING_CATALOG
+    chat = await connect(local_app[0], shopper)
+    request = "Look for milk and see if there are eggs."
+    shopper.actions = [
+        action("search", "Look for milk", item="milk"),
+        action("search", "and see if there are eggs.", item="eggs"),
+    ]
+    shopper.cart_check = shopper.actions
+    prompt = await chat(request)
+    assert "1. Home" in prompt and "2. Work" in prompt
+    assert not shopper.search_calls
+    result = await chat("1")
+    assert "Milk" in result and "Eggs" in result
+    assert shopper.search_calls == [("home-id", "milk"), ("home-id", "eggs")]
+    assert shopper.inputs == [{"message": request, "cart_item": None}]

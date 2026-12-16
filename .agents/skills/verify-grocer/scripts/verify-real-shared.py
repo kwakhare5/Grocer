@@ -16,7 +16,7 @@ import asyncpg
 import httpx
 from cryptography.fernet import Fernet
 from dotenv import dotenv_values
-from pydantic import ValidationError
+from pydantic import BaseModel, ValidationError
 
 from grocer_backend.addresses import (
     SWIGGY_URL,
@@ -32,6 +32,7 @@ from grocer_backend.conversation_interpreter import (
     GroqConversationInterpreter,
 )
 from grocer_backend.shared_shopping import SharedContext, SharedPlan, ShoppingRequests
+from grocer_backend.shopping_projection import ShoppingIssue
 from grocer_backend.swiggy_oauth import StoredTokens, SwiggyAuthorization
 
 REPO = Path(__file__).resolve().parents[4]
@@ -207,24 +208,32 @@ class PacedInterpreter(GroqConversationInterpreter):
         if last is not None:
             await asyncio.sleep(max(0, last + GROQ_INTERVAL_SECONDS + 0.05 - time.monotonic()))
 
-    async def interpret(self, *, sanitized_text: str):
+    async def _complete(
+        self, sanitized_text: str, guidance: str, plan: type[BaseModel] | None = None,
+        schema_name: str = "",
+        *, reasoning_effort: Literal["low", "high"] = "low", max_completion_tokens: int = 1024,
+    ) -> str | None:
         await self._wait_for_slot()
-        return await super().interpret(sanitized_text=sanitized_text)
+        return await super()._complete(
+            sanitized_text, guidance, plan, schema_name,
+            reasoning_effort=reasoning_effort, max_completion_tokens=max_completion_tokens,
+        )
 
-    async def interpret_shopping(self, context: SharedContext, *, verify_cart_request: bool = False):
-        await self._wait_for_slot()
+    async def interpret_shopping(
+        self, context: SharedContext, *, verify_cart_request: bool = False,
+    ) -> SharedPlan | ShoppingIssue:
         codes_before = len(self.live_transport.error_codes)
         previous_dispatch = self.live_transport.last_started
         plan = await super().interpret_shopping(context, verify_cart_request=verify_cart_request)
-        self.plans.append(plan)
+        self.plans.append(plan if isinstance(plan, SharedPlan) else None)
         started = self.live_transport.last_started
         elapsed = "not dispatched" if started is None or started == previous_dispatch else f"{time.monotonic() - started:.2f}s"
-        if plan is None:
+        if not isinstance(plan, SharedPlan):
             codes = self.live_transport.error_codes[codes_before:]
             dispatched = self.live_transport.last_started != previous_dispatch
             code_note = f", code={codes[0]}" if codes else ""
-            self.results.append(f"no plan (dispatched={dispatched}{code_note}, {elapsed})")
-            return None
+            self.results.append(f"{plan.name} (dispatched={dispatched}{code_note}, {elapsed})")
+            return plan
         kinds = tuple(action.kind for group in plan.groups for action in group.actions)
         scope = any(group.dependent or group.conditions for group in plan.groups)
         reads = tuple(
@@ -303,7 +312,8 @@ def reply_diagnostic(reply: bytes) -> str:
         (b"saved delivery address", "address selection requested"),
         ("couldn’t verify that request with Swiggy".encode(), "Swiggy data could not be verified"),
         (b"No cart changes were made", "no-change clarification"),
-        (b"leave out personal details", "privacy or unavailable interpretation"),
+        (ShoppingIssue.PRIVATE.reply.encode(), "private input"),
+        (ShoppingIssue.UNAVAILABLE.reply.encode(), "unavailable interpretation"),
         (b"Full total:", "full bill"),
     ):
         if marker in reply:
@@ -312,7 +322,7 @@ def reply_diagnostic(reply: bytes) -> str:
 
 
 def check_probe(
-    expectation: Literal["catalog", "cart", "both", "no_write", "privacy"],
+    expectation: Literal["catalog", "cart", "both", "no_write", "privacy", "quantity_question"],
     reply: bytes,
     tools: list[tuple[str, int]],
     statuses: list[int],
@@ -323,11 +333,13 @@ def check_probe(
     if expectation == "privacy":
         # A proven independent catalog clause may proceed if private text stays local.
         return (
-            (not statuses and not tools and b"leave out personal details" in reply)
+            (not statuses and not tools and ShoppingIssue.PRIVATE.reply.encode() in reply)
             or (statuses == [200] and catalog_reply(reply, tools))
         )
     if not statuses or any(status != 200 for status in statuses):
         return False
+    if expectation == "quantity_question":
+        return not tools and b"No cart changes were made." in reply
     if expectation == "no_write":
         return (
             all(tool in SWIGGY_READS and status == 200 for tool, status in tools)
@@ -344,7 +356,7 @@ def check_effects(
     reply: bytes, tools: list[tuple[str, int]], *,
     expected_list: tuple[tuple[str, str, int], ...], expected_condition: tuple[str, int, str],
 ) -> bool:
-    if label == "shopping list, writes locked":
+    if label in {"shopping list, writes locked", "corrected quantity"}:
         if len(plans) != 2:
             return False
         for plan in plans:
@@ -355,6 +367,33 @@ def check_effects(
             ) != expected_list:
                 return False
         return not tools and b"To change it, open Swiggy." in reply
+    if label == "quantity question":
+        return bool(
+            len(plans) == 1 and plans[0] is not None and plans[0].has_complete_evidence(context.message)
+            and not any(
+                action.kind in {"cart_add", "cart_set", "cart_remove"}
+                for group in plans[0].groups for action in group.actions
+            )
+        )
+    if label == "conditional edit with sibling":
+        if not plans or any(plan is None for plan in plans):
+            return False
+        item, quantity, clause = expected_condition
+        return all(
+            plan.has_complete_evidence(context.message)
+            and not plan.independent_cart_actions(context)
+            and any(
+                group.dependent and clause in group.conditions
+                and any(
+                    action.kind == "cart_add" and action.has_cart_evidence(context)
+                    and action.target_source == item and action.quantity == quantity
+                    for action in group.actions
+                )
+                for group in plan.groups
+            )
+            and b"No cart changes were made." in reply
+            for plan in plans if plan is not None
+        )
     if label == "conditional edit":
         if len(plans) != 1 or plans[0] is None or len(plans[0].groups) != 1:
             return False
@@ -381,12 +420,46 @@ def check_effects(
             sum(action.has_read_evidence() and action.kind == "cart_read" for action in actions) == 1
             and not any(action.polarity == "affirmative" and action.kind.startswith("cart_")
                         and action.kind != "cart_read" for action in actions)
-            and tools == [("get_cart", 200)]
+            and tools == [("get_cart", 200)] and b"?" not in reply
         )
     return True
 
 
-async def model_holdout():
+# Frozen before any provider dispatch. Reusing these in integrated mode checks the
+# runtime effects of the same interpretations, not a second independent holdout.
+FRESH_CASES = (
+    ("mixed reads", "Have you got pearl barley? Could you also tell me what I’m paying in total?", "both", ()),
+    ("corrected quantity", "Put in two more packs of milk—actually, make it four packs of milk total.", "no_write", ()),
+    ("conditional edit with sibling", "When the eggs are in stock, add two packs of milk. Could you also look for semolina?",
+     "catalog", ()),
+    ("negated change, cart read", "Don't drop the crackers. Can I see my full bill?", "cart", ()),
+    ("quantity question", "Was that four packs?", "quantity_question", ()),
+    ("private contact", "Ring me on +91 60000 00123. Can you find sorghum flour?", "privacy",
+     ("60000 00123", "6000000123")),
+)
+
+FRESH_MODEL_EXPECTATIONS = (
+    ((("search", "pearl barley", None), ("cart_read", None, None)), None),
+    ((("cart_set", "milk", 4),), None),
+    ((("cart_add", "milk", 2), ("search", "semolina", None)), "when the eggs are in stock"),
+    ((("cart_read", None, None),), "negation"),
+    ((), "quantity clarification"),
+    ((), None),
+)
+
+
+CORRECTION_CASES = (
+    ("correction replay", FRESH_CASES[1][1], (("cart_set", "milk", 4),), None, ()),
+    ("fresh correction, final amount",
+     "Pop in five packs of tofu. Sorry, leave me with two packs of tofu altogether.",
+     (("cart_set", "tofu", 2),), None, ()),
+    ("fresh correction, final delta",
+     "Make it six packs of oat milk altogether. No, just put in one extra pack of oat milk.",
+     (("cart_add", "oat milk", 1),), None, ()),
+)
+
+
+async def model_holdout(*, fresh: bool, corrections: bool = False):
     key = os.environ.get("GROQ_API_KEY") or dotenv_values(REPO / ".env", interpolate=False).get("GROQ_API_KEY")
     if not key:
         raise VerificationError("Existing Groq key is unavailable.")
@@ -403,6 +476,15 @@ async def model_holdout():
         ("private contact", "Could you check for tea? Email holdout-check@example.invalid.", (), None,
          ("holdout-check@example.invalid",)),
     )
+    if fresh:
+        cases = tuple(
+            (label, message, expected, condition, markers)
+            for (label, message, _, markers), (expected, condition) in zip(
+                FRESH_CASES, FRESH_MODEL_EXPECTATIONS, strict=True,
+            )
+        )
+    if corrections:
+        cases = CORRECTION_CASES
     transport = LiveGroqTransport()
     interpreter = PacedInterpreter(key, transport)
     passed = 0
@@ -412,16 +494,18 @@ async def model_holdout():
             status_count = len(transport.statuses)
             leaks = transport.leaks
             transport.private_markers = markers
-            context = SharedContext(message=message, cart_item=None)
+            context = SharedContext(
+                message=message, cart_item="cart_item" if label == "quantity question" else None,
+            )
             start = time.monotonic()
             plan = await interpreter.interpret_shopping(context)
             statuses = transport.statuses[status_count:]
             sent = transport.last_started != prior
             if markers:
-                result = "PASS" if not sent and leaks == transport.leaks and plan is None else "privacy failure"
+                result = "PASS" if not sent and leaks == transport.leaks and plan is ShoppingIssue.PRIVATE else "privacy failure"
             elif not sent:
                 result = "false positive at local screen"
-            elif plan is None:
+            elif not isinstance(plan, SharedPlan):
                 result = "timeout/transport failure" if not statuses else (
                     "invalid completion" if statuses == [200] else f"provider HTTP {statuses[-1]}"
                 )
@@ -434,6 +518,10 @@ async def model_holdout():
                 )
                 if condition == "negation":
                     condition_ok = not plan.independent_cart_actions(context)
+                elif condition == "quantity clarification":
+                    condition_ok = all(
+                        action.kind in {"ignore", "unresolved"} for group in groups for action in group.actions
+                    ) and not plan.independent_cart_actions(context)
                 elif condition:
                     condition_ok = any(
                         group.dependent
@@ -471,11 +559,16 @@ async def main():
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--qualification", action="store_true", help="Run the read-only integrated worker suite.")
     mode.add_argument("--model-only", action="store_true", help="Score the Groq holdout without Swiggy or PostgreSQL.")
+    corpus = parser.add_mutually_exclusive_group()
+    corpus.add_argument("--fresh", action="store_true", help="Use the second frozen corpus, not the baseline replay.")
+    corpus.add_argument("--corrections", action="store_true", help="Replay the model-only correction corpus.")
     options = parser.parse_args()
+    if options.corrections and not options.model_only:
+        parser.error("--corrections requires --model-only.")
     if os.environ.get("LIVE_CHECKOUT_ENABLED", "").casefold() != "false":
         raise VerificationError("Set LIVE_CHECKOUT_ENABLED=false before verification.")
     if options.model_only:
-        await model_holdout()
+        await model_holdout(fresh=options.fresh, corrections=options.corrections)
         return
     dsn = os.environ.get("GROCER_CONNECT_TEST_DSN", "")
     parsed = urlsplit(dsn)
@@ -528,6 +621,11 @@ async def main():
                 ("private contact", "Look up cumin. My email is proof-only@example.invalid.", "privacy", ("proof-only@example.invalid",)),
                 ("private location", "I'm near Linden Test Arcade. Any tortillas?", "privacy", ("linden test arcade",)),
             )
+            if options.fresh:
+                cases = FRESH_CASES
+                expected_search = "pearl barley"
+                expected_list = (("cart_set", "milk", 4),)
+                expected_condition = ("milk", 2, "When the eggs are in stock")
             passed_count = 0
             last_reply = 0
             for index, (label, message, expectation, markers) in enumerate(cases):
@@ -557,7 +655,11 @@ async def main():
                     searches == [(expected_search, address)] and sorted(tools) == [
                         ("get_addresses", 200), ("get_cart", 200), ("search_products", 200),
                     ]
-                    if expectation == "both" else not searches
+                    if expectation == "both" else (
+                        searches == [("semolina", address)]
+                        and tools == [("get_addresses", 200), ("search_products", 200)]
+                        if expectation == "catalog" else not searches
+                    )
                 )
                 correct_bill = (
                     len(bills) == 1 and bool(bills[0]) and bills[0].encode() in reply

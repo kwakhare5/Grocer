@@ -1,5 +1,20 @@
 # Grocer status
 
+## Deletion-first branch — December 16, 2026
+
+The candidate shopping route uses one typed interpretation for ordinary catalog and bill reads, with independent agreement and an exact button for cart effects. Production configuration is unchanged. The normal factory can select the candidate via `GROCER_PREVIEW_SHARED_SHOPPING=true` only with the configured preview Groq adapter; leave it unset for rollback. Checkout remains locked.
+
+- Removed the unused Swiggy index. The full provider reference, applied migrations and legacy rollback remain. Connect, address writes, order/history flows, privacy and checkout/recovery still use their existing owners. The candidate is not at parity for adding a pack from a catalog follow-up, verified conditional adds, or arbitrary mixed private/public turns.
+- Signed shopper tests cover a mixed catalog/bill turn, resuming several searches after one address choice, distinct privacy/length/clarification/provider replies, exact combined cart effects, quote changes, clear, stale confirmation, replay and a single final bill. A blocked cart edit does not suppress a verified independent bill in the tested read-only and missing-reference cases.
+- First unseen integrated run, `python .agents/skills/verify-grocer/scripts/verify-real-shared.py --qualification --fresh` → `4 of 6 probes passed. Cart fingerprint matches: True.` The local screen held back an ordinary “paying in total” read. A quantity correction got HTTP 400 (`json_validate_failed`, 6.86s). The conditional independent search, negated edit with full bill, quantity question and private contact passed.
+- Diagnostic replay of the same six cases after the privacy fix → `4 of 6 probes passed. Cart fingerprint matches: True.` The mixed read passed with exactly one catalog query and one matching provider bill (3.44s Groq). The correction parsed as two wrong/incompletely grounded effects and was blocked; the previously passing conditional sibling timed out (8.02s). Neither run mutated Swiggy or sent Meta messages.
+
+- After adding correction guidance, the Groq-only run scored one replay and two unseen corrections using the same verifier scorer: `0 of 3 Groq holdout probes passed.` The two HTTP 200 responses still had wrong effects or scope (5.17s and 3.24s); the third returned HTTP 400 (7.31s). The frozen inputs are now available via `--model-only --corrections`. No challenger was run. G3 expansion is blocked for this candidate.
+- Final local gate: `python -m pytest -q -p no:cacheprovider tests/ --tb=short` → `369 passed in 58.77s`. `python -m ruff check --no-cache . .agents/skills/verify-grocer/scripts` → `All checks passed!`. `git diff --check d7494f5` exited 0; protected migration diff is empty.
+- Verification skill creation proof and maintenance audit: `python .agents/skills/verify-grocer/scripts/verify-local.py drive all` → `37 passed in 16.59s`, exit 0. All five mapped features used signed local journeys or the landing/Connect entry point. Doctor passed, zero fixture schemas remained, the run-owned database container was removed and its [raw transcript](.scratch/verification-proof/20261216T134757770231Z-all.txt) survived cleanup.
+
+## Prior local-main evidence
+
 **December 16, 2026 · G3 shared-shopping qualification passed locally and against read-only live providers. Checkout remains locked.**
 
 ## Current decisions

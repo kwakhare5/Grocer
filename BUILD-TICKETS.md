@@ -22,7 +22,7 @@ No live changes, publishing, or destructive database operations are part of the 
 2. Use the [verification skill](.agents/skills/verify-grocer/SKILL.md) to create and maintain held-out cases. Through real Groq, score the compact action list on fresh mixed reads, relative and absolute quantities, negation, and conditions. Require exact effects, not just parseable JSON or a no-write reply. Record wrong interpretations separately from timeouts and invalid responses.
 3. Run the same worker against approved read-only Swiggy MCP and disposable PostgreSQL. Verify the reply, which tools ran, and that the cart fingerprint is unchanged.
 4. Prove one combined update and one verified final bill in the signed local suite. Check confirmation, stale cart, replay, and unresolved conditions. Bring failures back into qualification before enabling preview writes.
-5. Continue G4–G9 in dependency order once G3 is qualified. Retire old routes after their replacements pass parity. Retain the rollback path and applied migrations.
+5. In the deletion-first branch, remove the proven-unused index, then cut catalog and bill routing in the candidate before exercising the replacement; follow with cart and the remaining feature owners in dependency order. Keep the older route available for rollback until all replacements pass parity. The fresh provider run is not qualified; do not switch the preview. Retain applied migrations.
 
 ## Capability baseline
 

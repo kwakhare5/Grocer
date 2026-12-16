@@ -1,23 +1,67 @@
 ---
 name: verify-grocer
-description: Create, run, and maintain Grocer verification cases for signed WhatsApp journeys, Groq shopping interpretation, and approved read-only Swiggy worker checks.
+description: Drive Grocer's landing, OAuth, signed WhatsApp shopping, account and checkout journeys; capture local proof and run separately authorized read-only qualification.
 ---
 
 # Verify Grocer
 
-Run from the Grocer repository root. Use the scope and evidence gates in `BUILD-TICKETS.md`; an available verifier does not authorize a live call.
+Run from the repository root. Read the [feature map](features/README.md) before driving a feature. Do not use a hosted webhook or an account's contact details for local verification.
 
-## Create a verification case
+## Launch
 
-- Choose the seam that proves the requirement: a signed webhook for the shopper journey, the Groq adapter for interpretation, or the integrated worker for live read-only replies and effects.
-- Freeze synthetic wording and expected outcomes before the real-model run. Score the action, item, amount, relative vs. absolute quantity, negation, conditional scope, and source evidence where relevant. A successful HTTP response or a generic clarification is not an interpretation pass.
-- Reuse `tests/test_connect_handoff.py` for signed requests and local ASGI clients. Script Meta, Groq, and Swiggy at their HTTP boundaries; never use real credentials or account data in fixtures. Verify both the reply and exact calls: one combined cart mutation and one verified final bill for an eligible list; no mutation on stale, unsafe, or replayed input.
-- For privacy, inspect the outgoing model payload. Check that private text never reaches Groq and that ordinary shopping wording is not incorrectly held back.
+The local driver launches the production FastAPI factory in-process with HTTPX ASGI, not a listening socket. Every case starts with a fresh PostgreSQL schema, loads the DDL from `db/`, and bootstraps only synthetic fixtures. No application migrations run. The same app handles the landing, the OAuth callback, the signed WhatsApp webhook and the authenticated worker request. External Meta, Groq and Swiggy requests are scripted at their HTTP boundaries.
 
-## Run and maintain verification
+Install the repository's Python 3.12 requirements if missing. Use an existing disposable `grocer_connect_test` database on loopback or start an empty one, for example in PowerShell:
 
-- Set `LIVE_CHECKOUT_ENABLED=false` and use a disposable `grocer_connect_test` database on `127.0.0.1` via `GROCER_CONNECT_TEST_DSN`. Fixtures create isolated schemas using the DDL in `db/`.
-- Run the signed cases with `python -m pytest -q -p no:cacheprovider tests/test_prose.py tests/test_shared_shopping.py`. Run `python -m pytest -q -p no:cacheprovider tests/` and `python -m ruff check .` for the full local gate.
-- For an authorized real-model holdout only, set `$env:PYTHONPATH = '.'` in PowerShell and run `python .agents/skills/verify-grocer/scripts/verify-real-shared.py --model-only`. For the separately authorized Groq/Swiggy worker gate, use `--qualification` instead. The worker mode reads the approved preview connection, writes only to isolated loopback PostgreSQL, refuses non-read Swiggy tools, and does not send to Meta. Set `GROCER_VERIFY_PICK_SAVED_ADDRESS=1` only when choosing an existing address for local verification was authorized.
-- Unlike testing a live edit, the worker gate checks model proposals, read calls and same-turn provider bills, privacy, dependent changes that do not write, plus an unchanged cart fingerprint. The signed local case proves the actual batch mutation. The runner paces Groq requests by 35 seconds and stops on a rate limit. Diagnostic overrides or replayed examples are comparison evidence, not qualification.
-- Preserve failing inputs as regressions. Once a case informs a fix, add fresh synthetic cases of the same kind for requalification rather than changing their expected outcome. Record the date, command, and raw summary in `STATUS.md`. Label scripted tests, real-model holdouts, integrated read-only workers, and any separately authorized live WhatsApp checks distinctly.
+```powershell
+$grocerContainer = docker run --rm -d -p 127.0.0.1::5432 -e POSTGRES_USER=grocer_test -e POSTGRES_PASSWORD=disposable-test-only -e POSTGRES_DB=grocer_connect_test postgres:17
+$grocerPort = (docker port $grocerContainer 5432/tcp).Split(':')[-1]
+$env:GROCER_CONNECT_TEST_DSN = "postgresql://grocer_test:disposable-test-only@127.0.0.1:${grocerPort}/grocer_connect_test"
+$env:LIVE_CHECKOUT_ENABLED = 'false'
+```
+
+Use only the container ID returned by this run. Wait for Doctor to pass before driving; an allocated port is not readiness. Run one driver at a time per database. Schemas isolate rows, but the per-shopper advisory lock is database-wide.
+
+## Doctor
+
+```powershell
+python .agents/skills/verify-grocer/scripts/verify-local.py doctor
+```
+
+Require `Doctor OK`. This read-only check verifies the loopback DSN, authenticated connection, fixture schema privileges and checkout flag. The app itself starts fresh for each drive; the Connect recipe verifies landing and signatures. Rerun Doctor after an unexpected failure.
+
+## Drive
+
+```powershell
+python .agents/skills/verify-grocer/scripts/verify-local.py drive all
+```
+
+Substitute a feature ID from the map for `all`. The harness makes the real ASGI HTTP calls. A WhatsApp proof starts with the Connect handoff, posts to `/api/whatsapp/webhook` with a synthetic Meta signature, then wakes `/internal/connect/process` with the test job credential. The worker reply is observed at the external Meta HTTP boundary. A confirmation test must send the interactive button ID rather than retyping its title. The helper also executes Doctor before every drive. Use `python -m pytest -q -p no:cacheprovider tests/` for the full gate and `python -m ruff check . .agents/skills/verify-grocer/scripts/` for lint.
+
+## Evidence
+
+The local driver prints and retains the checkout SHA, UTC time, exact selected journeys, raw results and exit code under `.scratch/verification-proof/`. An assertion failure is not a pass. Review both the reply and exact side effects in the named test: verify the outgoing payload and provider calls, no mutation on stale or replayed input, and successful effects visible on a fresh read. Never collect real message bodies, tokens, account identifiers or address details. Record the date, command and raw result in `STATUS.md`, distinguishing signed local, live model, read-only integrated worker and real WhatsApp delivery.
+
+## Cleanup
+
+Pytest closes both connection pools and drops each run-owned schema in fixture teardown. No application server needs stopping. If this run started the disposable database above, run `docker stop $grocerContainer` to remove only that container, even on a failed run. Leave a pre-existing database alone. Verify the proof file still exists after teardown.
+
+## Read-only qualification
+
+The local driver does not replace real-provider proof. Use these separate actions only when specifically authorized:
+
+```powershell
+$env:PYTHONPATH = '.'
+python .agents/skills/verify-grocer/scripts/verify-real-shared.py --model-only --fresh
+python .agents/skills/verify-grocer/scripts/verify-real-shared.py --qualification --fresh
+```
+
+Omit `--fresh` to replay the original regression corpus, or use `--model-only --corrections` to replay the quantity-correction corpus. Running the same fresh corpus in both modes compares effects; the second run is not a second unseen holdout.
+
+For the integrated worker, use the authorized current tester connection and disposable loopback DB. The runner refuses non-read Swiggy tools, sends nothing to Meta and compares cart fingerprints before and after. Set `GROCER_VERIFY_PICK_SAVED_ADDRESS=1` only if approved; it chooses an existing address in local test state, not on the Swiggy account. Keep secrets inside environment variables. Groq calls are paced at 35 seconds and the run stops on a rate limit.
+
+Freeze fresh synthetic requests and expected outcomes before sending the first one. Score exact product, count, add versus set, negation, corrections, independent/conditional scope, misleading clarification, private egress, and latency. Do not count a parseable plan or generic clarification as success. If a case informed the fix, retain it as a regression and use unseen wording for the next qualification. The real worker checks only reads; the signed shopping proof checks the cart update, stale and replay protection, and the final verified bill.
+
+## Maintain the map
+
+Use the local library's `maintain-verification-skill`: compare each feature with the current routes and test, then drive every mapped feature after Doctor. Correct skill drift here. Record any actual product failure or unmet live prerequisites separately instead of weakening the mapped check.

@@ -2,7 +2,7 @@
 
 import pytest
 
-from grocer_backend.shopping_projection import project_shopping_text
+from grocer_backend.shopping_projection import ShoppingIssue, project_shopping_text
 
 
 @pytest.mark.parametrize(
@@ -20,6 +20,7 @@ from grocer_backend.shopping_projection import project_shopping_text
         "Chuck in two more packs of muesli and make the crackers five packs.",
         "What am I paying for everything in the basket, fees and all?",
         "Pop in one more pack of noodles only if the tofu's in stock.",
+        "Have you got pearl barley? Could you also tell me what I’m paying in total?",
     ],
 )
 def test_ordinary_shopping_keeps_the_exact_original_text(message: str) -> None:
@@ -34,6 +35,8 @@ def test_ordinary_shopping_keeps_the_exact_original_text(message: str) -> None:
         "Do you carry oat milk in white farm?",
         "I'm parked by juniper court. Got any halloumi?",
         "Do you sell skyr near Tallow Works?",
+        "Have you got pearl barley? I’m paying at willow court.",
+        "Have you got pearl barley? I’m staying in total.",
         "Could you get muffins for Jamie in the basket order?",
         "I'm next to Pack Test Tower. Could you grab bread?",
         "Could you look up bread? Ring me on +91 60000 00002.",
@@ -55,11 +58,18 @@ def test_ordinary_shopping_keeps_the_exact_original_text(message: str) -> None:
         "Email test@example.invalid about my cart",
         "Milk for the address I just gave you",
         "Call me on +91 98765 43210",
-        "आधे किलो चावल खरीदो",
     ],
 )
-def test_private_or_unclear_shopping_text_stays_local(message: str) -> None:
-    assert project_shopping_text(message) is None
+def test_private_shopping_text_stays_local(message: str) -> None:
+    assert project_shopping_text(message) is ShoppingIssue.PRIVATE
+
+
+@pytest.mark.parametrize(("message", "issue"), [
+    ("आधे किलो चावल खरीदो", ShoppingIssue.UNCLEAR),
+    ("Find bread " * 23, ShoppingIssue.TOO_LONG),
+])
+def test_projection_distinguishes_unsupported_and_overlong_text(message: str, issue: ShoppingIssue) -> None:
+    assert project_shopping_text(message) is issue
 
 
 def test_conditional_modifier_requests_more_evidence_than_a_complement() -> None:

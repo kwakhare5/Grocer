@@ -78,6 +78,7 @@ from grocer_backend.products import (
 )
 from grocer_backend.reorder import ReorderRequest, ReorderUnavailable, plan_reorder
 from grocer_backend.shared_shopping import (
+    SHOPPING_MESSAGE_LIMIT,
     SharedAction,
     SharedContext,
     SharedPlan,
@@ -89,7 +90,10 @@ from grocer_backend.shopper_language import (
     named_edit,
     public_text,
 )
-from grocer_backend.shopping_projection import has_unresolved_clause_scope
+from grocer_backend.shopping_projection import (
+    ShoppingIssue,
+    has_unresolved_clause_scope,
+)
 from grocer_backend.support import support_reply
 from grocer_backend.swiggy_oauth import (
     TOKEN_URL,
@@ -386,6 +390,7 @@ class AddressSession(Strict):
     active_id: str | None = None
     choices: list[str] = Field(default_factory=list)
     pending_query: str | None = None
+    pending_catalog: list[str] = Field(default_factory=list, max_length=4)
     search: SearchChoices | None = None
     search_account: str | None = None
     shown: int = 0
@@ -398,7 +403,7 @@ class AddressSession(Strict):
     @property
     def temporary(self) -> bool:
         return bool(
-            self.shared_cart_approval or self.repeat or self.shown_orders or self.cart_choice or self.search_permission or self.active_id or self.choices or self.pending_query or self.search or self.items
+            self.shared_cart_approval or self.repeat or self.shown_orders or self.cart_choice or self.search_permission or self.active_id or self.choices or self.pending_query or self.pending_catalog or self.search or self.items
             or self.cart_fingerprint or self.adding_address or self.delete_choices or self.address_confirmation
         )
 
@@ -988,7 +993,12 @@ class AddressWorker:
         elif self._shared_shopping_enabled and not approved_query and not (
             USE_ADDRESS.fullmatch(command) or is_address_management_message(command)
             or command in ADDRESS_COMMANDS or ADDRESS_CHOICE.fullmatch(command)
-            or command.startswith('checkout ') or command == 'more options'
+            or command.startswith("checkout ") or command == "more options"
+            or KEEP.fullmatch(command) or REPEAT_ORDER.fullmatch(command)
+            or GO_TO_ITEMS.fullmatch(command) or SUGGEST_HISTORY.fullmatch(command)
+            or order_read_request(
+                body, has_displayed_orders=bool(session.shown_orders), displayed_kind=session.order_kind,
+            )
         ):
             help_reply = support_reply(body)
             if help_reply is not None:
@@ -1228,9 +1238,15 @@ class AddressWorker:
         reference = None
         actions = ()
         plan = None
+        missing_pack = False
         if approval is None:
             if self._intent is None:
-                return "I couldn’t interpret that request. What should I check?"
+                return ShoppingIssue.UNAVAILABLE.reply
+            body = body.strip()
+            if len(body) > SHOPPING_MESSAGE_LIMIT:
+                return ShoppingIssue.TOO_LONG.reply
+            if not body:
+                return ShoppingIssue.UNCLEAR.reply
             shown = session.cart_reference
             if (
                 not queued and shown and session.cart_account
@@ -1240,27 +1256,33 @@ class AddressWorker:
                 reference = shown
             context = SharedContext(message=body, cart_item="cart_item" if reference else None)
             plan = await self._intent.interpret_shopping(context)
-            if plan is None:
-                return "What should I check? Please leave out personal details."
+            if isinstance(plan, ShoppingIssue):
+                return plan.reply
             actions = plan.independent_cart_actions(context) or ()
             if actions:
                 if has_unresolved_clause_scope(body):
                     return "Please clarify the cart change. No cart changes were made."
                 checked = await self._intent.interpret_shopping(context, verify_cart_request=True)
-                checked_actions = checked.independent_cart_actions(context) if checked else None
+                if isinstance(checked, ShoppingIssue) and checked is ShoppingIssue.UNAVAILABLE:
+                    return f"{checked.reply} No cart changes were made."
+                checked_actions = checked.independent_cart_actions(context) if isinstance(checked, SharedPlan) else None
                 if not checked_actions or self._shared_effects(checked_actions) != self._shared_effects(actions):
-                    if checked and (read := checked.single_independent_action()) and read.kind == "cart_read":
+                    if isinstance(checked, SharedPlan) and (read := checked.single_independent_action()) and read.kind == "cart_read":
                         plan, actions = checked, ()
                     else:
                         return "Please clarify the cart change. No cart changes were made."
-            elif reference is None and any(
-                action.target == "cart_item" for group in plan.groups for action in group.actions
-            ):
-                return "Please check your cart and tell me which pack you mean. No changes were made."
-            elif (plan.has_complete_evidence(body) and self._shared_read_effects(plan)
+            else:
+                missing_pack = reference is None and any(
+                    action.target == "cart_item" for group in plan.groups for action in group.actions
+                )
+                if missing_pack and not self._shared_read_effects(plan):
+                    return "Please check your cart and tell me which pack you mean. No changes were made."
+            if (not actions and plan.has_complete_evidence(body) and self._shared_read_effects(plan)
                   and has_unresolved_clause_scope(body)):
                 checked = await self._intent.interpret_shopping(context, verify_cart_request=True)
-                if (not checked or not checked.has_complete_evidence(body)
+                if isinstance(checked, ShoppingIssue) and checked is ShoppingIssue.UNAVAILABLE:
+                    return f"{checked.reply} No cart changes were made."
+                if (not isinstance(checked, SharedPlan) or not checked.has_complete_evidence(body)
                         or self._shared_read_effects(checked) != self._shared_read_effects(plan)):
                     return "Which part should I check first? No cart changes were made."
         else:
@@ -1282,6 +1304,14 @@ class AddressWorker:
             async def dispatch(active: TokenResponse) -> str | AddressPrompt | PreparedCartEdit:
                 default, state = await self._load_state(db, sender)
                 if actions:
+                    if not self._cart_writes_enabled and plan is not None:
+                        reads = await self._shared_reads(
+                            db, sender, default, state, client, active.access_token, body, message_id,
+                            plan, skip_cart_effects=True,
+                        )
+                        return "\n\n".join(filter(None, (
+                            reads, "You can view the cart here. To change it, open Swiggy.",
+                        )))
                     result = await self._prepare_shared_cart(
                         db, sender, default, state, client, active.access_token, message_id, actions,
                         reference.identity if reference else None, approval=approval,
@@ -1298,8 +1328,10 @@ class AddressWorker:
                     return result
                 if plan is None:
                     return "No changes were made."
-                return await self._shared_reads(db, sender, default, state, client, active.access_token,
-                                                body, message_id, plan)
+                return await self._shared_reads(
+                    db, sender, default, state, client, active.access_token, body, message_id, plan,
+                    missing_pack=missing_pack,
+                )
 
             try:
                 async with db.transaction():
@@ -1352,10 +1384,13 @@ class AddressWorker:
                                             or session.cart_fingerprint != current.fingerprint))):
             return f"Your Swiggy cart changed. Please check it before asking again.\n\n{latest}"
         selected = session.active_id or saved
-        address = current.address_id or (selected if not current.items else None)
+        addresses = await self._list(client, token)
+        address = current.address_id
+        if address is None and not current.items:
+            address = selected or (addresses[0].id if len(addresses) == 1 else None)
         if not address or selected not in {None, address}:
-            return "I couldn’t verify the cart’s delivery address. No changes were made."
-        saved_address = next((item for item in await self._list(client, token) if item.id == address), None)
+            return f"I couldn’t verify the cart’s delivery address. No changes were made.\n\n{latest}"
+        saved_address = next((item for item in addresses if item.id == address), None)
         address_fingerprint = self._address_fingerprint(saved_address) if saved_address else None
         if not address_fingerprint or (approval and address_fingerprint != approval.address_fingerprint):
             return "I couldn’t verify the cart’s delivery address. No changes were made."
@@ -1366,7 +1401,10 @@ class AddressWorker:
             return f"Your Swiggy bill changed. Please check it before asking again.\n\n{latest}"
         result = await self._shared_replacement(client, token, current, address, actions, reference_identity)
         if result is None:
-            return "I couldn’t match every change to one available pack. Which exact packs should I use? No cart changes were made."
+            return (
+                "I couldn’t match every change to one available pack. "
+                f"Which exact packs should I use? No cart changes were made.\n\n{latest}"
+            )
         items, changes, prices = result
         if not changes:
             return latest
@@ -1393,6 +1431,8 @@ class AddressWorker:
         self, client: httpx.AsyncClient, token: str, current: CartSnapshot, address: str,
         actions: tuple[SharedAction, ...], reference_identity: tuple[str, str] | None,
     ) -> tuple[list[CartQuantity], list[str], list[tuple[tuple[str, str], int]]] | None:
+        if len(actions) == 1 and actions[0].kind == "cart_clear":
+            return [], ["Remove all packs from your cart."] if current.quantities else [], []
         quantities = {line.identity: line for line in current.quantities}
         prices = []
         changes = []
@@ -1429,6 +1469,16 @@ class AddressWorker:
                 return None
             if quantity == previous:
                 continue
+            if item is not None and quantity > previous:
+                if item.available is False:
+                    return None
+                page = await self._search(client, token, item.name.casefold(), address)
+                exact = [pack for pack in variants(page.products) if pack.identity == identity and pack.available]
+                if len(exact) != 1:
+                    return None
+                [quote] = exact
+                label = f"{label} at {rupees(quote.price_paise)} per pack"
+                prices.append((identity, quote.price_paise))
             if quantity:
                 quantities[identity] = CartQuantity(spin_id=identity[0], sku_id=identity[1], quantity=quantity)
             else:
@@ -1439,13 +1489,16 @@ class AddressWorker:
     async def _shared_reads(
         self, db: asyncpg.Connection, sender: bytes, saved: str | None, session: AddressSession,
         client: httpx.AsyncClient, token: str, body: str, message_id: int, plan: SharedPlan,
-        *, catalog_only: bool = False,
+        *, catalog_only: bool = False, missing_pack: bool = False, skip_cart_effects: bool = False,
     ) -> str:
         if not plan.has_complete_evidence(body):
             return "Which part should I check first? No cart changes were made."
         replies = []
         seen: set[tuple[str, str | None]] = set()
         unresolved = plan.needs_clarification
+        catalog = list(dict.fromkeys(query for kind, query in self._shared_read_effects(plan) if kind == "search" and query))
+        addresses = None
+        address_prompted = False
         for group in plan.groups:
             if group.dependent or group.conditions or len(group.actions) != 1:
                 unresolved = True
@@ -1454,6 +1507,8 @@ class AddressWorker:
             if action.kind == "ignore":
                 continue
             if catalog_only and action.kind != "search":
+                continue
+            if skip_cart_effects and action.kind in {"cart_set", "cart_add", "cart_remove", "cart_clear"}:
                 continue
             key = (action.kind, action.query.casefold() if action.query else None)
             if key in seen or not action.has_read_evidence():
@@ -1467,26 +1522,43 @@ class AddressWorker:
                         remember_cart=len(plan.groups) == 1 and not unresolved,
                     ))
                 elif action.kind == "search" and action.query:
-                    addresses = await self._list(client, token)
-                    address = next((item for item in addresses if item.id == (session.active_id or saved)), None)
-                    if not address:
-                        if len(plan.groups) == 1 and not unresolved:
-                            session.pending_query = action.query
-                            session.search = None
-                            await self._save_state(db, sender, saved, session)
-                            replies.append("Which saved delivery address should I use for this search?")
-                        else:
-                            replies.append("Choose a saved delivery address, then repeat the product search.")
+                    if addresses is None:
+                        addresses = await self._list(client, token)
+                    selected = session.active_id or saved
+                    address = next((item for item in addresses if item.id == selected), None)
+                    if address is None and selected is None and len(addresses) == 1:
+                        [address] = addresses
+                    if address is None:
+                        if not address_prompted:
+                            address_prompted = True
+                            if addresses:
+                                session.choices = [item.id for item in addresses]
+                                session.pending_query = None
+                                session.pending_catalog = catalog
+                                session.search = None
+                                await self._save_state(db, sender, saved, session)
+                                options = "\n".join(f"{i}. {item.label}" for i, item in enumerate(addresses, 1))
+                                replies.append(f"Which delivery address should I use?\n{options}")
+                            else:
+                                replies.append("Please add a delivery address in Swiggy, then ask me to check again.")
                         continue
+                    session.pending_query = None
+                    session.pending_catalog = []
                     replies.append(await self._lookup(client, token, address, session, action.query))
                     session.search_account = await self._get_cart_generation(db, sender)
+                    if len(catalog) > 1:
+                        session.search = None  # A generic follow-up cannot select one of several searches.
+                        session.shown = 0
                     await self._save_state(db, sender, saved, session)
                 else:
                     unresolved = True
             except (httpx.HTTPError, ValidationError, SavedAddressesUnavailable):
                 replies.append("I couldn’t verify that request with Swiggy.")
-        if not catalog_only and (unresolved or not replies):
-            question = "Please clarify the rest." if replies else "Which part should I check first?"
+        if not catalog_only and (unresolved or (not replies and not skip_cart_effects)):
+            if missing_pack:
+                question = "Please tell me which pack to change."
+            else:
+                question = "Please clarify the rest." if replies else "Which part should I check first?"
             replies.append(f"{question} No cart changes were made.")
         return "\n".join(replies)
 
@@ -1715,6 +1787,7 @@ class AddressWorker:
             session.active_id = None
         address = current.get(session.active_id or saved or "")
         if query is not None:
+            session.pending_catalog = []
             session.pending_query = query
             session.search = None
         if not current:
@@ -1761,7 +1834,21 @@ class AddressWorker:
         if session.search is not None and session.search.address_id != address.id:
             session.search = None
         notices = await self._recheck(client, token, address, session)
-        if session.pending_query is not None:
+        if (choice or named) and session.pending_catalog:
+            queries = session.pending_catalog
+            session.pending_catalog = []
+            session.search_account = await self._get_cart_generation(db, sender)
+            results = []
+            for pending_query in queries:
+                try:
+                    results.append(await self._lookup(client, token, address, session, pending_query))
+                except (httpx.HTTPError, ValidationError):
+                    results.append(STOCK_UNKNOWN)
+            if len(queries) > 1:
+                session.search = None
+                session.shown = 0
+            reply = "\n".join(results)
+        elif session.pending_query is not None:
             query = session.pending_query
             session.pending_query = None
             session.search_account = await self._get_cart_generation(db, sender)

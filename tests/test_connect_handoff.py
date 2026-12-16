@@ -74,6 +74,7 @@ async def local_app(request: pytest.FixtureRequest):
                 await app_pool.execute(Path("db/local-cart-claims.sql").read_text(encoding="utf-8"))
             if getattr(message_transport, "address_writes_enabled", False):
                 await app_pool.execute(Path("db/local-address-claims.sql").read_text(encoding="utf-8"))
+            shared_route = getattr(message_transport, "shared_shopping_enabled", False)
             app = create_app(
                 Settings(
                     whatsapp_number="15550000000",
@@ -86,11 +87,11 @@ async def local_app(request: pytest.FixtureRequest):
                 app_pool,
                 whatsapp_transport=(
                     httpx.MockTransport(message_transport.handle_async_request)
-                    if getattr(message_transport, 'shared_shopping_enabled', False) else message_transport
+                    if shared_route is not False else message_transport
                 ),
                 checkout_simulation=getattr(message_transport, "checkout_simulation", False),
                 cart_writes_enabled=getattr(message_transport, "cart_writes_enabled", False),
-                shared_shopping_enabled=getattr(message_transport, "shared_shopping_enabled", False),
+                **({"shared_shopping_enabled": shared_route} if shared_route is not None else {}),
                 address_writes_enabled=getattr(message_transport, "address_writes_enabled", False),
                 **({"address_transport": address_transport} if address_transport else {}),
                 **({"groq_transport": intent_transport} if intent_transport else {}),

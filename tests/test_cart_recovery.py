@@ -61,7 +61,7 @@ class CartProvider(AddressPreview):
                 raise httpx.ReadTimeout("scripted timeout after clear")
         amount = sum(item["quantity"] for item in self.items) * 60
         data = {"verified": True} if name == "clear_cart" else {
-            "items": [{**item, "itemName": "Eggs" if item["skuId"] == "eggs" else "Milk",
+            "items": [{**item, "itemName": "Eggs" if item["skuId"] in {"eggs", "eggs-6"} else "Milk",
                        "itemVariant": "500 ml" if item["skuId"] == "milk-500" else "1 L"} for item in self.items],
             "selectedAddressDetails": {"id": "home-id", "category": "Home"},
             "cartTotalAmount": str(amount),

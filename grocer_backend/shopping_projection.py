@@ -4,9 +4,12 @@ from __future__ import annotations
 
 import logging
 import re
+from enum import Enum
 from functools import lru_cache
 from typing import TYPE_CHECKING
 from unicodedata import category, name
+
+from grocer_backend.shared_shopping import SHOPPING_MESSAGE_LIMIT
 
 if TYPE_CHECKING:
     from spacy.language import Language
@@ -17,6 +20,7 @@ _PRIVATE_ENTITIES = frozenset({"PERSON", "GPE", "LOC", "FAC"})
 _PLACE_RELATIONS = frozenset({"above", "across", "at", "behind", "below", "beside", "by", "in", "near", "on", "outside", "under"})
 _PUBLIC_SHOPPING_REFERENCES = frozenset({"basket", "cart", "stock"})
 _CLASSIFICATION_NOUNS = frozenset({"brands", "kinds", "sizes", "types", "varieties"})
+_AMOUNT_VERBS = frozenset({"cost", "costing", "costs", "paid", "pay", "paying", "pays", "spend", "spending", "spends", "spent"})
 _PRIVATE_FORMS = re.compile(
     r"@|https?://|(?:\d[ .()+-]*){4,}"
     r"|\b(?:otp|passcode|password|cvv|api[ _-]?key|access token|refresh token|"
@@ -52,6 +56,8 @@ def _possible_private_place(document: Doc) -> bool:
             # These grammatical uses do not locate a shopper. A lone product
             # name in a classification phrase can be mistagged as a proper noun.
             if preposition == "on" and token.text == "offer":
+                continue
+            if preposition == "in" and token.text == "total" and governor.lower_ in _AMOUNT_VERBS:
                 continue
             if preposition == "of" and governor.lower_ in _CLASSIFICATION_NOUNS:
                 continue
@@ -97,22 +103,36 @@ def _possible_private_entity(document: Doc, model: Language) -> bool:
     return False
 
 
-def project_shopping_text(text: str) -> str | None:
+class ShoppingIssue(Enum):
+    PRIVATE = "Leave out personal details and send just the shopping request."
+    TOO_LONG = "Try a shorter message so I can check your request."
+    UNCLEAR = "Which part should I check first?"
+    UNAVAILABLE = "I couldn’t check that right now. Please try again in a moment."
+
+    @property
+    def reply(self) -> str:
+        return self.value
+
+
+def project_shopping_text(text: str) -> str | ShoppingIssue:
     """Keep a possibly private turn local without rewriting its meaning."""
     projected = text.strip()
+    if len(projected) > SHOPPING_MESSAGE_LIMIT:
+        return ShoppingIssue.TOO_LONG
+    if _PRIVATE_FORMS.search(projected):
+        return ShoppingIssue.PRIVATE
     if not (
-        0 < len(projected) <= 240
-        and any(char.isalpha() for char in projected)
+        any(char.isalpha() for char in projected)
         and all(not char.isalpha() or name(char, "").startswith("LATIN") for char in projected)
         and all(not category(char).startswith("C") or char in "\n\r\t" for char in projected)
-    ) or _PRIVATE_FORMS.search(projected):
-        return None
+    ):
+        return ShoppingIssue.UNCLEAR
     model = _local_privacy_model()
     if model is None:
-        return None
+        return ShoppingIssue.UNAVAILABLE
     document = model(projected)
     if _possible_private_place(document) or _possible_private_entity(document, model):
-        return None
+        return ShoppingIssue.PRIVATE
     return projected
 
 

@@ -18,7 +18,7 @@ The landing page makes Connect the primary action, explains the handoff briefly,
 
 Use buttons for short choices and accept clear everyday text for routine choices. Connect may populate its own token. Never require shoppers to type a code, numbered choice, keyword, or structured address.
 
-Lead with one relevant available search result including brand, size, and verified price. Offer more. Add a clearly specified pack and quantity directly. If multiple packs fit, offer a short choice and accept a described preference. Apply clear quantity changes directly. Require an exact, current confirmation for removal, clearing, saving or deleting an address, or deleting Grocer data.
+Lead with one relevant available search result including brand, size, and verified price. Offer more. Apply a clear add, quantity change, or removal of a specific pack directly and show the verified bill, without an extra tap. If the pack or quantity is unclear, ask only about the missing detail. Require fresh consent before applying a change at a higher price than the shopper was quoted. Require one WhatsApp button tap to clear the entire cart. Keep exact confirmation for saving or deleting an address and deleting Grocer data.
 
 Use the known default or only saved address, name it, and offer to change it. With several addresses and no default, ask once. Switching applies to the current shop unless the shopper asks to save a new default. Preserve intended items and recheck stock and prices.
 

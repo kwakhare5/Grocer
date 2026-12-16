@@ -10,6 +10,7 @@ The candidate shopping route uses one typed interpretation for ordinary catalog 
 - Diagnostic replay of the same six cases after the privacy fix → `4 of 6 probes passed. Cart fingerprint matches: True.` The mixed read passed with exactly one catalog query and one matching provider bill (3.44s Groq). The correction parsed as two wrong/incompletely grounded effects and was blocked; the previously passing conditional sibling timed out (8.02s). Neither run mutated Swiggy or sent Meta messages.
 
 - After adding correction guidance, the Groq-only run scored one replay and two unseen corrections using the same verifier scorer: `0 of 3 Groq holdout probes passed.` The two HTTP 200 responses still had wrong effects or scope (5.17s and 3.24s); the third returned HTTP 400 (7.31s). The frozen inputs are now available via `--model-only --corrections`. No challenger was run. G3 expansion is blocked for this candidate.
+- In a later model-only diagnostic, the same three corrections went directly to Groq with only the original user message and no system prompt or structured output. The prose got all three intended quantities right (2.70s, 1.58s, 2.78s); it also claimed changes it had not made. This narrows the investigation to the structured setup for those cases; it does not isolate the failing constraint or qualify cart execution.
 - Final local gate: `python -m pytest -q -p no:cacheprovider tests/ --tb=short` → `369 passed in 58.77s`. `python -m ruff check --no-cache . .agents/skills/verify-grocer/scripts` → `All checks passed!`. `git diff --check d7494f5` exited 0; protected migration diff is empty.
 - Verification skill creation proof and maintenance audit: `python .agents/skills/verify-grocer/scripts/verify-local.py drive all` → `37 passed in 16.59s`, exit 0. All five mapped features used signed local journeys or the landing/Connect entry point. Doctor passed, zero fixture schemas remained, the run-owned database container was removed and its [raw transcript](.scratch/verification-proof/20261216T134757770231Z-all.txt) survived cleanup.
 
@@ -60,6 +61,6 @@ The last recorded preview is `cb44a54` with its tester write window closed. Host
 | Checkout and pilot | Checkout exercised locally with simulated providers | Checkout locked on the preview | Reviewed first-order path, Karan's first real order, then pilot gates |
 ## What happens next
 
-G3 in [BUILD-TICKETS.md](BUILD-TICKETS.md) passed on the compact contract. This does not qualify preview writes, live WhatsApp delivery, or checkout. Keep the older routes until replacement parity and keep live writes and checkout closed. The [chat handoff](.scratch/HANDOFF.md) records the verification setup.
+Earlier compact-contract passes are historical evidence, not qualification of the new [deletion-first plan](BUILD-TICKETS.md). The candidate correction cases are still unqualified. Keep rollback available and keep live writes and checkout closed. The [chat handoff](.scratch/HANDOFF.md) records the verification setup.
 
 Earlier provider probes, superseded decisions, and milestones are available in Git at `b5404ec`.

@@ -1,6 +1,6 @@
 # Grocer backend specification
 
-Product behavior lives in [PRD-REDESIGN.md](PRD-REDESIGN.md). Build order and acceptance live in [BUILD-TICKETS.md](BUILD-TICKETS.md). This is the approved target. [STATUS.md](STATUS.md) records evidence for the existing preview and the replacement separately.
+Product behavior lives in [PRD.md](PRD.md). Build order and acceptance live in [BUILD-TICKETS.md](BUILD-TICKETS.md). This is the approved target. [STATUS.md](STATUS.md) records evidence for the existing preview and the replacement separately.
 
 ## Runtime and seams
 

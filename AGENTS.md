@@ -7,7 +7,7 @@ Global rules: read C:\Users\kwakh\.agents\AGENTS.md first. This file adds projec
 - What is out of scope: Features no Instamart MCP tool can carry out. Live automated checkout during the build (Karan tests and places first real order).
 
 ## 2. Stack and commands
-- Approved stack, design, and ticket order live in TECHNICAL-SPEC.md and BUILD-TICKETS.md.
+- Approved stack, design, and ticket order live in SPEC.md and BUILD-TICKETS.md.
 - Use the local setup in README.md. Run pytest tests/ and ruff check . from the repo root. Keep access logs free of request secrets.
 
 ## 3. Project rules
@@ -34,7 +34,7 @@ Global rules: read C:\Users\kwakh\.agents\AGENTS.md first. This file adds projec
 - Security and privacy rules: 24h data minimization. Website stores no phone number; bot sends Swiggy login link only after number messages `connect <code>`.
 
 ## 4. UI rules (only for projects with a UI)
-- Follow the landing requirements in PRD-REDESIGN.md and the shared styles in web/connect.css.
+- Follow the landing requirements in PRD.md and the shared styles in web/connect.css.
 - No inline styles.
 - Handle loading, empty and error states for every async call.
 
@@ -62,8 +62,8 @@ Global rules: read C:\Users\kwakh\.agents\AGENTS.md first. This file adds projec
 
 ## 10. Doc map
 - `README.md` explains setup and links to the working docs.
-- `PRD-REDESIGN.md` defines product requirements.
-- `TECHNICAL-SPEC.md` defines the architecture and safety rules.
+- `PRD.md` defines product requirements.
+- `SPEC.md` defines the architecture and safety rules.
 - `BUILD-TICKETS.md` defines work order and acceptance.
 - `STATUS.md` records current evidence and release gaps.
 - `.scratch/HANDOFF.md` carries context between chats.

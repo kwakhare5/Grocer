@@ -2,8 +2,8 @@
 
 Grocer brings Swiggy Instamart to WhatsApp in everyday English. The approved backend rebuild is designed for any Instamart shopper.
 
-- [Product requirements](PRD-REDESIGN.md) define shopper behavior.
-- [Technical specification](TECHNICAL-SPEC.md) defines the architecture and safety rules.
+- [Product requirements](PRD.md) define shopper behavior.
+- [Technical specification](SPEC.md) defines the architecture and safety rules.
 - [Build tickets](BUILD-TICKETS.md) define dependencies and acceptance.
 - [Status](STATUS.md) records actual verification and current preview limits.
 

@@ -1,6 +1,6 @@
 # Grocer local main handoff
 
-Work in `D:/Grocer` on local `main`. Start with [STATUS.md](../STATUS.md), [TECHNICAL-SPEC.md](../TECHNICAL-SPEC.md), and [BUILD-TICKETS.md](../BUILD-TICKETS.md).
+Work in `D:/Grocer` on local `main`. Start with [STATUS.md](../STATUS.md), [SPEC.md](../SPEC.md), and [BUILD-TICKETS.md](../BUILD-TICKETS.md).
 
 The current worker has local privacy screening, typed shopping intent, and a signed local proof of one combined cart update and one final bill. The shared path is qualification-only. A live read-only worker attempt recorded a catalog false positive before Groq dispatch. Qualify fresh privacy and shopper wording cases, then verify the integrated read-only path with the existing free Groq key and the approved Swiggy account. Keep independent live evidence separate from signed local tests. Checkout stays locked.
 

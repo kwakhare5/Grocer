@@ -1,6 +1,6 @@
 # Grocer backend build tickets
 
-The [product requirements](PRD-REDESIGN.md) and [technical specification](TECHNICAL-SPEC.md) govern the release. Local `main` is the active checkout. Status and proof live in [STATUS.md](STATUS.md).
+The [product requirements](PRD.md) and [technical specification](SPEC.md) govern the release. Local `main` is the active checkout. Status and proof live in [STATUS.md](STATUS.md).
 
 | ID | Depends on | Work | Exit proof |
 |---|---|---|---|

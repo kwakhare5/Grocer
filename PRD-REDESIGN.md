@@ -24,6 +24,8 @@ Do clear independent actions even if a sibling fails. Ask about the unresolved p
 
 ## Bills and checkout
 
+Handle a shopping list in one turn. Combine eligible changes in one cart update and return one verified final bill. When confirmation is needed, show one preview for the combined change. Explain any item that could not be included.
+
 Show the full verified bill after every successful cart change, whenever the shopper opens the cart, and before payment. Show one final bill for a batch. A complete bill includes verified items and quantities, delivery address, the returned store breakdown, all fees and discounts, and a provider total that reconciles in paise. If incomplete, show verified details and block payment. Approval requires a current WhatsApp button tap tied to the exact cart, address, payment choice, and total. The cap is ₹1,000 including fees and all stores. Approval expires after 10 minutes and any change requires a new tap.
 
 Block further cart and checkout writes while payment is uncertain. Keep reads available and offer a status check. Confirm only from Swiggy evidence. Report each store result and offer a new bill and approval for a failed part only after proving it has no order or pending payment.

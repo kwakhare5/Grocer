@@ -1,6 +1,6 @@
 # Grocer redesign status
 
-**December 15, 2026 · Preview works for some journeys. Implementation and release verification are both open.**
+**December 16, 2026 · Preview works for some journeys. Implementation and release verification are both open.**
 
 | Shopper journey | Built | Verified live | Still open |
 |---|---|---|---|
@@ -15,12 +15,16 @@ The preview runs `cb44a54` with tester writes closed. Local work now answers ind
 
 ## Approved replacement
 
+The model may interpret cleared natural language freely under a system prompt. Local privacy screening controls what leaves Grocer, a typed response controls how Python receives the interpretation, and Python controls execution. Implementation is paused after this discussion. The isolated worktree retains uncommitted code and an unqualified live-worker run. See the [conversation spec](TECHNICAL-SPEC.md#model-freedom-and-application-controls) and [qualification checklist](BUILD-TICKETS.md#conversation-qualification-before-expansion).
+
 The approved target is in [PRD-REDESIGN.md](PRD-REDESIGN.md) and [TECHNICAL-SPEC.md](TECHNICAL-SPEC.md). [BUILD-TICKETS.md](BUILD-TICKETS.md) records the dependency order. The preview table and historical checks here describe the pre-rebuild implementation. The replacement has no live verification yet.
 
 - December 15 local baseline at b9ad5f9 plus approved documentation. Disposable PostgreSQL 16 and scripted providers. `python -m pytest -q -p no:cacheprovider --tb=short tests/` → `285 passed in 85.18s (0:01:25)`. `python -m ruff check --no-cache .` → `All checks passed!`. JavaScript syntax and Git whitespace checks exited 0.
 
 - G1 documentation and cleanup are complete. The checked-in Instamart catalog is mapped in BUILD-TICKETS.md. The frozen synthetic holdout is in .scratch/HOLDOUT.md. Four obsolete guides for the old driver were removed.
-- G2 is partial. The local-only prototype is in the grocer-backend-shared-slice worktree. Signed tests cover mixed reads, private and conditional requests, and a separately approved exact quantity edit with a full bill. A typed no-effect clause now lets a verified independent read proceed while the unresolved part asks for clarification. The model can still turn a read question into an incorrect change proposal, which requires a tap before any write. Keep the prototype isolated until the proposal can be grounded safely. G3 and later tickets have not started.
+- G2 has local signed evidence for the narrow path, including mixed reads, an exact confirmation tap with a full bill, and a scripted cart-question regression. G3 is underway and remains open. The isolated `codex/grocer-backend-shared-slice` worktree records the live probes and detailed remaining work in its `STATUS.md`.
+- December 16 decision. Use the existing free-tier Groq key. GPT-OSS 120B at high reasoning with a 3,072-token cap is the baseline. GPT-OSS 120B and Qwen 3.8 27B both interpreted one colloquial synthetic request with additions, removal, and a condition using an experimental schema. The current app's input gate blocked that same message. The current app's output schema also mapped a multi-item add request to two quantity-set actions.
+- Next in the isolated worktree. Replace the shopping-word allowlist with local protection for private details. Represent the shopper's intent before validating effects in Python. Qualify the full worker on fresh requests with real Groq and approved read-only Swiggy MCP. Then verify combined shopping-list changes and one final bill. Keep checkout locked and the prototype isolated.
 
 - December 15 isolated G2 prototype, disposable PostgreSQL and scripted HTTP providers. `python -m pytest -q -p no:cacheprovider tests/` → `290 passed in 97.53s (0:01:37)`. Ruff and Git whitespace checks passed. The block above is a qualification finding outside the passing suite. No hosted verification ran.
 

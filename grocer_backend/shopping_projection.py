@@ -16,6 +16,7 @@ _LOGGER = logging.getLogger(__name__)
 _PRIVATE_ENTITIES = frozenset({"PERSON", "GPE", "LOC", "FAC"})
 _PLACE_RELATIONS = frozenset({"above", "across", "at", "behind", "below", "beside", "by", "in", "near", "on", "outside", "under"})
 _PUBLIC_SHOPPING_REFERENCES = frozenset({"basket", "cart", "stock"})
+_CLASSIFICATION_NOUNS = frozenset({"brands", "kinds", "sizes", "types", "varieties"})
 _PRIVATE_FORMS = re.compile(
     r"@|https?://|(?:\d[ .()+-]*){4,}"
     r"|\b(?:otp|passcode|password|cvv|api[ _-]?key|access token|refresh token|"
@@ -45,15 +46,32 @@ def _possible_private_place(document: Doc) -> bool:
     for token in document:
         if token.dep_ != "pobj" or token.lower_ in _PUBLIC_SHOPPING_REFERENCES or token.ent_type_ in {"DATE", "TIME"}:
             continue
+        preposition = token.head.lower_
+        governor = token.head.head
+        if token.is_lower and not token.ent_type_ and not token.n_lefts and not token.n_rights:
+            # These grammatical uses do not locate a shopper. A lone product
+            # name in a classification phrase can be mistagged as a proper noun.
+            if preposition == "on" and token.text == "offer":
+                continue
+            if preposition == "of" and governor.lower_ in _CLASSIFICATION_NOUNS:
+                continue
         if token.pos_ == "PROPN":
             return True
-        spatial = token.head.lower_ in _PLACE_RELATIONS or token.head.head.lower_ == "next"
+        if preposition == "in" and token.text in {"pack", "packs"} and not token.ent_type_ and any(
+            child.dep_ == "nummod" for child in token.children
+        ):
+            # The parser can attach a counted pack phrase to the particle “in”.
+            # Its contents still go through the normal place and entity checks.
+            continue
+        spatial = preposition in _PLACE_RELATIONS or governor.lower_ == "next"
         qualified = any(child.dep_ in {"amod", "compound", "poss"} for child in token.children)
         bare_singular = token.tag_ == "NN" and not any(child.dep_ == "det" for child in token.children)
-        governor = token.head.head
-        recipient = token.head.lower_ == "for" and (
+        recipient = preposition == "for" and (
             governor.pos_ == "NOUN" or any(child.dep_ == "dobj" for child in governor.children)
         )
+        if recipient and token.text == "everything" and not token.ent_type_ and not qualified:
+            # An indefinite pronoun can be mistagged as a bare noun, but is not a name.
+            continue
         if (spatial or recipient) and (qualified or bare_singular):
             return True
     return False

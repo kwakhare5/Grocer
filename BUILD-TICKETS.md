@@ -19,7 +19,7 @@ No live changes, publishing, or destructive database operations are part of the 
 ### Conversation qualification before expansion
 
 1. Qualify local privacy screening with unfamiliar product names, slang, ambiguous names and locations, and mixed turns. Record false positives and any private egress. Keep checkout locked.
-2. Evaluate the system prompt and typed interpretation on fresh synthetic requests through real Groq. Include reads versus changes, relative versus absolute quantities, negation, and conditional requests. Record wrong interpretations separately from timeouts and invalid responses.
+2. Use the [verification skill](.agents/skills/verify-grocer/SKILL.md) to create and maintain held-out cases. Through real Groq, score the compact action list on fresh mixed reads, relative and absolute quantities, negation, and conditions. Require exact effects, not just parseable JSON or a no-write reply. Record wrong interpretations separately from timeouts and invalid responses.
 3. Run the same worker against approved read-only Swiggy MCP and disposable PostgreSQL. Verify the reply, which tools ran, and that the cart fingerprint is unchanged.
 4. Prove one combined update and one verified final bill in the signed local suite. Check confirmation, stale cart, replay, and unresolved conditions. Bring failures back into qualification before enabling preview writes.
 5. Continue G4–G9 in dependency order once G3 is qualified. Retire old routes after their replacements pass parity. Retain the rollback path and applied migrations.

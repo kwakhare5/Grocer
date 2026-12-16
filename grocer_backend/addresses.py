@@ -1244,6 +1244,8 @@ class AddressWorker:
                 return "What should I check? Please leave out personal details."
             actions = plan.independent_cart_actions(context) or ()
             if actions:
+                if has_unresolved_clause_scope(body):
+                    return "Please clarify the cart change. No cart changes were made."
                 checked = await self._intent.interpret_shopping(context, verify_cart_request=True)
                 checked_actions = checked.independent_cart_actions(context) if checked else None
                 if not checked_actions or self._shared_effects(checked_actions) != self._shared_effects(actions):
@@ -1449,6 +1451,8 @@ class AddressWorker:
                 unresolved = True
                 continue
             [action] = group.actions
+            if action.kind == "ignore":
+                continue
             if catalog_only and action.kind != "search":
                 continue
             key = (action.kind, action.query.casefold() if action.query else None)

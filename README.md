@@ -14,6 +14,7 @@ Use local `main` in `D:/Grocer` for development. The hosting notes describe the 
 Try “Find milk and eggs”, “Use home today”, “Show my cart” or “Add a new address”. The address flow asks for missing fields one at a time. Unfamiliar wording may need clarification. A search for an unfamiliar brand can ask for a tap before sharing the product name with Swiggy. Checkout remains locked.
 
 With the disposable test database configured, run `python -m pytest -q -p no:cacheprovider tests/test_prose.py` for signed webhook journeys with scripted external responses.
+Use the [verification skill](.agents/skills/verify-grocer/SKILL.md) to create or maintain cases and run the separately authorized read-only holdout. [STATUS.md](STATUS.md) keeps those results separate from signed local tests and live WhatsApp proof.
 
 ## Local WhatsApp handoff
 

@@ -89,8 +89,12 @@ def test_number_inside_product_name_is_not_a_requested_quantity():
     assert make_plan(proposal).independent_cart_actions(context) is None
 
 
+@pytest.mark.parametrize("public", [
+    "Could you snag two packs of crunchy crackers?",
+    "Which sizes of yogurt are on offer right now?",
+])
 @pytest.mark.asyncio
-async def test_adapter_preserves_cleared_wording_and_withholds_private_context():
+async def test_adapter_preserves_cleared_wording_and_withholds_private_context(public):
     # A provider outage reveals the outgoing body without simulating model decisions.
     seen = []
 
@@ -99,8 +103,63 @@ async def test_adapter_preserves_cleared_wording_and_withholds_private_context()
         return httpx.Response(503)
 
     adapter = GroqConversationInterpreter("synthetic-key", httpx.MockTransport(unavailable))
-    public = "Could you snag two packs of crunchy crackers?"
     private = "Send the cart to 42 Sample Road."
     for message in (public, private):
         assert await adapter.interpret_shopping(SharedContext(message=message, cart_item=None)) is None
     assert seen == [{"message": public, "cart_item": None}]
+
+
+@pytest.mark.parametrize("pack_unit", ["packs", "Packs"])
+@pytest.mark.asyncio
+async def test_adapter_turns_a_short_shopping_list_into_grounded_actions(pack_unit):
+    add_source = f"Add two more {pack_unit} of milk"
+    message = f"{add_source}, make oats four packs, and show my bill."
+    response = {"actions": [
+        {"kind": "cart_add", "source": add_source, "item": "milk", "count": "two", "unit": pack_unit},
+        {"kind": "cart_set", "source": "make oats four packs", "item": "oats", "count": "four", "unit": "packs"},
+        {"kind": "cart_read", "source": "and show my bill"},
+    ]}
+
+    def complete(request):
+        return httpx.Response(200, json={"choices": [{"finish_reason": "stop", "message": {
+            "content": json.dumps(response),
+        }}]})
+
+    adapter = GroqConversationInterpreter("synthetic-key", httpx.MockTransport(complete))
+    context = SharedContext(message=message, cart_item=None)
+    plan = await adapter.interpret_shopping(context)
+    assert plan is not None
+    actions = plan.independent_cart_actions(context)
+    assert actions is not None
+    assert [(action.kind, action.target_source, action.quantity) for action in actions] == [
+        ("cart_add", "milk", 2), ("cart_set", "oats", 4),
+    ]
+    [bill] = plan.groups[-1].actions
+    assert bill.kind == "cart_read" and bill.has_read_evidence()
+
+
+def test_ignored_clause_cannot_authorize_cart_offer():
+    source = "Add two packs of milk"
+    condition = "only if eggs are available"
+    cart_change = make_action("cart_add", source, reference="milk", quantity=2, count="two")
+    ignored = make_action("ignore", condition)
+    context = SharedContext(message=f"{source} {condition}", cart_item=None)
+    plan = make_plan(cart_change, ignored)
+    assert plan.has_complete_evidence(context.message)
+    assert plan.independent_cart_actions(context) is None
+
+
+@pytest.mark.asyncio
+async def test_adapter_rejects_numeric_reference_flag():
+    message = "Add two packs of milk"
+
+    def complete(request):
+        return httpx.Response(200, json={"choices": [{"finish_reason": "stop", "message": {
+            "content": json.dumps({"actions": [{
+                "kind": "cart_add", "source": message, "item": "milk", "count": "two", "unit": "packs",
+                "reference": 1,
+            }]}),
+        }}]})
+
+    adapter = GroqConversationInterpreter("synthetic-key", httpx.MockTransport(complete))
+    assert await adapter.interpret_shopping(SharedContext(message=message, cart_item="cart_item")) is None

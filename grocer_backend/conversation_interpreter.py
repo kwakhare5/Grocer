@@ -17,6 +17,7 @@ from grocer_backend.shared_shopping import (
     SHARED_GUIDANCE,
     SharedContext,
     SharedPlan,
+    ShoppingRequests,
 )
 from grocer_backend.shopper_language import public_text
 from grocer_backend.shopping_projection import project_shopping_text
@@ -81,17 +82,6 @@ def _strict_schema(plan: type[BaseModel]) -> dict[str, object]:
     for shape in [schema, *schema.get("$defs", {}).values()]:
         # Groq strict mode requires even fields with local defaults to be explicit.
         shape["required"] = list(shape["properties"])
-        if plan is SharedPlan:
-            for name, field in shape["properties"].items():
-                alternatives = field.get("anyOf", [])
-                if len(alternatives) == 2 and alternatives[1] == {"type": "null"}:
-                    # Groq rejected null for optional literal fields encoded as an anyOf.
-                    typed = alternatives[0].copy()
-                    typed["type"] = [typed["type"], "null"]
-                    if "const" in typed:
-                        typed["enum"] = [typed.pop("const"), None]
-                    shape["properties"][name] = {**field, **typed}
-                    del shape["properties"][name]["anyOf"]
     return schema
 
 
@@ -140,20 +130,26 @@ class GroqConversationInterpreter:
             return None
         projected = SharedContext(message=message, cart_item=context.cart_item)
         guidance = CART_REQUEST_GUIDANCE if verify_cart_request else SHARED_GUIDANCE
-        schema = "cart_request_check" if verify_cart_request else "shopping_plan"
         try:
             content = await self._complete(
-                projected.model_dump_json(), guidance, SharedPlan, schema,
+                projected.model_dump_json(), guidance,
                 reasoning_effort="high", max_completion_tokens=3072,
             )
-            return SharedPlan.model_validate_json(content) if content is not None else None
-        except (httpx.HTTPError, TimeoutError, ValidationError):
+            return ShoppingRequests.model_validate_json(content).to_plan() if content is not None else None
+        except (httpx.HTTPError, TimeoutError, ValueError):
             return None
 
     async def _complete(
-        self, sanitized_text: str, guidance: str, plan: type[BaseModel], schema_name: str,
+        self, sanitized_text: str, guidance: str, plan: type[BaseModel] | None = None,
+        schema_name: str = "",
         *, reasoning_effort: Literal["low", "high"] = "low", max_completion_tokens: int = 1024,
     ) -> str | None:
+        response_format: dict[str, object] = {"type": "json_object"}
+        if plan is not None:
+            response_format = {
+                "type": "json_schema",
+                "json_schema": {"name": schema_name, "strict": True, "schema": _strict_schema(plan)},
+            }
         async with (
             asyncio.timeout(_TIMEOUT_SECONDS),
             httpx.AsyncClient(
@@ -171,14 +167,7 @@ class GroqConversationInterpreter:
                         {"role": "system", "content": guidance},
                         {"role": "user", "content": sanitized_text},
                     ],
-                    "response_format": {
-                        "type": "json_schema",
-                        "json_schema": {
-                            "name": schema_name,
-                            "strict": True,
-                            "schema": _strict_schema(plan),
-                        },
-                    },
+                    "response_format": response_format,
                 },
             ) as response,
         ):

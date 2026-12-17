@@ -5,7 +5,7 @@ description: Verify Grocer's local HTTP health and retained landing page; use wh
 
 # Verify Grocer
 
-Run only with synthetic local state. The primary surface is the retained website; WhatsApp and Connect are not implemented. Read `features/README.md` before driving. The verifier never opens external links, uses a provider, or touches a database.
+Run only with synthetic local state. The helper exercises the default unconfigured app; a configured synthetic Connect journey is covered separately by the integration test. Read `features/README.md` before driving. The helper never opens external links, uses a provider, or touches a database.
 
 ## Launch
 
@@ -17,7 +17,7 @@ The helper checks its own process is alive, its startup log names the chosen por
 
 ## Drive
 
-The helper drives the landing-page feature over HTTP: `GET /` and its CSS, JS and logo assets. It also sends a bodyless local `POST /api/connect/start` and records the expected 404. This is not a browser or working Connect flow test. For browser journeys, start your own `python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --no-access-log` on a free port; confirm the process is alive, its startup log names that port, and `/health` returns `{"status":"ok"}`. Configure the browser to block all non-loopback requests before loading the page, and follow the feature recipes. Stop only that process after the session. Do not use a shared instance.
+The helper drives the landing-page feature over HTTP: `GET /` and its CSS, JS and logo assets. It also sends a bodyless local `POST /api/connect/start` and records the expected 404 for the unconfigured app. This is not a browser or working Connect flow test. For the configured synthetic journey see the Connect recipe. For browser journeys, start your own `python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --no-access-log` on a free port; confirm the process is alive, its startup log names that port, and `/health` returns `{"status":"ok"}`. Configure the browser to block all non-loopback requests before loading the page, and follow the feature recipes. Stop only that process after the session. Do not use a shared instance.
 
 ## Evidence
 

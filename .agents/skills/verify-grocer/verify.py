@@ -24,6 +24,7 @@ environment = {
     for key, value in os.environ.items()
     if not key.upper().startswith("UVICORN_") and key.upper() != "WEB_CONCURRENCY"
 }
+environment["GROCER_INTAKE_ENABLED"] = "false"
 
 
 def get(path: str, timeout: float = 5, method: str = "GET") -> tuple[int, str, bytes]:
@@ -101,7 +102,7 @@ try:
         print(
             f"drive: GET / {status}; CSS {css_status}; JS {js_status}; logo {logo_status}"
         )
-        print(f"connect: POST /api/connect/start {connect_status} (not implemented)")
+        print(f"connect: POST /api/connect/start {connect_status} (unconfigured)")
 except Exception as error:
     (evidence / "failure.txt").write_text(f"{type(error).__name__}: {error}\n", encoding="utf-8")
     raise

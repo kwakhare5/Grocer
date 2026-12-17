@@ -2,6 +2,108 @@
 
 ## December 17, 2026
 
+- R2 is **in progress**. The injectable test application mounts Connect, a signed webhook, ordered PostgreSQL work and an OAuth callback. The default application leaves intake disabled; the configured entry point refuses to enable it. The synthetic journey reaches the callback, which deliberately fails closed by default; an explicitly injected synthetic-only consent path is tested separately; no account is connected.
+- Local component checks used a newly created, synthetic-only PostgreSQL 16 Alpine Docker container without a host volume; the container was removed after the run. Four database URLs targeted separate test databases inside that container:
+
+  ```text
+  > python -m pytest tests/ -q
+  .......................................                                  [100%]
+  39 passed in 9.56s
+  > python -m ruff check .
+  All checks passed!
+  > python .agents/skills/verify-grocer/verify.py
+  doctor: started process 22484; GET /health {"status":"ok"}
+  drive: GET / 200; CSS 200; JS 200; logo 200
+  connect: POST /api/connect/start 404 (unconfigured)
+  cleanup: owned server stopped; evidence: C:\Users\kwakh\AppData\Local\Temp\grocer-evidence-54lu3xeg
+  ```
+
+  An earlier combined run failed during container initialization with `FATAL:  the database system is shutting down`; the successful run waited for the final PostgreSQL startup before creating the second database.
+
+- Additional synthetic recovery verification on December 17, 2026 used a fresh disposable PostgreSQL container. The first full-suite attempt reused state and failed (38 passed, 2 failed); the test shopper was isolated and the fresh-container rerun produced:
+
+  ```text
+  > python -m pytest tests/ -q
+  ........................................                                 [100%]
+  40 passed in 10.82s
+  > python -m ruff check .
+  All checks passed!
+  ```
+
+- Acknowledgement and encrypted pending-request verification, December 17, 2026, on a fresh disposable PostgreSQL container:
+
+  ```text
+  > python -m pytest tests/ -q
+  .........................................                                [100%]
+  41 passed in 11.12s
+  > python -m ruff check .
+  All checks passed!
+  ```
+
+  This does not prove pending-request resumption or OAuth activation. Expiration cleanup requires the application to be running; downtime can delay physical deletion.
+
+- Synthetic sender-confirmed OAuth verification, December 17, 2026, on a fresh disposable PostgreSQL container:
+
+  ```text
+  > python -m pytest tests/ -q
+  ...........................................                              [100%]
+  43 passed in 13.06s
+  > python -m ruff check .
+  All checks passed!
+  ```
+
+  A signed synthetic button reply from the initiating sender activates encrypted tokens; a different sender, text confirmation and callback replay do not. An ambiguous synthetic exchange is not retried. The real confirmation-send adapter, consent-send crash race, and live providers were not verified. Migrations 014 and 015 are required for this test path.
+
+- Review fixes, December 17, 2026, using fresh disposable PostgreSQL:
+
+  ```text
+  > python -m pytest tests/ -q
+  ..............................................                           [100%]
+  46 passed in 14.01s
+  > python -m ruff check .
+  All checks passed!
+  ```
+
+  Expired consent cleanup is independent of consent configuration. Tokens include a conservative absolute expiry, but refresh and all token-consuming operations remain unimplemented; do not use expired tokens. A confirmation arriving before its send is durably recorded is rejected without blocking subsequent work; its outcome remains fail-closed and the user may need to restart connection.
+
+- Synthetic pending-handoff verification, December 17, 2026, on fresh disposable PostgreSQL:
+
+  ```text
+  > python -m pytest tests/ -q
+  ..............................................                           [100%]
+  46 passed in 14.20s
+  > python -m ruff check .
+  All checks passed!
+  ```
+
+  Pending requests are promoted atomically after sender confirmation into an ordered, encrypted, leased handoff. The synthetic test verifies no handoff before consent and reclaim after a stale lease. No R3 handler, durable consumer acknowledgement, shopping execution, provider write, or automatic shopper reply exists; the handoff remains stored until expiry. Consent-send outcomes that cannot be confirmed remain fail-closed, without retry.
+
+- Pending safety review fixes, December 17, 2026, with fresh disposable PostgreSQL:
+
+  ```text
+  > python -m pytest tests/ -q
+  .................................................                        [100%]
+  49 passed in 15.89s
+  > python -m ruff check .
+  All checks passed!
+  ```
+
+  Pending handoff ordering now uses the original intake sequence. Startup recovery verifies encrypted legacy request bindings and restores sequence and readiness for connected shoppers; invalid or unresolvable records are quarantined and logged without their content. Consent activation is fenced by the live intake claim in the same transaction. Uncertain acknowledgements cannot reach handoff. No R3 consumer exists.
+
+- Targeted pending and consent re-review fixes, December 17, 2026, on fresh disposable PostgreSQL:
+
+  ```text
+  > python -m pytest tests/ -q
+  ...................................................                      [100%]
+  51 passed in 20.84s
+  > python -m ruff check .
+  All checks passed!
+  ```
+
+  Handoff requires a recorded sent acknowledgement and validates decrypted event and shopper bindings. Consent activation rechecks its lease after lock waits and rolls back if stale. Synthetic tests also exercise an actual pre-016 schema upgrade through app startup. No production provider or R3 handler was exercised.
+
+- Remaining release blockers: the configured production entry point remains disabled; synthetic-only consent activation is not production-qualified. Default OAuth callbacks fail closed without exchanging or storing credentials. The spec does not require matching the Swiggy account phone number. Token refresh and an R3 consumer for the pending handoff are not implemented. Consent-based activation has only a synthetic boundary implementation; the real WhatsApp confirmation adapter is not implemented. Ordinary text requests are encrypted and parked for up to 24 hours before a durable acknowledgement; the reply says automatic resumption is unavailable. Pre-send preparation is transactional and its rollback is tested. A synthetic outbound attempt followed by an OS process kill was tested; restart did not resend the uncertain effect. A send that may have happened is never retried and blocks later shopper work until expiration or manual reconciliation. Cleanup runs while the app is available, but process or database downtime can delay physical deletion past 24 hours. Disable request-target logging at every proxy and server: OAuth callbacks and webhook verification contain secrets in query strings. A shared guard checks the labeled test container, absence of host mounts, loopback port and designated database URLs; use only a newly created container. Real providers and hosted systems were not contacted. Do not expose this build to real traffic.
+
 - R1 foundation: FastAPI serves `/health` and the retained landing page and assets. Connect, WhatsApp, shopping, database, provider integration and checkout are not implemented or verified. The retained page's external links and claims are not proof of rebuilt functionality.
 - Local synthetic verification (Python 3.12.10, December 17, 2026):
 

@@ -18,10 +18,10 @@ from cryptography.fernet import Fernet
 from dotenv import dotenv_values
 from pydantic import BaseModel, ValidationError
 
+from grocer_backend.address_management import AddressPage
 from grocer_backend.addresses import (
     SWIGGY_URL,
     AddressMessage,
-    AddressPage,
     AddressWorker,
     SavedAddressesUnavailable,
     tool_data,

@@ -116,3 +116,63 @@ async def test_clear_requires_independent_agreement_and_exact_button(local_app):
     await deliver(client, PHONE, "", event=f"wamid.prose{len(CLEAR.texts) - 1}", button=button)
     await process(client)
     assert CLEAR.clear_calls == [{}] and CLEAR.writes == []
+
+
+AMBIGUOUS_QUANTITY = SharedShopper()
+EXPLICIT_CART = SharedShopper()
+FRESH_QUESTION = SharedShopper()
+DEMONSTRATIVE_CART = SharedShopper()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("local_app", [(exchange, AMBIGUOUS_QUANTITY)], indirect=True)
+async def test_ambiguous_quantity_question_does_not_guess_cart(local_app):
+    chat = await connect(local_app[0], AMBIGUOUS_QUANTITY)
+    request = "Was that four packs?"
+    AMBIGUOUS_QUANTITY.actions = [action("cart_read", request)]
+
+    reply = await chat(request)
+
+    assert "which pack" in reply
+    assert not AMBIGUOUS_QUANTITY.cart_calls and not AMBIGUOUS_QUANTITY.writes
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("local_app", [(exchange, EXPLICIT_CART)], indirect=True)
+async def test_explicit_cart_question_still_returns_bill(local_app):
+    chat = await connect(local_app[0], EXPLICIT_CART)
+    await chat("Use my home today")
+    request = "What is in my cart?"
+    EXPLICIT_CART.actions = [action("cart_read", request)]
+
+    reply = await chat(request)
+
+    assert "Full total: ₹65" in reply
+    assert EXPLICIT_CART.cart_calls == ["get_cart"] and not EXPLICIT_CART.writes
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("local_app", [(exchange, FRESH_QUESTION)], indirect=True)
+async def test_fresh_ungrounded_quantity_question_does_not_guess_cart(local_app):
+    chat = await connect(local_app[0], FRESH_QUESTION)
+    request = "Is this two bottles?"
+    FRESH_QUESTION.actions = [action("cart_read", request)]
+
+    reply = await chat(request)
+
+    assert "which pack" in reply
+    assert not FRESH_QUESTION.cart_calls and not FRESH_QUESTION.writes
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("local_app", [(exchange, DEMONSTRATIVE_CART)], indirect=True)
+async def test_demonstrative_explicit_cart_question_returns_bill(local_app):
+    chat = await connect(local_app[0], DEMONSTRATIVE_CART)
+    await chat("Use my home today")
+    request = "Is that my cart?"
+    DEMONSTRATIVE_CART.actions = [action("cart_read", request)]
+
+    reply = await chat(request)
+
+    assert "Full total: ₹65" in reply
+    assert DEMONSTRATIVE_CART.cart_calls == ["get_cart"] and not DEMONSTRATIVE_CART.writes

@@ -5,16 +5,8 @@ from decimal import ROUND_HALF_UP, Decimal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-SEARCH = re.compile(r"(?:find|search(?: for)?)(?:\s+(.{1,120}))?", re.IGNORECASE)
-KEEP = re.compile(r"keep(?: ([1-3]))?", re.IGNORECASE)
 PACK = re.compile(r"(?<!\w)(\d+(?:\.\d+)?)\s*(kg|g|ml|l|pcs?|pieces?)\b", re.IGNORECASE)
 MAX_LIST_ITEMS = 8
-
-
-def search_query(message: str) -> str | None:
-    """Keep an explicit search shortcut available during provider downtime."""
-    explicit = SEARCH.fullmatch(message)
-    return (explicit[1] or "").strip() if explicit else None
 
 
 class Strict(BaseModel):

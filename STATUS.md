@@ -1,5 +1,14 @@
 # Grocer status
 
+## Cleanup-first gate — December 17, 2026
+
+- In progress on the isolated branch; do not rebuild or deploy. The legacy shopping route was cut while account, checkout and recovery owners remain. The previous revision and preview configuration remain the rollback. Saved-address pagination and privacy recovery have been moved into their respective owners; further modularization is open.
+- On disposable loopback PostgreSQL with checkout locked, `python -m pytest -q -p no:cacheprovider tests/ --tb=short` returned `35 failed, 379 passed in 47.71s`. The failures include intentionally cut shopping journeys and two pre-existing G3 question regressions. The full log is `.scratch/cleanup-full-check.txt`. This run preceded the final recovery-copy change and any subsequent extraction.
+- `python .agents/skills/verify-grocer/scripts/verify-local.py drive all` returned `6 failed, 54 passed in 23.81s`; the retained transcript is `.scratch/verification-proof/20261217T043852696004Z-all.txt`. Several old shopping paths are intentionally unavailable and the two G3 question cases remain red. This does not qualify the replacement or prove checkout/recovery through every existing combined test.
+- A signed candidate-off interrupted-reorder regression passed and verifies that `Show my cart` reconciles a durable claim without replaying the update. The independent focused privacy, checkout-recovery, delivery and claim run returned `26 passed in 9.36s`. No live provider calls were made.
+- After moving Swiggy transport and shared cooldown into its own owner, the full command above returned `35 failed, 379 passed in 48.95s`; `.scratch/cleanup-final-full.txt` contains the output. A separate focused transport and retained-journey run returned `19 passed in 6.41s`. The G3-specific live replay still has no tracked reproducible driver; the verification skill states this gap explicitly.
+- After extracting address-write claims and recovery, the full command returned `35 failed, 379 passed in 48.02s`; `.scratch/cleanup-final-full.txt` contains that latest result. The focused address, G2 and G3 fingerprint run returned `34 passed in 18.99s`. The updated mapped `drive all`, including the signed interrupted-reorder recovery case, returned `6 failed, 55 passed in 23.55s`; transcript: `.scratch/verification-proof/20261217T044542824028Z-all.txt`. Cleanup remains open: the worker is still large and the G3-specific live replay is not reproducible from a tracked command.
+
 ## G3 single-pack edits — December 17, 2026
 
 - G2 remains pushed at `bf1f4d1`. G3 stays in the isolated checkout. No-tap writes are enabled only for local test writes; nothing changed on the hosted preview. G4 has not started.

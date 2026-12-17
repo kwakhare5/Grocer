@@ -12,6 +12,12 @@ from urllib.parse import urlsplit
 
 import asyncpg
 
+G3_TESTS = [
+    "tests/test_g3_cart.py",
+    "tests/test_g3_catalog_receipt.py",
+    "tests/test_shopping_replies.py",
+]
+
 FEATURES = {
     "connect": [
         "tests/test_connect_handoff.py::test_landing_serves_connect_form_and_assets",
@@ -21,10 +27,9 @@ FEATURES = {
     "shopping": [
         "tests/test_connect_handoff.py::test_search_resumes_after_selection_and_rechecks_exact_packs",
         "tests/test_g2_reads.py",
-        "tests/test_g3_cart.py",
-        "tests/test_g3_catalog_receipt.py",
         "tests/test_shared_shopping.py",
-        "tests/test_shopping_replies.py",
+        "tests/test_cart_claim_shopping_read.py",
+        *G3_TESTS,
     ],
     "addresses": [
         "tests/test_prose.py::test_private_address_by_chat_and_bound_button",
@@ -77,14 +82,17 @@ async def doctor() -> None:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=["doctor", "drive"])
-    parser.add_argument("feature", nargs="?", choices=[*FEATURES, "all"], default="all")
+    parser.add_argument("feature", nargs="?", choices=[*FEATURES, "g3", "all"], default="all")
     args = parser.parse_args()
     os.chdir(Path(__file__).resolve().parents[4])
     asyncio.run(doctor())
     if args.action == "doctor":
         return 0
-    selected = FEATURES if args.feature == "all" else (args.feature,)
-    tests = [test for feature in selected for test in FEATURES[feature]]
+    if args.feature == "g3":
+        tests = G3_TESTS
+    else:
+        selected = FEATURES if args.feature == "all" else (args.feature,)
+        tests = [test for feature in selected for test in FEATURES[feature]]
     revision = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
     state = subprocess.check_output(["git", "status", "--porcelain=v1"], text=True)
     source_state = "uncommitted changes present" if state.strip() else "clean"
@@ -97,7 +105,7 @@ def main() -> int:
         f"UTC: {now.isoformat()}\nCheckout HEAD: {revision} ({source_state})\n"
         f"Boundary: signed ASGI HTTP; synthetic external providers\n"
         f"Doctor: disposable loopback PostgreSQL authenticated; checkout locked\n"
-        f"Command: {shlex.join(command[1:])}\n"
+        f"Command: {shlex.join(['python', *command[1:]])}\n"
     )
     with proof.open("x", encoding="utf-8") as stream:
         stream.write(summary)
@@ -107,6 +115,7 @@ def main() -> int:
             env={**os.environ, "PYTHONIOENCODING": "utf-8"},
         )
         stream.write(f"Exit code: {result.returncode}\n")
+    sys.stdout.reconfigure(errors="backslashreplace")
     print(proof.read_text(encoding="utf-8"), end="")
     print(f"Evidence retained: {proof}")
     return result.returncode

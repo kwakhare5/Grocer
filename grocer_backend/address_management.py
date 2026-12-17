@@ -13,6 +13,38 @@ class _Strict(BaseModel):
     model_config = ConfigDict(strict=True, hide_input_in_errors=True)
 
 
+class _ListPayload(BaseModel):
+    model_config = ConfigDict(strict=True)
+
+
+class SavedAddress(_ListPayload):
+    id: str = Field(min_length=1, max_length=256)
+    addressLine: str | None = Field(default=None, max_length=500)
+    phoneNumber: str | None = Field(default=None, max_length=30)
+    addressTag: str | None = None
+    addressCategory: str | None = None
+
+    @property
+    def label(self) -> str:
+        return " ".join((self.addressTag or self.addressCategory or "Saved address").split())[:60]
+
+
+class Pagination(_ListPayload):
+    total: int = Field(ge=0)
+    hasMore: bool
+    page: int | None = Field(default=None, ge=1)
+    totalPages: int | None = Field(default=None, ge=0)
+
+
+class AddressPage(_ListPayload):
+    addresses: list[SavedAddress] = Field(max_length=10)
+    pagination: Pagination
+
+
+class SavedAddressesUnavailable(Exception):
+    pass
+
+
 class NewAddress(_Strict):
     """Structured fields extracted from a shopper-confirmed delivery address."""
 
@@ -48,6 +80,40 @@ class AddressConfirmationRequired(ValueError):
 class SwiggyAddressManagement:
     def __init__(self, call: AddressCall) -> None:
         self._call = call
+
+    async def list_saved(self) -> list[SavedAddress]:
+        addresses: dict[str, SavedAddress] = {}
+        # Never infer a default or recover a write from an incomplete list.
+        expected_total = None
+        expected_pages = None
+        for page in range(1, 6):
+            data = await self._call("get_addresses", {"page": page, "pageSize": 10})
+            result = AddressPage.model_validate(data)
+            pagination = result.pagination
+            if pagination.page is not None and pagination.page != page:
+                break
+            if pagination.totalPages is not None:
+                if (
+                    (expected_pages is not None and pagination.totalPages != expected_pages)
+                    or pagination.hasMore != (page < pagination.totalPages)
+                    or (page > pagination.totalPages and pagination.total != 0)
+                ):
+                    break
+                expected_pages = pagination.totalPages
+            if expected_total is not None and pagination.total != expected_total:
+                break
+            expected_total = pagination.total
+            for item in result.addresses:
+                if item.id in addresses:
+                    raise SavedAddressesUnavailable
+                addresses[item.id] = item
+            if not result.pagination.hasMore:
+                if len(addresses) != expected_total:
+                    break
+                return list(addresses.values())
+            if not result.addresses or len(addresses) >= expected_total:
+                break
+        raise SavedAddressesUnavailable
 
     async def create(self, address: NewAddress) -> str:
         result = await self._call(

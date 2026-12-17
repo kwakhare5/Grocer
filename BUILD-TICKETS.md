@@ -4,6 +4,15 @@ The [product requirements](PRD.md) and [technical specification](SPEC.md) govern
 
 ## Deletion-first build order
 
+### Cleanup-first gate — approved December 17, 2026
+
+Complete these in order before resuming G3 or building another replacement. Preserve the unfinished G3 changes and use the previous revision and preview configuration for rollback; do not keep a second shopping route in the candidate for rollback.
+
+1. Map and cut the old shopping entry points and their exclusive helpers. Preserve account, checkout, privacy, recovery and shared owners. Record the signed journeys intentionally broken by the cut.
+2. Separate the oversized worker by responsibility without changing retained behavior or weakening shopper locking, transaction, claim and recovery guarantees. Check retained journeys and concurrency/recovery coverage.
+3. Bring the verification skill and feature map into line with the local library guidance, including reproducible G3 checks and distinct local, model, read-only provider and WhatsApp evidence. Drive the mapped local features and report gaps.
+4. Review the cleanup diff and record actual checks and expected failures. Only then resume the ordered build tickets below. No push, merge, deployment or live writes.
+
 For every replacement slice: freeze signed examples and identify callers; cut its old entry points on the isolated branch; show the signed failures; implement one replacement and rerun those journeys. Delete helpers only when no remaining caller needs them. Keep the previous revision and preview configuration for rollback, not a third route in the candidate.
 
 | ID | Depends on | Work | Exit proof |

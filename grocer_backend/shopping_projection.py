@@ -165,3 +165,16 @@ def compact_read_clause_count(text: str) -> int:
         1 + sum(token.dep_ == "conj" and token.pos_ == "VERB" for token in sentence)
         for sentence in model(text).sents if any(token.is_alpha for token in sentence)
     )
+
+
+def has_ambiguous_demonstrative_subject(text: str) -> bool:
+    """Identify an ungrounded demonstrative used as the subject of a question."""
+    model = _local_privacy_model()
+    if model is None:
+        return True
+    document = model(text)
+    return "?" in text and any(
+        token.pos_ == "PRON" and token.dep_ in {"nsubj", "nsubjpass"}
+        and "Dem" in token.morph.get("PronType")
+        for token in document
+    )

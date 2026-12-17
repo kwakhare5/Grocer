@@ -28,6 +28,8 @@ Apply clear adds, quantity changes and removals of specific packs without a tap 
 
 ### What comes out first
 
+Before resuming replacement work, remove the old shopping entry points and their exclusive code on the isolated branch, split the oversized worker by responsibility, and repair and exercise the verification workflow. Preserve unrelated account, checkout, privacy and recovery behavior, including locking and durable claims. Broken shopping journeys caused by the intentional cut are recorded, not rebuilt during this gate. Rollback remains in the previous Git revision and preview configuration; it does not require retaining a second route in the candidate. The ordered gate and its evidence are in [BUILD-TICKETS.md](BUILD-TICKETS.md).
+
 Start each slice by tracing callers and freezing signed journeys against the old behavior. Remove proven-unused code and superseded instructions before building replacements. For reachable code, cut that slice's old entry points first on the isolated branch, show the intended signed failures, and build the replacement into the existing owner. Do not add a third shopping path or keep phrase shortcuts as a fallback inside the candidate. Delete old helpers when their last caller is gone; shared owners remain until their other routes move. Keep the previous working revision and preview configuration available for rollback. Keep the full Swiggy reference, verification fixtures, unique evidence and applied migrations.
 
 ## Effects and recovery

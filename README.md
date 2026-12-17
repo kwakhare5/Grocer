@@ -13,6 +13,15 @@
   <img src="https://img.shields.io/badge/Tests-338%20passed-brightgreen?style=flat-square" alt="Tests">
 </p>
 
+<p align="center">
+  <img src="https://img.shields.io/badge/Python-3776AB?style=flat-square&logo=python&logoColor=white" alt="Python">
+  <img src="https://img.shields.io/badge/FastAPI-009688?style=flat-square&logo=fastapi&logoColor=white" alt="FastAPI">
+  <img src="https://img.shields.io/badge/PostgreSQL-4169E1?style=flat-square&logo=postgresql&logoColor=white" alt="PostgreSQL">
+  <img src="https://img.shields.io/badge/Telegram-26A5E4?style=flat-square&logo=telegram&logoColor=white" alt="Telegram">
+  <img src="https://img.shields.io/badge/Vercel-000000?style=flat-square&logo=vercel&logoColor=white" alt="Vercel">
+  <img src="https://img.shields.io/badge/Render-46E3B7?style=flat-square&logo=render&logoColor=black" alt="Render">
+</p>
+
 ## How it works
 
 1. Sign in with Swiggy from the website (OAuth callback handled via Vercel).
@@ -54,14 +63,11 @@
 
 Full run-by-run log: [docs/test-log.md](docs/test-log.md).
 
-<details>
-<summary><b>Safety</b></summary>
+## Safety
 
 - **No invented data:** Products, prices, bills, orders, and tracking come strictly from Swiggy — never written by the LLM (`openai/gpt-oss-120b` on Groq).
 - **No blind retries:** Unconfirmed cart updates are reported as uncertain and never retried automatically.
 - **Privacy:** Credentials stay encrypted in Neon PostgreSQL; addresses and order history are fetched live and never stored or sent to Groq. Phone numbers and emails are blocked before reaching the LLM.
-
-</details>
 
 ## Roadmap
 

@@ -147,11 +147,12 @@ class GroqConversationInterpreter:
         message = project_shopping_text(context.message)
         if isinstance(message, ShoppingIssue):
             return message
-        projected = SharedContext(message=message, cart_item=context.cart_item)
+        projected = context.model_copy(update={"message": message})
+        omitted = {"catalog_item"} if projected.catalog_item is None else None
         guidance = CART_REQUEST_GUIDANCE if verify_cart_request else SHARED_GUIDANCE
         try:
             content = await self._complete(
-                projected.model_dump_json(), guidance,
+                projected.model_dump_json(exclude=omitted), guidance,
                 reasoning_effort="high", max_completion_tokens=3072,
             )
             if content is None:

@@ -244,3 +244,47 @@ async def test_compact_read_flags_a_missing_independent_clause():
     )
     assert isinstance(plan, SharedPlan)
     assert plan.needs_clarification
+
+
+@pytest.mark.parametrize("verify", [False, True])
+@pytest.mark.asyncio
+async def test_catalog_add_alias_only_leaves_with_eligible_context(verify):
+    source = "Add a pack of that one"
+    seen = []
+
+    def complete(request):
+        seen.append(json.loads(json.loads(request.content)["messages"][-1]["content"]))
+        return httpx.Response(200, json={"choices": [{"finish_reason": "stop", "message": {
+            "content": json.dumps({"actions": [{
+                "kind": "cart_add", "source": source, "item": "that one", "count": "a", "unit": "pack",
+                "reference": "catalog_item",
+            }]}),
+        }}]})
+
+    adapter = GroqConversationInterpreter("synthetic-key", httpx.MockTransport(complete))
+    eligible = SharedContext(message=source, cart_item=None, catalog_item="catalog_item")
+    plan = await adapter.interpret_shopping(eligible, verify_cart_request=verify)
+    assert isinstance(plan, SharedPlan)
+    actions = plan.independent_cart_actions(eligible)
+    assert actions is not None
+    [action] = actions
+    assert (action.target, action.target_source, action.quantity) == ("catalog_item", "that one", 1)
+    missing_catalog = SharedContext(message=source, cart_item="cart_item")
+    assert plan.independent_cart_actions(missing_catalog) is None
+    assert seen == [{"message": source, "cart_item": None, "catalog_item": "catalog_item"}]
+
+
+@pytest.mark.parametrize(("kind", "source", "item", "count", "unit"), [
+    ("cart_set", "Make that one three packs", "that one", "three", "packs"),
+    ("cart_remove", "Remove that one", "that one", None, None),
+    ("cart_add", "Add three packs of eggs", "eggs", "three", "packs"),
+    ("cart_add", "Add that one", "that one", None, None),
+    ("cart_add", "Add pack of that one and a red apple", "that one", "a", "pack"),
+    ("cart_add", "Add a red apple and pack that one", "that one", "a", "pack"),
+])
+def test_catalog_alias_cannot_expand_the_requested_effect(kind, source, item, count, unit):
+    proposal = ShoppingRequest(kind=kind, source=source, item=item, count=count, unit=unit, reference="catalog_item")
+    context = SharedContext(message=source, cart_item=None, catalog_item="catalog_item")
+    plan = SharedPlan(groups=[proposal.to_group()], needs_clarification=False)
+
+    assert plan.independent_cart_actions(context) is None

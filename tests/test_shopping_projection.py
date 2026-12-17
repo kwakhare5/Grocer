@@ -21,6 +21,7 @@ from grocer_backend.shopping_projection import ShoppingIssue, project_shopping_t
         "What am I paying for everything in the basket, fees and all?",
         "Pop in one more pack of noodles only if the tofu's in stock.",
         "Have you got pearl barley? Could you also tell me what I’m paying in total?",
+        "Toss in 2 packs of kefir—hang on, I want 3 packs of kefir altogether.",
     ],
 )
 def test_ordinary_shopping_keeps_the_exact_original_text(message: str) -> None:
@@ -38,6 +39,10 @@ def test_ordinary_shopping_keeps_the_exact_original_text(message: str) -> None:
         "Have you got pearl barley? I’m paying at willow court.",
         "Have you got pearl barley? I’m staying in total.",
         "Could you get muffins for Jamie in the basket order?",
+        "Toss in 2 packs of kefir for jamie.",
+        "Toss in 2 packs of kefir near white farm.",
+        "Toss in 2 packs of Alice’s kefir.",
+        "Toss in 2 packs of Jamie—hang on, I want 3 packs of Jamie altogether.",
         "I'm next to Pack Test Tower. Could you grab bread?",
         "Could you look up bread? Ring me on +91 60000 00002.",
         "Any labneh? My flat is opposite Indigo Works.",

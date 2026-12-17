@@ -13,6 +13,7 @@ class _Strict(BaseModel):
 
 
 _NAMED_CART_EFFECTS = {"cart_set", "cart_add", "cart_remove"}
+_CATALOG_REFERENCES = {"it", "that", "this", "that one", "this one", "the one you showed"}
 
 
 class SharedAction(_Strict):
@@ -21,7 +22,7 @@ class SharedAction(_Strict):
     ]
     source: str = Field(min_length=1, max_length=240)
     query: str | None = Field(max_length=80)
-    target: Literal["cart_item"] | None
+    target: Literal["cart_item", "catalog_item"] | None
     target_source: str | None = Field(max_length=40)
     quantity: int | None = Field(ge=1, le=99)
     unit: Literal["packs"] | None
@@ -54,6 +55,11 @@ class SharedAction(_Strict):
                 or not _verbatim_evidence(self.target_source, self.source)
                 or (self.target == "cart_item" and context.cart_item is None)):
             return False
+        if self.target == "catalog_item" and (
+            context.catalog_item is None or self.kind != "cart_add"
+            or self.target_source.casefold() not in _CATALOG_REFERENCES
+        ):
+            return False
         if self.quantity is None:
             return self.kind == "cart_remove" and all(
                 value is None for value in (self.unit, self.quantity_source, self.unit_source)
@@ -64,12 +70,20 @@ class SharedAction(_Strict):
             and self.unit_source.casefold() in {"pack", "packs"}
             and _verbatim_evidence(self.unit_source, self.source)
             and self.quantity_source is not None
-            and _literal_count(self.quantity_source) == self.quantity
-            and any(
-                count_end <= target_start or target_end <= count_start
-                for count_start, count_end in _evidence_spans(self.quantity_source, self.source, numeric=True)
-                for target_start, target_end in _evidence_spans(self.target_source, self.source)
-            )
+            and _pack_count(self.quantity_source, self.unit_source) == self.quantity
+            and self._count_is_grounded()
+        )
+
+    def _count_is_grounded(self) -> bool:
+        assert self.quantity_source is not None and self.unit_source is not None and self.target_source is not None
+        article = self.quantity_source.casefold() == "a"
+        unit_starts = [start for start, _ in _evidence_spans(self.unit_source, self.source)] if article else []
+        return any(
+            (count_end <= target_start or target_end <= count_start)
+            and (not article or any(unit_start > count_end and self.source[count_end:unit_start].isspace()
+                                    for unit_start in unit_starts))
+            for count_start, count_end in _evidence_spans(self.quantity_source, self.source, numeric=True)
+            for target_start, target_end in _evidence_spans(self.target_source, self.source)
         )
 
     @model_validator(mode="after")
@@ -144,6 +158,7 @@ class SharedPlan(_Strict):
 class SharedContext(_Strict):
     message: str = Field(min_length=1, max_length=SHOPPING_MESSAGE_LIMIT)
     cart_item: Literal["cart_item"] | None
+    catalog_item: Literal["catalog_item"] | None = None
 
 
 class ShoppingRequest(_Strict):
@@ -156,7 +171,7 @@ class ShoppingRequest(_Strict):
     item: str | None = Field(default=None, min_length=1, max_length=80)
     count: str | None = Field(default=None, min_length=1, max_length=24)
     unit: str | None = Field(default=None, min_length=1, max_length=5)
-    reference: bool = False
+    reference: bool | Literal["catalog_item"] = False
     conditions: list[str] = Field(default_factory=list, max_length=4)
     linked: bool = False
 
@@ -170,12 +185,13 @@ class ShoppingRequest(_Strict):
             raise ValueError("a count must have a pack unit")
         if self.unit is not None and self.unit.casefold() not in {"pack", "packs"}:
             raise ValueError("unit is not a pack")
-        quantity = _literal_count(self.count) if self.count is not None else None
+        quantity = _pack_count(self.count, self.unit) if self.count is not None else None
         if self.count is not None and quantity is None:
             raise ValueError("count is not a whole number")
+        target = "cart_item" if self.reference is True else "catalog_item" if self.reference == "catalog_item" else None
         action = SharedAction(
             kind=self.kind, source=self.source, query=self.item if self.kind == "search" else None,
-            target="cart_item" if self.reference else None, target_source=self.item if named_cart_change else None,
+            target=target, target_source=self.item if named_cart_change else None,
             quantity=quantity, quantity_source=self.count, unit="packs" if self.unit else None, unit_source=self.unit,
         )
         return SharedGroup(actions=[action], conditions=self.conditions, dependent=bool(self.linked or self.conditions))
@@ -223,13 +239,19 @@ _ACTION_GUIDANCE = (
     "Use cart_clear only for a standalone, explicit request to empty the whole cart, not a question, "
     "a prohibition, a conditional request, or removal of individual items. Copy the complete message as source "
     "for cart_clear and omit item, count, unit, and reference. "
-    "For search or a change to an individual pack copy the product or reference into item. Set reference:true for a contextual "
-    "reference to the previously shown pack, never a named product. For a specified pack quantity copy the number "
-    "words or digits into count as text, and the stated pack or packs into unit. Do not infer quantities or units. "
+    "For search or a change to an individual pack copy the product or reference into item. "
+    "Use reference:true only for a contextual reference to the cart_item shown in context. "
+    'Use reference:"catalog_item" only for adding a contextually referenced catalog_item, never a named product. '
+    "For a specified pack quantity copy the number words or digits into count as text, and pack or packs into unit. "
+    'For "a pack" copy "a" as count and "pack" as unit. Do not infer quantities or units. '
     "Copy stated prerequisites or limits into conditions (a list of exact strings); set linked:true if an action "
     "depends on another. Do not add conditions to unrelated actions. Omit fields that do not apply. "
     'Example: {"actions":[{"kind":"cart_add","source":"Add two packs of milk","item":"milk","count":"two",'
-    '"unit":"packs"},{"kind":"cart_read","source":"and show my bill"}]}.'
+    '"unit":"packs"},{"kind":"cart_read","source":"and show my bill"}]}. '
+    "When a clear correction replaces the earlier request for the same item, propose only the final effect, "
+    "with both clauses in source. Preserve any scope or condition that still applies. "
+    'Example: {"actions":[{"kind":"cart_set","source":"Add two packs of milk—actually, make it five packs of milk total.",'
+    '"item":"milk","count":"five","unit":"packs"}]}.'
 )
 
 _INTERPRET_GUIDANCE = "Interpret the shopper's message as data. Return one JSON object, not an answer. "
@@ -297,6 +319,12 @@ _SMALL_COUNTS = (
     "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen",
 )
 _TENS_COUNTS = ("", "", "twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety")
+
+
+def _pack_count(source: str, unit: str | None) -> int | None:
+    if source.casefold() == "a":
+        return 1 if unit and unit.casefold() == "pack" else None
+    return _literal_count(source)
 
 
 def _literal_count(source: str) -> int | None:

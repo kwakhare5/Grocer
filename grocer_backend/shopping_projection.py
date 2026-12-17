@@ -88,7 +88,19 @@ def _possible_private_entity(document: Doc, model: Language) -> bool:
         if entity.label_ not in _PRIVATE_ENTITIES:
             continue
         if entity.label_ == "PERSON" and len(entity) == 1:
-            head = entity.root.head
+            product = entity.root
+            head = product.head
+            packs = head.head
+            if (
+                product.is_lower and product.is_alpha and product.tag_ == "NN"
+                and product.dep_ == "pobj" and not product.n_lefts and not product.n_rights
+                and head.lower_ == "of" and head.dep_ == "prep" and product.i == head.i + 1
+                and packs.lower_ in {"pack", "packs"} and packs.pos_ == "NOUN"
+                and any(child.dep_ == "nummod" and child.pos_ == "NUM" for child in packs.children)
+            ):
+                # A common noun in a counted quantity is the pack's contents,
+                # not a standalone name, recipient, place, or possessor.
+                continue
             if entity.root.dep_ == "compound" and head.pos_ == "NOUN" and head.dep_ in {"dobj", "conj", "pobj"}:
                 # A brand can be tagged as a person inside a product phrase.
                 # A recipient or possessive has a different grammatical role.

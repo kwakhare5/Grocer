@@ -1,8 +1,8 @@
 # Grocer rebuild handoff
 
-Written December 17, 2026 at 10:32 UTC. These facts were current then; check branch and workspace state before acting.
+Updated December 17, 2026. Check branch and workspace state before acting.
 
-Karan approved a full backend rebuild and wants work started in a new chat. Read [SPEC.md](../SPEC.md), [BUILD-TICKETS.md](../BUILD-TICKETS.md), [PRD.md](../PRD.md) and [STATUS.md](../STATUS.md). The existing `web/` website is retained for reuse, but its backend-dependent flows are unverified. No new backend is implemented. The integration branch is `grocer-cleanup-ai-proof`; temporary worktree branches merge into it, not `main`.
+Karan approved a full backend rebuild. Read [SPEC.md](../SPEC.md), [BUILD-TICKETS.md](../BUILD-TICKETS.md), [PRD.md](../PRD.md) and [STATUS.md](../STATUS.md). R1 adds a local FastAPI health endpoint and serves the retained `web/` website; backend-dependent flows remain unimplemented. Tests, setup and a project-local verification skill are present. Karan authorized this R1 push to `main`; future pushes require authorization. The earlier `grocer-cleanup-ai-proof` direction is superseded.
 
 Previously applied migrations `001`–`010` have been restored unchanged; Git history and the Swiggy reference remain. Do not alter a real database, customer account or hosted service, make live provider calls, send Meta messages or enable checkout without separate authorization. Historical implementation and verification evidence remain in Git at `ecd3578` and are not proof of the new app.
 

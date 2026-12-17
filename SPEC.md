@@ -4,7 +4,7 @@
 
 Rebuild Grocer as one application that lets a shopper use Swiggy Instamart through WhatsApp. The website starts account connection; the shopper searches, manages a cart and addresses, checks orders, and eventually approves checkout in chat. [PRD.md](PRD.md) defines the shopper experience.
 
-The old backend, tests and verifier were removed in one cut. The existing `web/` website is retained for reuse; its old backend-dependent behavior must be reconnected and verified against the new application. Build a new backend rather than maintaining an old route beside it. Shopping is unavailable until the replacement exists. Work on `grocer-cleanup-ai-proof`; temporary worktree branches merge into it, not `main`.
+The old backend, tests and verifier were removed in one cut. The existing `web/` website is retained for reuse; its old backend-dependent behavior must be reconnected and verified against the new application. Build a new backend rather than maintaining an old route beside it. Shopping is unavailable until the replacement exists. The intended integration destination is `main`; integration requires separate approval.
 
 ## Simple shopping path
 

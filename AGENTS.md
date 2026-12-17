@@ -8,7 +8,7 @@ Global rules: read C:\Users\kwakh\.agents\AGENTS.md first. This file adds projec
 
 ## 2. Stack and commands
 - Approved stack, design, and ticket order live in SPEC.md and BUILD-TICKETS.md.
-- The old app and test suite have been removed; there is no local setup yet. Document setup in README.md and run the new tests and Ruff once the foundation exists. Keep access logs free of request secrets.
+- The old app and test suite have been removed. Local foundation setup is in README.md; run the new tests and Ruff. Keep access logs free of request secrets.
 
 ## 3. Project rules
 - Data contract: Swiggy OAuth redirect is allowlisted at `https://grocerr.vercel.app/`. MCP endpoint is `https://mcp.swiggy.com/im`.
@@ -48,7 +48,7 @@ Global rules: read C:\Users\kwakh\.agents\AGENTS.md first. This file adds projec
 
 ## 7. Folder map
 - `web/`: Existing website retained for reuse.
-- Backend, local database setup and test directories will be created during the rebuild.
+- `app/` and `tests/`: local foundation and tests. Database setup remains future work.
 - migrations/: Protected, previously applied SQL migrations.
 
 ## 8. Open decisions

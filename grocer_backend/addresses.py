@@ -782,7 +782,8 @@ class AddressWorker:
             if self._shared_shopping_enabled:
                 return await self._respond_shared(db, row, session, body, message_id, queued=queued)
             recover_cart = (
-                is_cart_message(command) and self._cart_writes_enabled
+                is_cart_message(command)
+                and await db.fetchval("SELECT to_regclass('shopping_cart_claim') IS NOT NULL")
                 and await self._get_cart_claim(db, sender) is not None
             )
             if not recover_cart:
@@ -1786,7 +1787,8 @@ class AddressWorker:
         self, db: asyncpg.Connection, sender: bytes, saved: str | None, session: AddressSession,
         client: httpx.AsyncClient, token: str, *, message_id: int | None = None, remember_cart: bool = False,
     ) -> str:
-        claim = await self._get_cart_claim(db, sender) if self._cart_writes_enabled else None
+        installed = await db.fetchval("SELECT to_regclass('shopping_cart_claim') IS NOT NULL")
+        claim = await self._get_cart_claim(db, sender) if installed else None
         current = await self._cart(client, token).read()
         latest = current.bill_reply()
         session.cart_account = await self._get_cart_generation(db, sender, initialize=claim is None and self._cart_writes_enabled)

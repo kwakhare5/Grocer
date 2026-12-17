@@ -1,5 +1,13 @@
 # Grocer status
 
+## G3 first signed slice — in progress
+
+- G2 is pushed to `origin/codex/grocer-deletion-first` at `bf1f4d1`. G3 stays on the isolated branch, with the candidate off by default and no live writes.
+- Signed red: `python -m pytest -q -p no:cacheprovider tests/test_g3_cart.py --tb=short` → `1 failed in 8.43s`. “Make milk three packs” returned an approval prompt, not the verified bill.
+- The first slice enables a narrow direct path only with isolated local writes. A simple named final-quantity request must agree across the two existing interpretations and the exact local edit checker, pass account/cart/address/stock checks, and have a matching prior quote for an increase. Higher or missing quotes, queued messages and unverified scope do not get the direct route. It reuses the existing durable claim and readback; hosted behavior did not change.
+- G3 is not qualified: adding an exact previously shown pack still needs accepted-catalog provenance, direct add and removal are not implemented, and correction, negation and condition semantics need independent proof. The sealed holdout and live provider checks have not run.
+- First-slice checks: the broader suite before the final review guards returned `385 passed in 103.79s`; the focused signed/shared cart and contract run after correcting intent and missing-quote handling returned `46 passed in 20.45s`. Ruff and Git whitespace checks passed. No G3 changes were pushed.
+
 ## G2 catalog and bill — December 17, 2026
 
 - The opt-in candidate uses one compact Groq proposal for ordinary product search, bill and catalog browsing. It no longer uses the old browse phrase shortcut on this route. Cart edits still use the evidence-bearing contract and their existing checks. The legacy route remains available for rollback; G3 has not started.

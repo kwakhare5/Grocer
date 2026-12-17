@@ -1317,6 +1317,11 @@ class AddressWorker:
                     result = await self._prepare_shared_cart(
                         db, sender, default, state, client, active.access_token, message_id, actions,
                         reference.identity if reference else None, approval=approval,
+                        direct=(
+                            self._local_cart_writes_enabled and approval is None and not queued
+                            and len(actions) == 1 and actions[0].kind == "cart_set"
+                            and self._corroborates_named_set(body, actions[0])
+                        ),
                     )
                     if plan is not None and isinstance(result, (str, AddressPrompt)):
                         catalog = await self._shared_reads(
@@ -1345,6 +1350,19 @@ class AddressWorker:
                 return await dispatch(tokens)
 
     @staticmethod
+    def _corroborates_named_set(body: str, action: SharedAction) -> bool:
+        """Use the existing exact edit parser only to corroborate a proposed direct write."""
+        if action.target is not None or not action.target_source or "?" in body:
+            return False
+        words = body.casefold().rstrip(" .!").removesuffix(" packs").removesuffix(" pack")
+        edit = named_edit(words)
+        return bool(
+            edit and not edit.relative and not edit.unnamed and not edit.search and not edit.others
+            and edit.name == " ".join(action.target_source.casefold().split())
+            and edit.quantity == action.quantity
+        )
+
+    @staticmethod
     def _shared_effects(actions: tuple[SharedAction, ...]) -> tuple[tuple[str, str, int | None], ...]:
         return tuple(
             (action.kind, action.target or " ".join((action.target_source or "").casefold().split()), action.quantity)
@@ -1363,6 +1381,7 @@ class AddressWorker:
         self, db: asyncpg.Connection, sender: bytes, saved: str | None, session: AddressSession,
         client: httpx.AsyncClient, token: str, message_id: int, actions: tuple[SharedAction, ...],
         reference_identity: tuple[str, str] | None, *, approval: SharedCartApproval | None = None,
+        direct: bool = False,
     ) -> str | AddressPrompt | PreparedCartEdit:
         session.shared_cart_approval = None
         session.cart_reference = None
@@ -1419,6 +1438,15 @@ class AddressWorker:
             if digest != approval.replacement_digest:
                 return "The pack or price changed. Please review your list before asking again. No cart changes were made."
             return await self._claim_cart(db, sender, saved, session, token, current, address, items, latest)
+
+        if direct:
+            quoted = (
+                {pack.identity: pack.price_paise for pack in session.search.packs[:session.shown]}
+                if session.search and session.search_account == account and session.search.address_id == address
+                else {}
+            )
+            if all(identity in quoted and price <= quoted[identity] for identity, price in prices):
+                return await self._claim_cart(db, sender, saved, session, token, current, address, items, latest)
 
         code = secrets.token_hex(16)
         session.shared_cart_approval = SharedCartApproval(

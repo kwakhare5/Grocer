@@ -981,7 +981,9 @@ class AddressWorker:
         elif command.rstrip("?!.") in {"delete what you’ve saved about me", "delete what you've saved about me",
                                         "delete my data", "disconnect swiggy", "stop sending updates"}:
             return "This preview can’t change those account settings yet. No data or preferences were changed."
-        elif command.rstrip("?!.") in {"what else do you have", "show me more", "any other options"}:
+        elif not self._shared_shopping_enabled and command.rstrip("?!.") in {
+            "what else do you have", "show me more", "any other options",
+        }:
             body = command = "more options"
         elif re.fullmatch(
             r"(?:(?:can i|please|i'd like to|i want to|let me) )?(?:place my order|checkout|check out|"
@@ -993,7 +995,7 @@ class AddressWorker:
         elif self._shared_shopping_enabled and not approved_query and not (
             USE_ADDRESS.fullmatch(command) or is_address_management_message(command)
             or command in ADDRESS_COMMANDS or ADDRESS_CHOICE.fullmatch(command)
-            or command.startswith("checkout ") or command == "more options"
+            or command.startswith("checkout ")
             or KEEP.fullmatch(command) or REPEAT_ORDER.fullmatch(command)
             or GO_TO_ITEMS.fullmatch(command) or SUGGEST_HISTORY.fullmatch(command)
             or order_read_request(
@@ -1277,8 +1279,8 @@ class AddressWorker:
                 )
                 if missing_pack and not self._shared_read_effects(plan):
                     return "Please check your cart and tell me which pack you mean. No changes were made."
-            if (not actions and plan.has_complete_evidence(body) and self._shared_read_effects(plan)
-                  and has_unresolved_clause_scope(body)):
+            if (not actions and not plan.compact_reads and plan.has_complete_evidence(body)
+                    and self._shared_read_effects(plan) and has_unresolved_clause_scope(body)):
                 checked = await self._intent.interpret_shopping(context, verify_cart_request=True)
                 if isinstance(checked, ShoppingIssue) and checked is ShoppingIssue.UNAVAILABLE:
                     return f"{checked.reply} No cart changes were made."
@@ -1521,6 +1523,28 @@ class AddressWorker:
                         db, sender, saved, session, client, token, message_id=message_id,
                         remember_cart=len(plan.groups) == 1 and not unresolved,
                     ))
+                elif action.kind == "more_options":
+                    options = session.search
+                    account = await self._get_cart_generation(db, sender)
+                    if catalog or options is None or not session.shown or session.search_account != account:
+                        replies.append("Which product would you like more options for?")
+                        continue
+                    if not account:
+                        replies.append("Reconnect Swiggy to see more options from a verified search.")
+                        continue
+                    if addresses is None:
+                        addresses = await self._list(client, token)
+                    selected = session.active_id or saved
+                    if selected is None and len(addresses) == 1:
+                        selected = addresses[0].id
+                    if options.address_id != selected or not any(address.id == selected for address in addresses):
+                        session.search = None
+                        session.shown = 0
+                        await self._save_state(db, sender, saved, session)
+                        replies.append("That search's delivery address is no longer current. Which address should I use?")
+                        continue
+                    replies.append(self._more_options(session))
+                    await self._save_state(db, sender, saved, session)
                 elif action.kind == "search" and action.query:
                     if addresses is None:
                         addresses = await self._list(client, token)
@@ -1544,6 +1568,8 @@ class AddressWorker:
                         continue
                     session.pending_query = None
                     session.pending_catalog = []
+                    session.search = None
+                    session.shown = 0
                     replies.append(await self._lookup(client, token, address, session, action.query))
                     session.search_account = await self._get_cart_generation(db, sender)
                     if len(catalog) > 1:
@@ -1553,6 +1579,12 @@ class AddressWorker:
                 else:
                     unresolved = True
             except (httpx.HTTPError, ValidationError, SavedAddressesUnavailable):
+                if action.kind == "search":
+                    session.search = None
+                    session.shown = 0
+                    session.pending_catalog = []
+                    session.pending_query = None
+                    await self._save_state(db, sender, saved, session)
                 replies.append("I couldn’t verify that request with Swiggy.")
         if not catalog_only and (unresolved or (not replies and not skip_cart_effects)):
             if missing_pack:

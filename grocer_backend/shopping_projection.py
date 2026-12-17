@@ -142,3 +142,14 @@ def has_unresolved_clause_scope(text: str) -> bool:
     if model is None:
         return True
     return any(token.dep_ == "mark" and token.head.dep_ != "ccomp" for token in model(text))
+
+
+def compact_read_clause_count(text: str) -> int:
+    """Count obvious separate requests, without treating product lists as full clauses."""
+    model = _local_privacy_model()
+    if model is None:
+        return 0
+    return sum(
+        1 + sum(token.dep_ == "conj" and token.pos_ == "VERB" for token in sentence)
+        for sentence in model(text).sents if any(token.is_alpha for token in sentence)
+    )

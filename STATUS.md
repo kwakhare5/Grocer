@@ -1,5 +1,13 @@
 # Grocer status
 
+## G2 catalog and bill — December 17, 2026
+
+- The opt-in candidate uses one compact Groq proposal for ordinary product search, bill and catalog browsing. It no longer uses the old browse phrase shortcut on this route. Cart edits still use the evidence-bearing contract and their existing checks. The legacy route remains available for rollback; G3 has not started.
+- The signed browse regression went red before the replacement: `1 failed, 2 passed in 3.24s`. The signed cases now exercise mixed search/bill, both natural and formerly hard-coded browse wording, address-resumed searches, a provider failure with a surviving bill, stale/removed addresses, and no private egress. A mixed message with a potentially dependent private clause stays local; general safe extraction is not proven.
+- Review found two scope failures (missing independent clauses and unrepresented price constraints) and a stale-address browse risk. Local regressions now check that an omitted obvious sibling prompts clarification, compact reads do not silently discard a price qualifier, and a removed address cannot yield cached options. Older connections without an account generation are prompted to reconnect before browsing.
+- Model-only comparison, outside the sealed G1 corpus: `2 of 2 compact read probes passed.` Mixed product search and bill: compact 2.31s, plain 4.61s; the plain reply invented products and prices. Browsing the last search: compact 2.17s, plain 1.49s; plain asked the shopper to repeat the search context. The same Groq model was used and requests were 35 seconds apart. [Raw comparison](.scratch/verification-proof/g2-model-comparison-20261217.txt). No live Swiggy or Meta calls. The nine-case G1 holdout was not opened or run.
+- Final local gate after review: `python -m pytest -q -p no:cacheprovider tests/ --tb=short` → `382 passed in 108.21s`. `python .agents/skills/verify-grocer/scripts/verify-local.py drive shopping` → `26 passed in 27.09s`. [Signed transcript](.scratch/verification-proof/20261217T025736570775Z-shopping.txt). `python -m ruff check --no-cache . .agents/skills/verify-grocer/scripts` → `All checks passed!`; diff check passed and the run-owned test container was removed.
+
 ## G1 inventory and baseline — December 16, 2026
 
 - Local `main` fast-forwarded to `ec04a22`. The candidate route remains opt-in; no host settings changed. The original staged Swiggy index deletion is included. The full reference is present and `git diff --exit-code d7494f5 -- migrations` exited 0.

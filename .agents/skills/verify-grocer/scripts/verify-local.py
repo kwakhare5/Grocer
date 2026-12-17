@@ -20,6 +20,7 @@ FEATURES = {
     ],
     "shopping": [
         "tests/test_connect_handoff.py::test_search_resumes_after_selection_and_rechecks_exact_packs",
+        "tests/test_g2_reads.py",
         "tests/test_shared_shopping.py",
         "tests/test_shopping_replies.py",
     ],

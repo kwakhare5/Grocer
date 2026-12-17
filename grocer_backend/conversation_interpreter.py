@@ -9,7 +9,7 @@ import re
 from typing import Literal
 
 import httpx
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
 
 from grocer_backend.conversation import ConversationPlan
 from grocer_backend.shared_shopping import (
@@ -17,10 +17,26 @@ from grocer_backend.shared_shopping import (
     SHARED_GUIDANCE,
     SharedContext,
     SharedPlan,
+    ShoppingReads,
     ShoppingRequests,
 )
 from grocer_backend.shopper_language import public_text
-from grocer_backend.shopping_projection import ShoppingIssue, project_shopping_text
+from grocer_backend.shopping_projection import (
+    ShoppingIssue,
+    compact_read_clause_count,
+    has_unresolved_clause_scope,
+    project_shopping_text,
+)
+
+_SHOPPING_PROPOSAL = TypeAdapter(ShoppingReads | ShoppingRequests)
+# Compact reads cannot bind a modifier to a specific action. Keep these cases
+# on the evidence-bearing contract rather than silently dropping the modifier.
+_READ_SCOPE_MARKER = re.compile(
+    r"n['’]t\b|\b(?:no|not|never|without|avoid|unless|except|instead|rather|actually|"
+    r"skip|omit|exclude|ignore|scratch that|forget|cancel|as long as|depending on|in case|assuming|"
+    r"only|below|above|under|over|cheaper than|more expensive than|at most|at least)\b",
+    re.IGNORECASE,
+)
 
 GROQ_COMPLETIONS = "https://api.groq.com/openai/v1/chat/completions"
 GROQ_MODEL = "openai/gpt-oss-120b"
@@ -140,7 +156,19 @@ class GroqConversationInterpreter:
             )
             if content is None:
                 return ShoppingIssue.UNAVAILABLE
-            return ShoppingRequests.model_validate_json(content).to_plan()
+            if verify_cart_request:
+                return ShoppingRequests.model_validate_json(content).to_plan()
+            proposal = _SHOPPING_PROPOSAL.validate_json(content)
+            if isinstance(proposal, ShoppingRequests):
+                return proposal.to_plan()
+            plan = proposal.to_plan(message)
+            if (_READ_SCOPE_MARKER.search(message) or has_unresolved_clause_scope(message)
+                    or not plan.has_complete_evidence(message)):
+                return ShoppingIssue.UNCLEAR
+            # A compact answer has no clause spans. Keep its grounded reads,
+            # but don't imply an obvious sibling was answered when it wasn't.
+            plan.needs_clarification = len(plan.groups) < compact_read_clause_count(message)
+            return plan
         except (httpx.HTTPError, TimeoutError, ValueError):
             return ShoppingIssue.UNAVAILABLE
 

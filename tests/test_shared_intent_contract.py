@@ -197,3 +197,50 @@ async def test_adapter_rejects_numeric_reference_flag():
     assert await adapter.interpret_shopping(
         SharedContext(message=message, cart_item="cart_item")
     ) is ShoppingIssue.UNAVAILABLE
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("message", "item", "expected"), [
+    ("Look up milk and tell me what I owe", "milk", ("search", "cart_read")),
+    ("Look up milk and tell me what I owe", "oat milk", None),
+    ("Don't look up milk", "milk", None),
+    ("Show only milk below Rs 80", "milk", None),
+    ("Is milk cheaper than eggs?", "milk", None),
+    ("Look up milk only if eggs are available", "milk", None),
+    ("Look up milk. Actually, just show the bill.", "milk", None),
+])
+async def test_compact_read_adapter_checks_grounding_and_scope_once(message, item, expected):
+    calls = []
+
+    def complete(request):
+        calls.append(request)
+        return httpx.Response(200, json={"choices": [{"finish_reason": "stop", "message": {
+            "content": json.dumps({"reads": [{"kind": "search", "item": item}, {"kind": "cart_read"}]}),
+        }}]})
+
+    adapter = GroqConversationInterpreter("synthetic-key", httpx.MockTransport(complete))
+    context = SharedContext(message=message, cart_item=None)
+    plan = await adapter.interpret_shopping(context)
+    assert len(calls) == 1
+    if expected is None:
+        assert plan is ShoppingIssue.UNCLEAR
+        return
+    assert isinstance(plan, SharedPlan) and plan.compact_reads
+    assert plan.has_complete_evidence(message)
+    assert tuple(action.kind for group in plan.groups for action in group.actions) == expected
+    assert plan.independent_cart_actions(context) is None
+
+
+@pytest.mark.asyncio
+async def test_compact_read_flags_a_missing_independent_clause():
+    def complete(request):
+        return httpx.Response(200, json={"choices": [{"finish_reason": "stop", "message": {
+            "content": json.dumps({"reads": [{"kind": "search", "item": "milk"}]}),
+        }}]})
+
+    adapter = GroqConversationInterpreter("synthetic-key", httpx.MockTransport(complete))
+    plan = await adapter.interpret_shopping(
+        SharedContext(message="Look up milk and tell me what I owe", cart_item=None)
+    )
+    assert isinstance(plan, SharedPlan)
+    assert plan.needs_clarification

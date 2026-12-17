@@ -4,7 +4,7 @@ A shopper can request catalog results and the full bill together, or confirm an 
 
 ## Sub-features
 
-- `shopping-reads`: Search and show the current bill together.
+- `shopping-reads`: Search and show the current bill together, then browse more results from that same search.
 - `shopping-batch`: Confirm one update for multiple exact packs.
 - `shopping-uncertain`: Reject stale context, unclear counts and conflicting scopes without a write.
 
@@ -16,7 +16,7 @@ Connect in WhatsApp and select a saved address. Ask for a product and what you o
 
 Preconditions: Doctor passes; the shopping fixture supplies a confirmed saved address and exact catalog/cart packs.
 
-- Run `python .agents/skills/verify-grocer/scripts/verify-local.py drive shopping`. Check the normal signed catalog entry point and its exact pack selection. Confirm one typed mixed read produces the exact provider search and a same-turn bill. A two-item quantity change must have no write until the tap, then one provider update with exact pack IDs and quantities and one reconciled final bill. Negated, stale and unclear edits must not write.
+- Run `python .agents/skills/verify-grocer/scripts/verify-local.py drive shopping`. Check the normal signed catalog entry point and its exact pack selection. Confirm one compact typed mixed read produces the exact provider search and a same-turn bill. A browse follow-up must use the same catalog without a new search. Check that a failed catalog lookup does not suppress an independent bill, and that private details do not reach providers. A two-item quantity change must have no write until the tap, then one provider update with exact pack IDs and quantities and one reconciled final bill. Negated, stale and unclear edits must not write.
 
 ## Gotchas
 

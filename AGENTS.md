@@ -20,7 +20,8 @@ Global rules: read C:\Users\kwakh\.agents\AGENTS.md first. This file adds projec
   - Website number policy: Website renders no phone number. The link comes only from `NEXT_PUBLIC_WHATSAPP_NUMBER`. Never publish Karan's real number.
   - No fake claims: Feature is DONE only with proof command, date, and raw output in `STATUS.md`.
   - Full tool coverage: Every documented Instamart MCP tool is reachable by chat or gets an honest "not supported" reply.
-  - Real account writes require separate authorization; ordinary rebuild verification uses synthetic data only.
+  - Karan wants real Groq and read-only Swiggy MCP behavior tested whenever applicable and feasible, in addition to synthetic local tests. Report honestly when a feature, access, or qualification prerequisite is missing; never call a simulated pass live proof.
+  - Real account writes require separate authorization. Keep checkout locked, do not send Meta messages or alter hosted services without separate authorization, and follow the live qualification safeguards and free-tier limits in SPEC.md.
   - No paid hosting. Render, Neon, and QStash stay on approved free tiers. Pending work is recovered from PostgreSQL.
   - Python Muscle vs LLM Brain: LLM handles conversation behind provider adapter; never calls Swiggy directly. Python enforces capabilities, safety classes, math, budget caps, cart SHA-256 fingerprints, and 3-lock checkout gate.
   - Physical button tap only (Lock 1): Order placed ONLY if user taps WhatsApp button. Text "yes" never orders.

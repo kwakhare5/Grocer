@@ -1,8 +1,10 @@
 # Grocer rebuild handoff
 
-Updated December 17, 2026. Check branch and workspace state before acting.
+Updated December 17, 2026. Work is paused at Karan's request; resume only when he says. Check branch and workspace state before acting.
 
-R2 is partial in this isolated worktree based on `25ea803`. See `STATUS.md` for synthetic journey proof and critical gaps. The injectable test app mounts signed intake, the durable queue, worker and Connect/OAuth; the default app leaves them disabled and the configured entry point refuses activation. Default callbacks fail closed; synthetic-only sender-confirmed activation has been added but its real confirmation-send adapter and complete safety review remain outstanding. Do not expose this build to real traffic. Disposable PostgreSQL testing was separately authorized; no hosted services or existing databases were used. Changes are uncommitted.
+`D:/Grocer` contains the local main checkout and the search-response parser. Additional unfinished adapter experiments are uncommitted in `C:/Users/kwakh/.capy/worktrees/jam_01MA21XJS56V6FKAB1QANVK22S/grocer` (search HTTP) and `C:/Users/kwakh/.capy/worktrees/jam_01MA1STSFRNN21XY63QEAVX8BW/grocer` (consent-send and refresh). They have not been integrated or live-tested; review their safety findings before use. Do not discard either worktree.
+
+R2 is partial. See `STATUS.md` for synthetic journey proof and critical gaps. The injectable test app mounts signed intake, the durable queue, worker and Connect/OAuth; the default app leaves them disabled and the configured entry point refuses activation. Default callbacks fail closed; synthetic-only sender-confirmed activation has been added but its real confirmation-send adapter and complete safety review remain outstanding. Do not expose this build to real traffic. Disposable PostgreSQL testing was separately authorized; no hosted services or existing databases were used.
 
 The synthetic worker recovery test now kills the worker process after it reaches the outbound boundary and verifies that restart does not resend the uncertain effect. Encrypted parking and acknowledgement of ordinary text are implemented in `app/worker.py` with migration `014_pending_requests.sql`; an ordered, leased pending-request handoff is implemented but no R3 handler or durable consumer acknowledgement exists; consent-based OAuth activation is tested only with a scripted confirmation boundary and must not be enabled for production; see STATUS.md. The account-phone equality claim is not a spec requirement: initiating-chat consent must be established before activation.
 
@@ -14,7 +16,7 @@ Targeted re-review: handoff requires the original outbound acknowledgement effec
 
 Karan approved a full backend rebuild. Read [SPEC.md](../SPEC.md), [BUILD-TICKETS.md](../BUILD-TICKETS.md), [PRD.md](../PRD.md) and [STATUS.md](../STATUS.md). R1 adds a local FastAPI health endpoint and serves the retained `web/` website; backend-dependent flows remain unimplemented. Tests, setup and a project-local verification skill are present. Karan authorized this R1 push to `main`; future pushes require authorization. The earlier `grocer-cleanup-ai-proof` direction is superseded.
 
-Previously applied migrations `001`–`010` have been restored unchanged; Git history and the Swiggy reference remain. Do not alter a real database, customer account or hosted service, make live provider calls, send Meta messages or enable checkout without separate authorization. Historical implementation and verification evidence remain in Git at `ecd3578` and are not proof of the new app.
+Previously applied migrations `001`–`010` remain unchanged; Git history and the Swiggy reference remain. Karan requested real Groq and read-only Swiggy testing when feasible; follow the qualification and free-tier safeguards in SPEC.md. Do not alter a real database, customer account or hosted service, send Meta messages or enable checkout without separate authorization. Historical implementation and verification evidence remain in Git at `ecd3578` and are not proof of the new app.
 
 ## Suggested skills
 

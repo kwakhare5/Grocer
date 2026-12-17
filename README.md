@@ -7,7 +7,7 @@ Grocer brings Swiggy Instamart to WhatsApp in everyday English. The approved bac
 - [Build tickets](BUILD-TICKETS.md) define dependencies and acceptance.
 - [Status](STATUS.md) records actual verification and current preview limits.
 
-Use local `main` in `D:/Grocer` for development. The hosting notes describe the existing preview and the proposed cutover. Hosted operations need separate approval.
+Use `grocer-cleanup-ai-proof` as the integration branch. The complete application rebuild is specified in [SPEC.md](SPEC.md#complete-rebuild--approved-december-17-2026); temporary worktree branches merge into the integration branch, not `main`. The hosting notes describe the existing preview. Live-provider qualification and hosted operations need separate approval.
 
 ## Local shopper journeys
 

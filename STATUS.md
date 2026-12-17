@@ -1,6 +1,24 @@
 # Grocer status
 
-## Cleanup-first gate — December 17, 2026
+## Complete rebuild decision — December 17, 2026
+
+Karan approved removing the old application implementation in one cut and rebuilding the whole application, not deleting it slice by slice. The [rebuild specification](SPEC.md#complete-rebuild--approved-december-17-2026) and [R1–R9 tickets](BUILD-TICKETS.md#complete-rebuild--approved-december-17-2026) define the work. No database, customer account, applied migration or hosted service change is included without separate authorization. Evidence below remains historical; the older cleanup-first sequence is no longer the chosen direction.
+
+## Previous cleanup and AI qualification plan — December 17, 2026
+
+- Karan approved the cleanup and evaluation plan and requested one working branch, `grocer-cleanup-ai-proof`. The [specification](SPEC.md#acceptance-and-cutover) and [ordered C1–C6 tickets](BUILD-TICKETS.md#cleanup-and-ai-qualification-gate--approved-december-17-2026) define the gate before further product work.
+- The local caller audit found the old shopping dispatch already cut at `82ea52e`; some apparently unused session fields still deserialize persisted state and are not safe to delete without a reviewed policy. The existing real-provider verifier does not yet provide a paired one-call/two-call comparison, complete per-call usage/cost accounting, or a reproducible G3 sealed-case driver.
+- Real Groq and read-only Swiggy MCP qualification are required, but the case mix and live-call budget need separate authorization before any live calls. Checkout stays locked, paid usage and real provider writes are excluded. No new qualification result is claimed by this plan.
+- `grocer-cleanup-ai-proof` is the integration branch; temporary worktree branches merge into it, not `main`. The three remote feature branches were deleted with approval; remote `main` remains. One model call is the preferred target, not a proven safe replacement for the current checks.
+- December 17 local recheck at `82ea52e` with uncommitted documentation changes: Doctor passed on disposable loopback PostgreSQL with checkout locked. `verify-local.py drive all` returned `6 failed, 55 passed in 26.27s` ([transcript](.scratch/verification-proof/20261217T094131763548Z-all.txt)); the full `python -m pytest -q -p no:cacheprovider tests/ --tb=short` returned `35 failed, 379 passed in 49.24s` ([raw output](.scratch/current-cleanup-full-check.txt)). These counts match the prior recorded run, but do not establish that every failing recovery or checkout journey is safe. The two quantity-question failures remain. No live provider calls were made.
+- Cleanup review found incomplete interrupted-cart and checkout recovery coverage: existing cases stop at the retired shopping route before later assertions. C1–C2 are not complete.
+- The disabled-writes recovery gap was reproduced through a signed webhook and fixed in `7890f17`: cart reads now check existing claims even when cart writes are disabled. The integrated focused recovery and shared-shopping run returned `20 passed in 10.62s`; the mapped `drive all` returned `6 failed, 59 passed in 26.78s` ([transcript](.scratch/verification-proof/20261217T095754081360Z-all.txt)), and the full suite returned `35 failed, 383 passed in 51.04s` ([raw output](.scratch/cleanup-recovery-full-check.txt)). The same six mapped journeys remain failing, including both quantity-question regressions; this fix does not prove the other interrupted-cart or checkout scenarios. No live providers were used.
+
+## Historical evidence
+
+The following dated records describe their state at the time, not the current branch, route availability, decisions or qualification. They are retained as evidence; the approved plan above and [specification](SPEC.md) take precedence.
+
+### Cleanup-first gate — December 17, 2026
 
 - In progress on the isolated branch; do not rebuild or deploy. The legacy shopping route was cut while account, checkout and recovery owners remain. The previous revision and preview configuration remain the rollback. Saved-address pagination and privacy recovery have been moved into their respective owners; further modularization is open.
 - On disposable loopback PostgreSQL with checkout locked, `python -m pytest -q -p no:cacheprovider tests/ --tb=short` returned `35 failed, 379 passed in 47.71s`. The failures include intentionally cut shopping journeys and two pre-existing G3 question regressions. The full log is `.scratch/cleanup-full-check.txt`. This run preceded the final recovery-copy change and any subsequent extraction.
@@ -9,7 +27,7 @@
 - After moving Swiggy transport and shared cooldown into its own owner, the full command above returned `35 failed, 379 passed in 48.95s`; `.scratch/cleanup-final-full.txt` contains the output. A separate focused transport and retained-journey run returned `19 passed in 6.41s`. The G3-specific live replay still has no tracked reproducible driver; the verification skill states this gap explicitly.
 - After extracting address-write claims and recovery, the full command returned `35 failed, 379 passed in 48.02s`; `.scratch/cleanup-final-full.txt` contains that latest result. The focused address, G2 and G3 fingerprint run returned `34 passed in 18.99s`. The updated mapped `drive all`, including the signed interrupted-reorder recovery case, returned `6 failed, 55 passed in 23.55s`; transcript: `.scratch/verification-proof/20261217T044542824028Z-all.txt`. Cleanup remains open: the worker is still large and the G3-specific live replay is not reproducible from a tracked command.
 
-## G3 single-pack edits — December 17, 2026
+### G3 single-pack edits — December 17, 2026
 
 - G2 remains pushed at `bf1f4d1`. G3 stays in the isolated checkout. No-tap writes are enabled only for local test writes; nothing changed on the hosted preview. G4 has not started.
 - Signed red cases showed an unnecessary tap for a clear quantity change, named removal and a same-item correction. An exact catalog add initially asked for clarification. All now have signed regression coverage: accepted catalog receipt and exact SKU recheck, verified removal that leaves other packs alone, one final bill, idempotent replay, and higher-price consent. Rejected, stale or mixed replies cannot authorize a contextual add. If two pack bindings conflict, ask instead of switching SKUs.
@@ -21,7 +39,7 @@
 - Authorized read-only integrated worker replay: `5 of 6 probes passed. Cart fingerprint matches: True.` Mixed search/bill, correction agreement, conditional sibling, negation and private contact passed. The ambiguous quantity follow-up caused a full cart read instead of a focused clarification; no mutation occurred. This is a replay, not fresh qualification. No Meta send or Swiggy mutation occurred. [Raw worker replay](.scratch/verification-proof/g3-worker-replay-20261217.txt)
 - The two existing interpretation checks remain. G3 is not cleared for expansion: the ambiguous quantity follow-up still needs correction, the old cart route remains for rollback, and the no-tap path is limited to isolated writes and narrowly corroborated wording. No push, merge or deployment.
 
-## G2 catalog and bill — December 17, 2026
+### G2 catalog and bill — December 17, 2026
 
 - The opt-in candidate uses one compact Groq proposal for ordinary product search, bill and catalog browsing. It no longer uses the old browse phrase shortcut on this route. Cart edits still use the evidence-bearing contract and their existing checks. The legacy route remains available for rollback; G3 has not started.
 - The signed browse regression went red before the replacement: `1 failed, 2 passed in 3.24s`. The signed cases now exercise mixed search/bill, both natural and formerly hard-coded browse wording, address-resumed searches, a provider failure with a surviving bill, stale/removed addresses, and no private egress. A mixed message with a potentially dependent private clause stays local; general safe extraction is not proven.
@@ -29,14 +47,14 @@
 - Model-only comparison, outside the sealed G1 corpus: `2 of 2 compact read probes passed.` Mixed product search and bill: compact 2.31s, plain 4.61s; the plain reply invented products and prices. Browsing the last search: compact 2.17s, plain 1.49s; plain asked the shopper to repeat the search context. The same Groq model was used and requests were 35 seconds apart. [Raw comparison](.scratch/verification-proof/g2-model-comparison-20261217.txt). No live Swiggy or Meta calls. The nine-case G1 holdout was not opened or run.
 - Final local gate after review: `python -m pytest -q -p no:cacheprovider tests/ --tb=short` → `382 passed in 108.21s`. `python .agents/skills/verify-grocer/scripts/verify-local.py drive shopping` → `26 passed in 27.09s`. [Signed transcript](.scratch/verification-proof/20261217T025736570775Z-shopping.txt). `python -m ruff check --no-cache . .agents/skills/verify-grocer/scripts` → `All checks passed!`; diff check passed and the run-owned test container was removed.
 
-## G1 inventory and baseline — December 16, 2026
+### G1 inventory and baseline — December 16, 2026
 
 - Local `main` fast-forwarded to `ec04a22`. The candidate route remains opt-in; no host settings changed. The original staged Swiggy index deletion is included. The full reference is present and `git diff --exit-code d7494f5 -- migrations` exited 0.
 - The reference/matrix comparison returned `Instamart reference: 20 tools; matrix: 20 tools`. The [G1 cut map and signed cases](BUILD-TICKETS.md#g1-signed-acceptance-cases) identify the old catalog/bill entry points and the shared owners to retain. No further whole file was proven dead.
 - Separate synthetic holdout: `.scratch/g1-unseen-holdout.json` in the `grocer-deletion-first` worktree. Frozen before implementation: `9 cases; SHA-256 20b0e6b2551f848269d5d776eaf0417a86d4ef898af79c499b4d0ef286c28411`. Do not use its wording for tuning. No model or live provider calls were made for G1.
 - Baseline with a fresh run-owned loopback PostgreSQL and checkout locked: `python -m pytest -q -p no:cacheprovider tests/ --tb=short` → `369 passed in 48.34s`. `python -m ruff check --no-cache . .agents/skills/verify-grocer/scripts` → `All checks passed!`. `git diff --check` exited 0. The test container was removed.
 
-## Deletion-first branch — December 16, 2026
+### Deletion-first branch — December 16, 2026
 
 The candidate shopping route uses one typed interpretation for ordinary catalog and bill reads, with independent agreement and an exact button for cart effects. Production configuration is unchanged. The normal factory can select the candidate via `GROCER_PREVIEW_SHARED_SHOPPING=true` only with the configured preview Groq adapter; leave it unset for rollback. Checkout remains locked.
 
@@ -50,17 +68,17 @@ The candidate shopping route uses one typed interpretation for ordinary catalog 
 - Final local gate: `python -m pytest -q -p no:cacheprovider tests/ --tb=short` → `369 passed in 58.77s`. `python -m ruff check --no-cache . .agents/skills/verify-grocer/scripts` → `All checks passed!`. `git diff --check d7494f5` exited 0; protected migration diff is empty.
 - Verification skill creation proof and maintenance audit: `python .agents/skills/verify-grocer/scripts/verify-local.py drive all` → `37 passed in 16.59s`, exit 0. All five mapped features used signed local journeys or the landing/Connect entry point. Doctor passed, zero fixture schemas remained, the run-owned database container was removed and its [raw transcript](.scratch/verification-proof/20261216T134757770231Z-all.txt) survived cleanup.
 
-## Prior local-main evidence
+### Prior local-main evidence
 
-**December 16, 2026 · G3 shared-shopping qualification passed locally and against read-only live providers. Checkout remains locked.**
+**December 16, 2026 · G3 shared-shopping qualification passed locally and against read-only live providers. Checkout remains locked.** This historical qualification did not qualify the current candidate.
 
-## Current decisions
+#### Decisions recorded at the time
 
 - Use the existing free-tier Groq key with GPT-OSS 120B at high reasoning and a 3,072 completion-token cap. Compare Qwen 3.8 27B on the same fresh requests only if needed.
 - Screen private details locally and let Groq translate cleared text into a short JSON action list. Python derives counts from the shopper's quoted words, validates the evidence, checks Swiggy state, and controls execution. The shared interpreter uses JSON-object mode and strict local validation; the older route is unchanged.
 - One shopping list gets one combined update and one verified final bill. The current shared prototype requires a combined confirmation for cart edits. Direct clear edits remain a product target after qualification. Checkout stays locked.
 
-## Verified and open
+#### Evidence recorded at the time
 
 Historical commands below preserve their original paths. The read-only verifier now lives under the [verify-grocer skill](.agents/skills/verify-grocer/SKILL.md), not in `.scratch`.
 
@@ -95,7 +113,7 @@ The last recorded preview is `cb44a54` with its tester write window closed. Host
 | History, reorder and tracking | Scoped history and tracking reads, reorder preview, preferences and scheduled tracking | Swiggy returned empty recent history and 17 Go To Items packs | WhatsApp history, exact real past-order pack IDs, real milestone delivery |
 | Privacy, support and recovery | Privacy and support paths covered locally, including a signed help and draft journey. Some preview account changes are gated | Ten scheduled recovery wakes returned HTTP 204 | Live privacy and support journeys, measured idle expiry and final purge |
 | Checkout and pilot | Checkout exercised locally with simulated providers | Checkout locked on the preview | Reviewed first-order path, Karan's first real order, then pilot gates |
-## What happens next
+### Historical handoff
 
 Earlier compact-contract passes are historical evidence, not qualification of the new [deletion-first plan](BUILD-TICKETS.md). The candidate correction cases are still unqualified. Keep rollback available and keep live writes and checkout closed. The [chat handoff](.scratch/HANDOFF.md) records the verification setup.
 

@@ -1,30 +1,65 @@
 # Grocer backend build tickets
 
-The [product requirements](PRD.md) and [technical specification](SPEC.md) govern the release. Local `main` is the active checkout. Status and proof live in [STATUS.md](STATUS.md).
+The [product requirements](PRD.md) and [technical specification](SPEC.md) govern the release. Use one working branch, `grocer-cleanup-ai-proof`, for this work. Status and proof live in [STATUS.md](STATUS.md).
+
+## Complete rebuild — approved December 17, 2026
+
+Karan approved one complete cut of the old application, not slice-by-slice deletion. This sequence supersedes the older cleanup and build sequences below. The cut is one step; the rebuild has verifiable milestones, not parallel old/new production routes.
+
+| ID | Depends on | Work | Exit proof |
+|---|---|---|---|
+| R1 | — | Finalize the full application cut manifest and new foundation; identify protected history, provider interfaces, data and applied migrations. | Exact file scope and local test environment reviewed; no database, hosted or account changes. |
+| R2 | R1 | Remove the old application implementation in one planned cut and start the new app and verification foundation. | One clean implementation, no retained old application route; app can start locally and the verification skill can launch, diagnose, drive and clean up. |
+| R3 | R2 | Rebuild Connect, OAuth, signed WhatsApp intake, ordered work and ordinary conversation. | Synthetic shopper connects and sends a signed request; duplicate events do not repeat effects. |
+| R4 | R3 | Rebuild shopping, saved addresses, cart, full bills and consent using the one-model target. | Local user journeys verify exact effects, privacy, ambiguous requests, quotes and replay; no real writes. |
+| R5 | R3 | Rebuild history, delivery, reorder, support and privacy. | Local journeys verify current provider facts, no silent substitutions, consent and recovery-only privacy access. |
+| R6 | R4, R5 | Rebuild locked checkout and uncertain-payment recovery. | Simulated exact-tap approval, cap, expiry, restart, duplicate, partial and uncertain-payment checks; no live checkout. |
+| R7 | R4, R5, R6 | Recreate and maintain the complete verification skill using the library workflows. | Every mapped feature driven locally with retained evidence; failures classified honestly, no weakened checks. |
+| R8 | R7 | Prepare and freeze the AI comparison and qualification plan. | Unseen case mix, expected effects, scoring, digest, call budget, token/cost and latency accounting ready for separate authorization. |
+| R9 | R8 and separate live authorization | Run staged Groq and read-only Swiggy qualification, then review. | Report results against [SPEC.md](SPEC.md#complete-rebuild--approved-december-17-2026); no real writes or Meta sends; stop before release approval. |
+
+The verification boundaries proposed for approval are the signed WhatsApp webhook and local website/Connect paths, using disposable PostgreSQL and scripted external providers; provider qualification is separate. These check integrated behavior but do not prove real provider reliability or WhatsApp delivery.
 
 ## Deletion-first build order
 
-### Cleanup-first gate — approved December 17, 2026
+The historical C, V and G sequences below describe the previous plan. Do not execute them as the current rebuild plan.
 
-Complete these in order before resuming G3 or building another replacement. Preserve the unfinished G3 changes and use the previous revision and preview configuration for rollback; do not keep a second shopping route in the candidate for rollback.
+### Cleanup and AI qualification gate — approved December 17, 2026
 
-1. Map and cut the old shopping entry points and their exclusive helpers. Preserve account, checkout, privacy, recovery and shared owners. Record the signed journeys intentionally broken by the cut.
-2. Separate the oversized worker by responsibility without changing retained behavior or weakening shopper locking, transaction, claim and recovery guarantees. Check retained journeys and concurrency/recovery coverage.
-3. Bring the verification skill and feature map into line with the local library guidance, including reproducible G3 checks and distinct local, model, read-only provider and WhatsApp evidence. Drive the mapped local features and report gaps.
-4. Review the cleanup diff and record actual checks and expected failures. Only then resume the ordered build tickets below. No push, merge, deployment or live writes.
+Complete these in order before resuming G3 or the product build. Preserve unfinished G3 work and the previous revision and preview configuration for rollback; do not keep a second shopping route for rollback. Isolated worktree branches may be merged into `grocer-cleanup-ai-proof`, never into `main` as part of this work. No push of work, deployment, live writes or paid usage.
 
-For every replacement slice: freeze signed examples and identify callers; cut its old entry points on the isolated branch; show the signed failures; implement one replacement and rerun those journeys. Delete helpers only when no remaining caller needs them. Keep the previous revision and preview configuration for rollback, not a third route in the candidate.
+| ID | Depends on | Work | Exit proof |
+|---|---|---|---|
+| C1 | — | Map old entry points, helpers, prompts, response contracts, shared callers and persisted-session dependencies. | Caller-backed keep/cut inventory; identify intentionally broken journeys and data or migration risks before deletion. |
+| C2 | C1 | Remove confirmed obsolete code and split worker responsibilities where useful. Preserve account, checkout, privacy, recovery, locking, claims and stored state. | Reviewed diff; signed retained-journey and recovery checks; intentional failures recorded. Do not discard persisted state without separate authorization. |
+| C3 | C2 | Prepare an evaluation-only one-call candidate and a reproducible comparison to the current two-call behavior; do not bypass production write safeguards. | Same inputs and scoring for both variants; per-call and full-turn timings, usage and cost accounting; local safety and privacy regressions. |
+| C4 | C3 | Freeze a staged synthetic case mix, expected effects, scoring, corpus digest, call budget and prerequisites. Keep the final 100-case holdout unseen. | Present these details for separate live-provider authorization; no live calls before approval. |
+| C5 | C4 and live authorization | Evaluate with real Groq and read-only Swiggy MCP at safe pacing and on the existing free tier. | Meet or report against the thresholds in [SPEC.md](SPEC.md#acceptance-and-cutover); distinguish local effects, live provider reads and actual WhatsApp delivery. Record raw results and limitations. |
+| C6 | C5 | Review cleanup and evaluation; report the decision to Karan. | Stop before G3 and further product build until results are reviewed. No deployment or live writes. |
+
+### Verification rebuild — proposed December 17, 2026
+
+Karan requested a complete re-evaluation of project verification. This addition awaits approval before implementation; keep the existing cleanup and live-provider gates.
+
+| ID | Depends on | Work | Exit proof |
+|---|---|---|---|
+| V1 | Approval | Inventory actual user-facing routes, existing tests, feature maps and verification helpers using the library's creation and maintenance workflows. | Source-backed map and failure classification; distinguish product gaps from stale expectations and harness defects. |
+| V2 | V1 | Rebuild the local verification skill and helpers as needed without weakening existing tests or changing product behavior. | Clear launch, Doctor, drive, evidence and cleanup instructions; each mapped feature has a real user-path recipe and observable outcomes. |
+| V3 | V2 | Exercise every mapped local feature with disposable data, retain evidence and clean up run-owned resources. | Report each pass, failure or blocked prerequisite; independently review the changes. No claim of live-provider or WhatsApp proof from local fixtures. |
+| V4 | V3 | Reconcile unresolved product and verification failures with C1–C6. | Updated ordered plan for approved fixes and separately authorized real-provider qualification. |
+
+For every replacement slice: freeze signed examples and identify callers; cut its old entry points on the working branch; show the signed failures; implement one replacement and rerun those journeys. Delete helpers only when no remaining caller or persisted state needs them. Keep the previous revision and preview configuration for rollback, not a third route in the candidate.
 
 | ID | Depends on | Work | Exit proof |
 |---|---|---|---|
 | G1 | — | Remove proven-unused files and superseded instructions first. Map live callers, feature owners and provider capabilities. Freeze signed journeys and separate synthetic holdouts. | The unused Swiggy index is already gone. Every further deletion has caller evidence. Keep the full reference, unique evidence, test fixtures and applied migrations. |
-| G2 | G1 | Cut the old catalog and bill entry points in the isolated branch. Compare plain Groq with a minimal typed shopping request and build the replacement in the existing worker. | Signed search, browsing follow-ups and bill requests work through one path. Model-only checks measure exact intent, provider errors and latency; privacy checks distinguish public text and locally held private data. |
+| G2 | G1 | Cut the old catalog and bill entry points on the working branch. Compare plain Groq with a minimal typed shopping request and build the replacement in the existing worker. | Signed search, browsing follow-ups and bill requests work through one path. Model-only checks measure exact intent, provider errors and latency; privacy checks distinguish public text and locally held private data. |
 | G3 | G2 | Cut the old single-pack cart edit entry points in the candidate. Prove independent validation of the intended effect; retire the routine second model call only when its replacement proves equivalent protection. | Clear add, quantity change and specific-pack removal need no tap and return the verified bill. Test adding a previously shown pack, corrections, add versus set, negation, ambiguous packs, stale state and replay. Fresh real-model cases and authorized read-only worker checks must pass before expansion. |
 | G4 | G3 | Cut the rest of the old shopping entry points and finish multi-item edits, linked conditions, quote changes and whole-cart clear. | A compatible list sends one verified update and one final bill; independent siblings survive an unresolved edit. Only verified conditions proceed. A higher quote needs fresh consent; whole-cart clear requires one current tap. |
 | G5 | G4 | Replace remaining redundant Connect, saved address and context routing, keeping the existing verified Connect and OAuth owners. | Signed first connection, resume and reconnect; address selection, one-shop switch, private collection and exact confirmations. Verify stock and price again after switching addresses. |
 | G6 | G5 | Move history, tracking, reorder, support and privacy conversation routing into their existing owners and remove the superseded entry points. | Signed history and status, exact reorder at current stock and price without substitution, support draft without send, disconnect, expiry and final purge after uncertain payment resolves. |
 | G7 | G5, G6 | Prove checkout and recovery through the integrated worker. Shorten database lock scope only where the signed concurrency and recovery cases prove it is safe. | Simulated UPI, exact tap, verified fees and cap, expiry, restart, timeout, duplicate and partial payment cases. Uncertain payment remains locked without Swiggy proof. No live checkout. |
-| G8 | G4, G5, G6, G7 | Remove remaining caller-free code and contradictions in active docs. Review the integrated diff, qualify it, then merge locally into main if verified. | Full Pytest, Ruff, signed feature map, fresh holdout and separately authorized read-only provider evidence. Preserve rollback, migrations and the existing staged change in main. No push or deployment. |
+| G8 | G4, G5, G6, G7 | Remove remaining caller-free code and contradictions in active docs. Review and qualify the integrated diff on the single working branch. | Full Pytest, Ruff, signed feature map, fresh holdout and separately authorized read-only provider evidence. Preserve rollback and migrations. No merge, push or deployment without authorization. |
 | G9 | G8 | Review and switch under separate release authorization. | New-shopper live journey, returning-shopper reorder, measured delays and Karan's first real order before invites. |
 
 Use the [verification skill](.agents/skills/verify-grocer/SKILL.md) for signed and real-provider checks. Score exact effects and safe independent replies, not valid JSON or no-write replies alone. An authorized live worker check uses disposable loopback PostgreSQL, no Swiggy writes, no Meta sends, and matching cart fingerprints before and after. No live changes, publishing, or destructive database operations are part of this build.
@@ -44,11 +79,13 @@ Use synthetic shoppers and provider responses. These expected outcomes are froze
 | G4 | A selected quote rises by one paise, or the shopper asks to empty the whole cart. | No affected write before one current, exact tap. Changed state invalidates the old tap. Unchanged or lower quotes do not add a tap to a routine edit. |
 | G5–G7 | Reconnect, resume, switch addresses, reorder an exact prior pack, and exercise privacy and simulated payment recovery. | Preserve the existing signed feature journeys and add parity checks at each cut. No substitution, repeated payment, private egress or live checkout. |
 
-## G1 cut map for G2
+## Current cleanup map
 
-- Keep the [signed webhook](grocer_backend/app.py#L376), AddressWorker, and the shared provider/renderer methods [`_search`](grocer_backend/addresses.py#L1646), [`_lookup`](grocer_backend/addresses.py#L2539), and [`_prepare_cart`](grocer_backend/addresses.py#L2342). They have live callers in the candidate, legacy or account flows.
-- Cut ordinary catalog and bill handoffs from the candidate's old [shortcuts and interpreter dispatch](grocer_backend/addresses.py#L1007) first. Keep documented account, support and checkout routes until their slices; the [existing typed reads](grocer_backend/addresses.py#L1489) are the replacement seam. Prove the frozen G2 journeys before removing shared helpers. No additional tracked file was proven dead in G1.
-- The separate unseen corpus is sealed in the isolated worktree per [STATUS.md](STATUS.md). Do not tune against it; use it only for qualification. Retain any failing case as a regression after the run.
+- Keep the [signed webhook](grocer_backend/app.py#L376), AddressWorker, and shared provider methods [`_search`](grocer_backend/addresses.py#L1436), [`_lookup`](grocer_backend/addresses.py#L1902), and [`_prepare_cart`](grocer_backend/addresses.py#L1785). They still serve shopping, account or recovery flows.
+- The ordinary legacy shopping dispatch has already been cut. The remaining non-shared rejection and interpreter still serve reachable paths; remove them only after their account, order and recovery callers have replacements. No additional whole file or persisted-session field has been proven safe to delete.
+- The [non-shared router](grocer_backend/addresses.py#L767) retains account, order and claim-recovery paths; its [retired-request classifier](grocer_backend/addresses.py#L182) is still called. The [account/order prompt and plan](grocer_backend/conversation_interpreter.py#L61) and [shared shopping contracts](grocer_backend/shared_shopping.py#L19) are live; the [shared interpreter](grocer_backend/conversation_interpreter.py#L140) and its conditional second call also remain active.
+- Encrypted [session fields](grocer_backend/addresses.py#L271), including old cart and search fields and address-recheck state, can still be loaded or preserved. Do not remove them without an approved persisted-data policy. Claims, locking and [cart recovery](grocer_backend/addresses.py#L1785) must remain intact. The writes-disabled recovery transition has a signed local regression; other recovery and checkout coverage gaps remain in [STATUS.md](STATUS.md).
+- Previously frozen corpora and their exposure are historical evidence in [STATUS.md](STATUS.md), not automatically eligible for the new 100-case qualification. Keep unused sealed cases unopened until separately authorized.
 
 ## Capability baseline
 

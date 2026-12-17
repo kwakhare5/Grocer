@@ -8,7 +8,7 @@ Global rules: read C:\Users\kwakh\.agents\AGENTS.md first. This file adds projec
 
 ## 2. Stack and commands
 - Approved stack, design, and ticket order live in SPEC.md and BUILD-TICKETS.md.
-- Use the local setup in README.md. Run pytest tests/ and ruff check . from the repo root. Keep access logs free of request secrets.
+- The old app and test suite have been removed; there is no local setup yet. Document setup in README.md and run the new tests and Ruff once the foundation exists. Keep access logs free of request secrets.
 
 ## 3. Project rules
 - Data contract: Swiggy OAuth redirect is allowlisted at `https://grocerr.vercel.app/`. MCP endpoint is `https://mcp.swiggy.com/im`.
@@ -20,7 +20,7 @@ Global rules: read C:\Users\kwakh\.agents\AGENTS.md first. This file adds projec
   - Website number policy: Website renders no phone number. The link comes only from `NEXT_PUBLIC_WHATSAPP_NUMBER`. Never publish Karan's real number.
   - No fake claims: Feature is DONE only with proof command, date, and raw output in `STATUS.md`.
   - Full tool coverage: Every documented Instamart MCP tool is reachable by chat or gets an honest "not supported" reply.
-  - Address writes: One throwaway address on Karan's account may be created and deleted; nothing else touched.
+  - Real account writes require separate authorization; ordinary rebuild verification uses synthetic data only.
   - No paid hosting. Render, Neon, and QStash stay on approved free tiers. Pending work is recovered from PostgreSQL.
   - Python Muscle vs LLM Brain: LLM handles conversation behind provider adapter; never calls Swiggy directly. Python enforces capabilities, safety classes, math, budget caps, cart SHA-256 fingerprints, and 3-lock checkout gate.
   - Physical button tap only (Lock 1): Order placed ONLY if user taps WhatsApp button. Text "yes" never orders.
@@ -34,24 +34,22 @@ Global rules: read C:\Users\kwakh\.agents\AGENTS.md first. This file adds projec
 - Security and privacy rules: 24h data minimization. Website stores no phone number; bot sends Swiggy login link only after number messages `connect <code>`.
 
 ## 4. UI rules (only for projects with a UI)
-- Follow the landing requirements in PRD.md and the shared styles in web/connect.css.
+- Follow the landing requirements in PRD.md; recreate shared styles with the new app.
 - No inline styles.
 - Handle loading, empty and error states for every async call.
 
 ## 5. Surfaces and verification
-- Screen or endpoint map: WhatsApp webhook endpoint, website landing and privacy pages, OAuth connect flow.
+- Target surfaces: WhatsApp webhook, website landing and privacy pages, and OAuth connect flow. The existing website is retained; its backend-dependent flows and all backend routes need to be rebuilt.
 - Done check: `pytest tests/` + `ruff check .` exit 0 with pasted raw terminal output. Verification runs logged in `STATUS.md`.
 
 ## 6. Project-specific stops
 - Task order lives in BUILD-TICKETS.md. Current proof lives in STATUS.md.
-- Stops this project adds on top of global limits: Never place a live order (`LIVE_CHECKOUT_ENABLED` stays false). Never alter Karan's real Swiggy account data except the one throwaway test address. Never exceed token rate limits (pace live evaluations at >=25s).
+- Stops this project adds on top of global limits: Never place a live order (`LIVE_CHECKOUT_ENABLED` stays false). Do not alter Karan's real Swiggy account data without separate authorization. Never exceed token rate limits (pace live evaluations at >=25s).
 
 ## 7. Folder map
-- grocer_backend/: FastAPI and backend modules.
-- web/: Static landing and account connection page.
-- db/: Disposable local database setup.
+- `web/`: Existing website retained for reuse.
+- Backend, local database setup and test directories will be created during the rebuild.
 - migrations/: Protected, previously applied SQL migrations.
-- tests/: New application tests.
 
 ## 8. Open decisions
 - Launch checklist and real order verification post-handoff (recorded in `STATUS.md`).

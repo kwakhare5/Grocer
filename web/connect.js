@@ -1,65 +1,18 @@
-function bindConnectForm(form) {
-  const phone = form.querySelector('input[name="phone"]');
-  const error = form.querySelector(".form-error");
-  const button = form.querySelector('button[type="submit"]');
-  if (!phone || !error || !button) return;
-
-  form.addEventListener("submit", async (event) => {
-    event.preventDefault();
-    error.textContent = "";
-    phone.removeAttribute("aria-invalid");
-    const number = phone.value.trim();
-    if (!/^[6-9]\d{9}$/.test(number)) {
-      error.textContent = "Enter a valid 10-digit Indian mobile number.";
-      phone.setAttribute("aria-invalid", "true");
-      phone.focus();
-      return;
-    }
-
-    button.disabled = true;
-    button.textContent = "Opening WhatsApp…";
-    try {
-      const response = await fetch("/api/connect/start", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ phone_number: `+91${number}` }),
-      });
-      if (!response.ok) throw new Error("Connect request failed");
-      const data = await response.json();
-      if (typeof data.whatsapp_url !== "string") throw new Error("Invalid WhatsApp link");
-      const url = new URL(data.whatsapp_url);
-      if (
-        url.protocol !== "https:" ||
-        !["wa.me", "api.whatsapp.com"].includes(url.hostname) ||
-        url.username ||
-        url.password ||
-        url.port
-      ) {
-        throw new Error("Invalid WhatsApp link");
-      }
-      window.location.assign(url.href);
-    } catch {
-      error.textContent = "We couldn’t start your connection. Please try again.";
-    } finally {
-      button.disabled = false;
-      button.textContent = "Continue to WhatsApp ↗";
-    }
-  });
-}
-
-document.querySelectorAll(".connect-form").forEach(bindConnectForm);
-
 /* Modals (Connect + Quick Jump) */
 const connectModal = document.querySelector("#connect-modal");
 const paletteModal = document.querySelector("#palette-modal");
 const paletteInput = document.querySelector("#palette-input");
 const mobileDrawer = document.querySelector("#mobile-drawer");
 const mobileMenuBtn = document.querySelector("#mobile-menu-btn");
+let connectOpener = null;
 
 function setModal(modal, open, focusTarget) {
   if (!modal) return;
+  if (modal === connectModal && open && modal.hidden) connectOpener = document.activeElement;
+  const restoreFocus = modal === connectModal && !open && !modal.hidden;
   modal.hidden = !open;
   if (open && focusTarget) focusTarget.focus();
+  if (restoreFocus && connectOpener) connectOpener.focus();
 }
 
 document.querySelectorAll("[data-open-connect]").forEach((trigger) => {
@@ -69,7 +22,7 @@ document.querySelectorAll("[data-open-connect]").forEach((trigger) => {
     if (mobileDrawer) mobileDrawer.hidden = true;
     if (mobileMenuBtn) mobileMenuBtn.setAttribute("aria-expanded", "false");
     setModal(paletteModal, false);
-    setModal(connectModal, true, document.querySelector("#phone"));
+    setModal(connectModal, true, connectModal.querySelector("[data-close-modal]"));
   });
 });
 
@@ -93,7 +46,10 @@ document.querySelectorAll("[data-close-palette]").forEach((btn) => {
 });
 
 document.addEventListener("keydown", (event) => {
-  if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+  if (event.key === "Tab" && connectModal && !connectModal.hidden) {
+    event.preventDefault();
+    connectModal.querySelector("[data-close-modal]")?.focus();
+  } else if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
     event.preventDefault();
     const isClosed = paletteModal ? paletteModal.hidden : true;
     setModal(paletteModal, isClosed, paletteInput);

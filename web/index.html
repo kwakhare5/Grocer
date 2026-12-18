@@ -3,7 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Connect Swiggy once, then search stock, build carts, and approve Instamart orders in WhatsApp with Grocer.">
+  <meta name="referrer" content="no-referrer">
+  <script src="/assets/callback.js"></script>
+  <meta name="description" content="Grocer is being rebuilt as a WhatsApp shopping experience for Swiggy Instamart.">
   <title>Grocer — Swiggy Instamart on WhatsApp</title>
   <link rel="icon" href="/assets/logo-mark.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -58,7 +60,7 @@
           <span class="hero-accent">just by chatting.</span>
         </h1>
         <p class="hero-subtitle">
-          Connect Swiggy in WhatsApp. The read-only preview checks saved addresses, stock, and prices. Checkout is still in development.
+          Grocer is being rebuilt. Swiggy connection, shopping, and checkout are not available yet.
         </p>
         <div class="hero-actions">
           <a class="btn btn-primary btn-lg" href="#connect" data-open-connect>Connect Swiggy</a>
@@ -147,7 +149,7 @@
         <h2 id="trust-title" class="trust-heading">
           Built for <span class="green-underline">real Instamart</span> runs.
         </h2>
-        <p class="trust-sub">Direct Swiggy MCP connection — live prices, no markup, no extra app</p>
+        <p class="trust-sub">A planned Swiggy MCP connection — not yet available</p>
         <div class="trust-grid">
           <div class="trust-col">
             <span class="trust-col-label">Shopping</span>
@@ -180,7 +182,7 @@
         <div class="section-head-split">
           <div>
             <h2 id="bento-title" class="section-title">More than a grocery list</h2>
-            <p class="section-sub">A look at the full Grocer experience. Search and address checks are in preview. The other features shown are planned.</p>
+            <p class="section-sub">A look at the planned Grocer experience. These features are not available yet.</p>
           </div>
           <a class="btn btn-secondary" href="#connect" data-open-connect>Connect Swiggy</a>
         </div>
@@ -211,7 +213,7 @@
             </div>
             <div class="bento-copy">
               <h3>Live stock &amp; pack search</h3>
-              <p>Brand, pack size and store price <a href="#connect" data-open-connect>Try it →</a></p>
+              <p>Brand, pack size and store price <a href="#connect" data-open-connect>Learn more →</a></p>
             </div>
           </article>
 
@@ -380,19 +382,8 @@
           <article class="wf-wide-card connect-anchor-card" id="connect" tabindex="-1">
             <div class="connect-panel-head">
               <h3>Connect Swiggy</h3>
-              <p>Enter your 10-digit Indian mobile number to open WhatsApp with your verification message.</p>
+              <p>Swiggy connection is temporarily unavailable while Grocer is rebuilt.</p>
             </div>
-            <form class="connect-form" id="connect-form-inline" method="post" action="/api/connect/start" novalidate>
-              <label for="phone-inline">WhatsApp number</label>
-              <div class="phone-field">
-                <span class="phone-prefix" aria-hidden="true">+91</span>
-                <input id="phone-inline" name="phone" type="tel" inputmode="numeric" autocomplete="tel-national" maxlength="10" placeholder="10-digit mobile number" aria-describedby="help-inline error-inline" required>
-              </div>
-              <p class="field-help" id="help-inline">+91 is included. We never publish or store your number on the site.</p>
-              <p class="form-error" id="error-inline" role="alert"></p>
-              <button type="submit" class="btn btn-primary btn-full">Continue to WhatsApp ↗</button>
-              <p class="form-note">Send the prefilled message and wait for Grocer to reply with your personal Swiggy link.</p>
-            </form>
           </article>
         </div>
       </div>
@@ -466,19 +457,19 @@
         <div class="faq-list">
           <details class="faq-item">
             <summary><span>How does Grocer connect to my Swiggy account?</span><span class="faq-plus" aria-hidden="true">+</span></summary>
-            <p>Enter your WhatsApp number here, send the prefilled verification message, and Grocer sends you Swiggy’s official OAuth sign-in link. Your Swiggy tokens are encrypted at rest.</p>
+            <p>Swiggy connection is not available while Grocer is rebuilt.</p>
           </details>
           <details class="faq-item">
             <summary><span>Can Grocer place an order if I just text “yes”?</span><span class="faq-plus" aria-hidden="true">+</span></summary>
-            <p>Checkout is locked in the preview. The planned flow requires a WhatsApp button tap to approve the exact items, address, UPI option, and final total.</p>
+            <p>Checkout is not available. The planned flow requires a WhatsApp button tap to approve the exact items, address, payment option, and final total.</p>
           </details>
           <details class="faq-item">
             <summary><span>What is the ₹1,000 order cap?</span><span class="faq-plus" aria-hidden="true">+</span></summary>
-            <p>The planned checkout has a ₹1,000 cap for the complete bill, including fees. Checkout is locked in the preview.</p>
+            <p>The planned checkout has a ₹1,000 cap for the complete bill, including fees. Checkout is not available.</p>
           </details>
           <details class="faq-item">
             <summary><span>What happens to my chat messages and addresses?</span><span class="faq-plus" aria-hidden="true">+</span></summary>
-            <p>The preview encrypts shopping messages and sets a 24-hour expiry. A self-serve data deletion command is planned.</p>
+            <p>Shopping chat and self-serve data deletion are not available yet.</p>
           </details>
           <details class="faq-item">
             <summary><span>What can’t Grocer do yet?</span><span class="faq-plus" aria-hidden="true">+</span></summary>
@@ -531,8 +522,6 @@
         <div>
           <h3>Trust</h3>
           <ul>
-            <li><a href="https://grocerr.vercel.app/privacy">Privacy</a></li>
-            <li><a href="https://grocerr.vercel.app/proof">Proof</a></li>
             <li><a href="#faq">FAQ</a></li>
           </ul>
         </div>
@@ -550,18 +539,7 @@
         <h2 id="modal-connect-title">Connect Swiggy</h2>
         <button type="button" class="modal-close" data-close-modal aria-label="Close modal">✕</button>
       </div>
-      <p class="modal-sub">Enter your 10-digit WhatsApp number to get your personal Swiggy sign-in link.</p>
-      <form class="connect-form" id="connect-form" method="post" action="/api/connect/start" novalidate>
-        <label for="phone">WhatsApp number</label>
-        <div class="phone-field">
-          <span class="phone-prefix" aria-hidden="true">+91</span>
-          <input id="phone" name="phone" type="tel" inputmode="numeric" autocomplete="tel-national" maxlength="10" placeholder="10-digit mobile number" aria-describedby="phone-help form-error" required>
-        </div>
-        <p class="field-help" id="phone-help">Enter your 10-digit Indian mobile number. +91 is already included.</p>
-        <p class="form-error" id="form-error" role="alert"></p>
-        <button type="submit" class="btn btn-primary btn-full">Continue to WhatsApp ↗</button>
-        <p class="form-note">Send the prefilled message and wait for Grocer to reply.</p>
-      </form>
+      <p class="modal-sub">Swiggy connection is temporarily unavailable while Grocer is rebuilt.</p>
     </div>
   </div>
 

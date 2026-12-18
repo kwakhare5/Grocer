@@ -12,6 +12,8 @@ Karan approved thin end-to-end milestones on December 18, 2026. First prove a re
 
 Demonstrate each milestone through the real application and real providers where applicable, alongside synthetic safety and failure tests. Report real and simulated proof separately. Review existing work for reuse, but do not treat synthetic-only components as a working real journey. Real account writes, Meta sends, deployment, invitations and live checkout require separate approval.
 
+Karan approved the current connection-only step: the Vercel website opens Swiggy sign-in directly, the existing free Render backend handles the secure callback and WhatsApp webhook, and one test reply to Karan's own number confirms message delivery. Reuse the encrypted connection when possible; show clear failures and retry. Verify callback logging and prevent authorization codes entering logs before activation. No shopping behavior is included in this step. The later shopping milestones remain in scope.
+
 ## Simple shopping path
 
 For an ordinary shopping message, aim for **one Groq model and one interpretation**. The model proposes what the shopper wants; Python checks privacy, intent, exact item and quantity, permissions, conditions, consent and current Swiggy state. Only Python can request a permitted effect. The reply reports verified results, never a model's claim that a change happened.

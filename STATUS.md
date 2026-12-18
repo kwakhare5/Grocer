@@ -2,6 +2,7 @@
 
 ## December 18, 2026
 
+- Karan approved a connection-only milestone before shopping: direct website-to-Swiggy sign-in, existing free Render backend, and one connectivity reply to his WhatsApp number. See [BUILD-TICKETS.md](BUILD-TICKETS.md). This is not yet complete.
 - Karan approved a thin end-to-end milestone sequence in [BUILD-TICKETS.md](BUILD-TICKETS.md): real-provider smoke tests first, then local search and early WhatsApp. Existing synthetic Connect/intake work below is retained for review and is not proof of live functionality.
 - Groq smoke test, December 18, 2026: one synthetic prompt sent to `openai/gpt-oss-120b` using the local key after Karan confirmed its organization is on the Free tier:
 
@@ -14,8 +15,35 @@
   ```
 
   The request used `POST https://api.groq.com/openai/v1/chat/completions`; it proves a provider response, not a Grocer app journey.
-- An unauthenticated MCP initialize request returned HTTP 401 with an authentication challenge. No authenticated Swiggy MCP call has yet been verified for this rebuild. The configured app must not be exposed to real traffic.
+- An initial unauthenticated MCP initialize request returned HTTP 401 with an authentication challenge; the later authenticated checks below succeeded. The configured app must not be exposed to real traffic.
 - Swiggy sign-in discovery, December 18: the provider metadata advertises OAuth authorization-code flow with PKCE. The required redirect is the existing hosted `https://grocerr.vercel.app/`; the rebuild's OAuth callback is disabled, so a secure end-to-end sign-in is not yet available. Do not send authorization codes through chat or expose the unsafe callback.
+- Initial connection checks, December 18: `SELECT 1` against the configured Neon database returned `1`; a read-only Meta phone lookup using the corrected phone ID returned HTTP 200. The initially configured WhatsApp business-account ID returned HTTP 400, Graph error 100/33; the corrected ID subsequently passed the check below. At that point no messages, orders, database schema changes or account writes had been performed.
+- Real Swiggy sign-in and read-only MCP proof, December 18, 2026, using a temporary localhost callback with Karan's approval:
+
+  ```text
+  > python .scratch/swiggy-local-auth.py
+  Client registration HTTP: 201
+  Token exchange HTTP: 200
+  Authenticated MCP initialize HTTP: 200
+  Authenticated MCP tools/list HTTP: 200
+  Read-only search available: True
+  ```
+
+  The access token was held in memory only and discarded when the helper exited. This proves authenticated provider access, not persistent Vercel sign-in, WhatsApp delivery or a product search.
+- Vercel documents that runtime request logs include search parameters. Swiggy documents its authorization code in the redirect query string. Do not enable a live Vercel callback until authorization-code logging is prevented and sender consent, token storage and worker recovery are verified.
+- A second localhost OAuth check on December 18 requested `response_mode=form_post`, but Swiggy returned the authorization code in the query string (`Authorization response mode: query`). The token exchange and authenticated MCP initialize and tool listing again returned HTTP 200. This does not make the Vercel callback safe.
+- WhatsApp configuration checks, December 18: the corrected business-account ID's `phone_numbers` endpoint returned HTTP 200 and included the verified phone. The Meta app's WhatsApp subscription is active and subscribed to message events, and the business account reports the app subscribed. The webhook currently points to the older Render preview; no delivery or outbound message was tested.
+- Swiggy credentials were saved encrypted in the approved `grocer_local_connection.credentials` Neon table after a successful local login. A fresh process loaded the encrypted connection and `tools/list` returned HTTP 200. Token refresh, WhatsApp account binding, hosted Vercel login and live WhatsApp delivery are not implemented.
+- With Karan's approval, a new public Swiggy OAuth client was registered for the existing free Render backend callback on December 18. Registration returned HTTP 201 and the authorization endpoint redirected to the Swiggy login path. This does not yet prove a complete Render callback.
+- After adding the connection vault, December 18, 2026, on newly created disposable PostgreSQL:
+
+  ```text
+  > python -m pytest tests/ -q
+  ..........................................................               [100%]
+  58 passed in 20.48s
+  > python -m ruff check .
+  All checks passed!
+  ```
 - Full synthetic suite against a newly created isolated PostgreSQL container, December 18, 2026:
 
   ```text

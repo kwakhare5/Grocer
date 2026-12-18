@@ -35,4 +35,4 @@ The synthetic Connect integration tests require a newly created disposable Postg
 - [Status](STATUS.md) records what has actually been done and tested.
 - [Swiggy MCP reference](docs/swiggy-mcp/llms-full.txt) is the retained provider reference.
 
-The approved next milestone is real Groq and read-only Swiggy MCP proof, followed by local search; see [BUILD-TICKETS.md](BUILD-TICKETS.md). Karan authorizes those read-only provider calls on the free tier. Real account writes, Meta sends, deployment and invitations require separate approval.
+The current milestone is hosted Swiggy sign-in and a WhatsApp connectivity reply to Karan's own number; shopping follows after those connections work. See [BUILD-TICKETS.md](BUILD-TICKETS.md). Karan approved the connection-only deployment and one test reply to his number. Other real account writes, Meta sends, invitations and checkout require separate approval.

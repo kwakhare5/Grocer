@@ -2,10 +2,22 @@
 
 Karan approved this end-to-end sequence on December 18, 2026. R1 is complete; existing synthetic Connect/intake work remains in progress and must be reviewed for reuse.
 
+## Current connection milestone
+
+Karan approved this connection-only step on December 18, 2026:
+
+- For Karan's account first, make the Vercel website's Connect button open Swiggy sign-in directly; save credentials securely and show an honest success or retry message.
+- Keep the website on Vercel and use the existing free Render backend for the callback and WhatsApp. Verify the callback redirect and prevent authorization-code logging before activation.
+- Reuse the existing encrypted Swiggy connection for testing when available. Point the Meta webhook to the verified backend and send one approved test reply to Karan's own WhatsApp number: “Grocer is connected.” Do not trigger shopping or cart actions.
+- Verify Groq, Neon, Swiggy and WhatsApp separately with real evidence, alongside synthetic safety tests. Stay on free tiers; stop if cost or an extra permission is uncertain. Keep checkout locked.
+- Review old files and services after the connection works; propose specific cleanup before deleting anything.
+
+This is a prerequisite to the shopping milestones below, not a replacement for the real product. Build no shopping features during the connection-only step.
+
 | ID | Depends on | Deliverable and proof |
 |---|---|---|
 | M0 | R1 | **Real provider smoke tests:** prove a real Groq response and a read-only Swiggy MCP call using the permitted free tier. Record exact results and prerequisites. No account writes. |
-| M1 | M0 | **Local search:** a simple local chat accepts a product request, uses Groq and real Swiggy data, and shows a verified product name, pack and price with more options. Use the allowlisted OAuth redirect. |
+| M1 | M0 and connection milestone | **Local search:** a simple local chat accepts a product request, uses Groq and real Swiggy data, and shows a verified product name, pack and price with more options. Use the verified OAuth connection. |
 | M2 | M1 | **WhatsApp search:** take the same search journey through real WhatsApp, including signed intake, duplicate handling and a separately approved real message to Karan. |
 | M3 | M2 | **Read-only cart and bill:** show the real cart and available verified bill details; explain missing information. |
 | M4 | M3 | **Cart edits:** add, change or remove a specific pack, verifying effects and prices. First real account change requires separate approval; ask on ambiguity or price increases, and require a physical button tap to clear the cart. |

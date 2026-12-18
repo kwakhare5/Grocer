@@ -20,7 +20,7 @@ Global rules: read C:\Users\kwakh\.agents\AGENTS.md first. This file adds projec
   - Website number policy: Website renders no phone number. The link comes only from `NEXT_PUBLIC_WHATSAPP_NUMBER`. Never publish Karan's real number.
   - No fake claims: Feature is DONE only with proof command, date, and raw output in `STATUS.md`.
   - Full tool coverage: Every documented Instamart MCP tool is reachable by chat or gets an honest "not supported" reply.
-  - Karan wants real Groq and read-only Swiggy MCP behavior tested whenever applicable and feasible, in addition to synthetic local tests. Report honestly when a feature, access, or qualification prerequisite is missing; never call a simulated pass live proof.
+  - Karan authorizes real Groq and read-only Swiggy MCP calls for this project. Use the free tier, synthetic inputs where possible, and pace live evaluations at least 25 seconds apart; stop if quota or cost is uncertain. Continue local synthetic tests and never call a simulated pass live proof.
   - Real account writes require separate authorization. Keep checkout locked, do not send Meta messages or alter hosted services without separate authorization, and follow the live qualification safeguards and free-tier limits in SPEC.md.
   - No paid hosting. Render, Neon, and QStash stay on approved free tiers. Pending work is recovered from PostgreSQL.
   - Python Muscle vs LLM Brain: LLM handles conversation behind provider adapter; never calls Swiggy directly. Python enforces capabilities, safety classes, math, budget caps, cart SHA-256 fingerprints, and 3-lock checkout gate.
@@ -44,7 +44,7 @@ Global rules: read C:\Users\kwakh\.agents\AGENTS.md first. This file adds projec
 - Done check: `pytest tests/` + `ruff check .` exit 0 with pasted raw terminal output. Verification runs logged in `STATUS.md`.
 
 ## 6. Project-specific stops
-- Task order lives in BUILD-TICKETS.md. Current proof lives in STATUS.md.
+- The approved end-to-end milestone order lives in BUILD-TICKETS.md. Current proof lives in STATUS.md. Prove real providers early and report real versus synthetic evidence separately.
 - Stops this project adds on top of global limits: Never place a live order (`LIVE_CHECKOUT_ENABLED` stays false). Do not alter Karan's real Swiggy account data without separate authorization. Never exceed token rate limits (pace live evaluations at >=25s).
 
 ## 7. Folder map

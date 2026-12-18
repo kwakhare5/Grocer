@@ -6,6 +6,12 @@ Rebuild Grocer as one application that lets a shopper use Swiggy Instamart throu
 
 The old backend, tests and verifier were removed in one cut. The existing `web/` website is retained for reuse; its old backend-dependent behavior must be reconnected and verified against the new application. Build a new backend rather than maintaining an old route beside it. Shopping is unavailable until the replacement exists. The intended integration destination is `main`; integration requires separate approval.
 
+## Delivery approach
+
+Karan approved thin end-to-end milestones on December 18, 2026. First prove a real Groq response and a read-only Swiggy MCP call, then build a simple local product-search chat and bring it to WhatsApp early. Expand to cart, addresses, orders, privacy and locked checkout in small demonstrated stages; see [BUILD-TICKETS.md](BUILD-TICKETS.md). Build for Karan's account first, with multi-user onboarding and privacy required before invitations.
+
+Demonstrate each milestone through the real application and real providers where applicable, alongside synthetic safety and failure tests. Report real and simulated proof separately. Review existing work for reuse, but do not treat synthetic-only components as a working real journey. Real account writes, Meta sends, deployment, invitations and live checkout require separate approval.
+
 ## Simple shopping path
 
 For an ordinary shopping message, aim for **one Groq model and one interpretation**. The model proposes what the shopper wants; Python checks privacy, intent, exact item and quantity, permissions, conditions, consent and current Swiggy state. Only Python can request a permitted effect. The reply reports verified results, never a model's claim that a change happened.
@@ -32,6 +38,6 @@ The previously applied migrations `001`–`010` are retained unchanged as histor
 
 Recreate the project-local verification skill using the library's `create-verification-skill` and `maintain-verification-skill` workflows. It must launch and check the new app, drive each mapped user-facing feature, capture evidence, and clean up only resources started by the run. Verify behavior through real app boundaries with disposable local state and scripted external provider responses. A local pass is not proof of real Groq, Swiggy or WhatsApp behavior.
 
-Before real-provider qualification, freeze the synthetic case mix, expected outcomes, scoring, corpus digest, call budget and prerequisites, then obtain separate authorization. The target is at least 100 unseen cases, at least 95% correct overall with category results, zero observed wrong or duplicate writes and private-data leaks, and model-call p95 below eight seconds. Report per-call and end-to-end latency, timeouts, provider-reported tokens and applicable dated pricing; mark missing usage or cost unknown.
+Before pre-launch AI qualification, freeze the synthetic case mix, expected outcomes, scoring, corpus digest, call budget and prerequisites. The target is at least 100 unseen cases, at least 95% correct overall with category results, zero observed wrong or duplicate writes and private-data leaks, and model-call p95 below eight seconds. This is not a prerequisite for the first real-provider smoke test or local demo. Report per-call and end-to-end latency, timeouts, provider-reported tokens and applicable dated pricing; mark missing usage or cost unknown.
 
-Use only the existing Groq free tier, respect provider pacing and `Retry-After`, and stop if quota or cost is uncertain. Live Swiggy qualification is read-only, with cart fingerprints before and after; no Meta sends, provider writes or live checkout are authorized by this plan. Release and a first real order need separate approval.
+Karan authorizes real Groq and read-only Swiggy MCP calls for this project. Use only the existing free tiers, respect provider pacing and `Retry-After`, and stop if quota or cost is uncertain. Swiggy qualification is read-only, with cart fingerprints before and after. Real Meta sends, provider writes, deployment, invitations and live checkout require separate approval; Karan places the first real order.

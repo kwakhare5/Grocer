@@ -1,5 +1,31 @@
 # Grocer status
 
+## December 18, 2026
+
+- Karan approved a thin end-to-end milestone sequence in [BUILD-TICKETS.md](BUILD-TICKETS.md): real-provider smoke tests first, then local search and early WhatsApp. Existing synthetic Connect/intake work below is retained for review and is not proof of live functionality.
+- Groq smoke test, December 18, 2026: one synthetic prompt sent to `openai/gpt-oss-120b` using the local key after Karan confirmed its organization is on the Free tier:
+
+  ```text
+  HTTP: 200
+  Elapsed seconds: 1.11
+  Model: openai/gpt-oss-120b
+  Response: 'OK'
+  Usage: prompt_tokens=76, completion_tokens=47, total_tokens=123
+  ```
+
+  The request used `POST https://api.groq.com/openai/v1/chat/completions`; it proves a provider response, not a Grocer app journey.
+- An unauthenticated MCP initialize request returned HTTP 401 with an authentication challenge. No authenticated Swiggy MCP call has yet been verified for this rebuild. The configured app must not be exposed to real traffic.
+- Swiggy sign-in discovery, December 18: the provider metadata advertises OAuth authorization-code flow with PKCE. The required redirect is the existing hosted `https://grocerr.vercel.app/`; the rebuild's OAuth callback is disabled, so a secure end-to-end sign-in is not yet available. Do not send authorization codes through chat or expose the unsafe callback.
+- Full synthetic suite against a newly created isolated PostgreSQL container, December 18, 2026:
+
+  ```text
+  > python -m pytest tests/ -q
+  .........................................................                [100%]
+  57 passed in 20.58s
+  > python -m ruff check .
+  All checks passed!
+  ```
+
 ## December 17, 2026
 
 - R2 is **in progress**. The injectable test application mounts Connect, a signed webhook, ordered PostgreSQL work and an OAuth callback. The default application leaves intake disabled; the configured entry point refuses to enable it. The synthetic journey reaches the callback, which deliberately fails closed by default; an explicitly injected synthetic-only consent path is tested separately; no account is connected.

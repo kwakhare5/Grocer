@@ -35,4 +35,4 @@ The synthetic Connect integration tests require a newly created disposable Postg
 - [Status](STATUS.md) records what has actually been done and tested.
 - [Swiggy MCP reference](docs/swiggy-mcp/llms-full.txt) is the retained provider reference.
 
-The intended integration destination is `main`. Integration, real-provider calls and deployment require separate approval.
+The approved next milestone is real Groq and read-only Swiggy MCP proof, followed by local search; see [BUILD-TICKETS.md](BUILD-TICKETS.md). Karan authorizes those read-only provider calls on the free tier. Real account writes, Meta sends, deployment and invitations require separate approval.

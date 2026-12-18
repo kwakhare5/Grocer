@@ -1,8 +1,8 @@
 # Grocer rebuild handoff
 
-Updated December 17, 2026. Work is paused at Karan's request; resume only when he says. Check branch and workspace state before acting.
+Updated December 18, 2026. Check branch and workspace state before acting. Karan approved the thin end-to-end milestones in BUILD-TICKETS.md and asked to work in D:/Grocer. Groq smoke passed; authenticated Swiggy MCP access remains outstanding. See STATUS.md.
 
-`D:/Grocer` contains the local main checkout and the search-response parser. Additional unfinished adapter experiments are uncommitted in `C:/Users/kwakh/.capy/worktrees/jam_01MA21XJS56V6FKAB1QANVK22S/grocer` (search HTTP) and `C:/Users/kwakh/.capy/worktrees/jam_01MA1STSFRNN21XY63QEAVX8BW/grocer` (consent-send and refresh). They have not been integrated or live-tested; review their safety findings before use. Do not discard either worktree.
+`D:/Grocer` contains the local main checkout and search-response parser. The two previously referenced Capy worktrees were removed after Karan authorized discarding other worktree changes; their uncommitted experiments were not integrated here. Do not claim those experiments survived. D:/Grocer's two local commits and configuration were preserved.
 
 R2 is partial. See `STATUS.md` for synthetic journey proof and critical gaps. The injectable test app mounts signed intake, the durable queue, worker and Connect/OAuth; the default app leaves them disabled and the configured entry point refuses activation. Default callbacks fail closed; synthetic-only sender-confirmed activation has been added but its real confirmation-send adapter and complete safety review remain outstanding. Do not expose this build to real traffic. Disposable PostgreSQL testing was separately authorized; no hosted services or existing databases were used.
 

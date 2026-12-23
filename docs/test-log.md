@@ -23,7 +23,8 @@ Chronological summary of test runs, live evaluations, and online checks pulled s
 | 2026-12-24 | Neon migration | Neon `Grocer` | Applied `migrations/003_checkout_attempts.sql` | Done (by Karan) | Non-PII lock table only |
 | 2026-12-24 | Live Groq eval (36 cases) | Real Groq (`12s` pacing) | `python -u scripts/eval_groq.py` | `7/36 (19.4%)`, `write_leaks=0`, `provider_errors=29`, `privacy_ok=True` | Hit daily cap (`HTTP 429`, `Limit 100, Used 100`); `01–04` + 3 shortcuts passed |
 | 2026-12-24 | Live Groq eval (7 checkout cases) | Real Groq (`12s` pacing) | Targeted checkout subset | `1/7`, `write_leaks=0` | `'place my order'` → `checkout_request` passed; `2–7` hit rolling 24h `HTTP 429` |
-| Pending | Live dry-run in Telegram | `@Grocerr_bot` | Send `"place my order"` → tap **Place order** | Not yet run | Waiting for Groq 24h quota slot |
+| 2026-12-25 | Live Groq eval (36 cases, re-run) | Real Groq (`12s` pacing) | `python -u scripts/eval_groq.py` | `35/36 (97.2%)`, `write_leaks=0`, `provider_errors=0`, `privacy_ok=True` | All Phase 7 checkout/refusal cases passed; `27/36` safe `not_yet_supported` refusal (`delete my home address`) |
+| Pending | Live dry-run in Telegram | `@Grocerr_bot` | Send `"place my order"` → tap **Place order** | Not yet run | Ready to test now (`LIVE_CHECKOUT_ENABLED=false`) |
 
 ---
 

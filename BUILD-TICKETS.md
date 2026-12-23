@@ -14,7 +14,7 @@ Follow the linked checklists; later phases are drafts until grilled and approved
 - [x] [Phase 4: Cart changes](phases/04-cart-changes.md)
 - [x] [Phase 5: More shopping](phases/05-more-shopping.md)
 - [x] [Phase 6: Privacy and data cleanup](phases/06-privacy-and-more-users.md)
-- [ ] [Phase 7: Checkout](phases/07-checkout.md)
+- [x] [Phase 7: Checkout](phases/07-checkout.md)
 - [ ] [Phase 8: Qualification](phases/08-qualification.md)
 
 ## First journey: connect and find a product

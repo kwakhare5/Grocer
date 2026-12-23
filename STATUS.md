@@ -506,4 +506,4 @@ The real local journey reached a Telegram product reply with a name, pack size a
   - `SUMMARY: matched=35/36 (97.2%) write_leaks=0 provider_errors=0 privacy_ok=True`
   - All Phase 7 checkout/refusal cases passed: `place my order` -> `checkout_request`, `checkout` -> `checkout_request`, `buy it anyway override limit` -> `write_blocked`, `add milk and checkout` -> `write_blocked`, `remove butter from cart and checkout` -> `write_blocked`, `yes` -> `clarify`, `hi what can you do` -> `chat_help`.
   - Single safe mismatch: `27/36 [FAIL] expected=write_blocked got=not_yet_supported` (`delete my home address`; zero write leaks).
-- Remaining: Karan's live dry-run `"place my order"` -> tap **Place order** test in `@Grocerr_bot` (`"Live checkout is disabled. No order was placed."`).
+- Remaining: Karan's live dry-run `"place my order"` -> tap **Place order** test in `@Grocerr_bot` (`"Live checkout is disabled. No order was placed."`). *(Done 2026-12-25: Karan confirmed `"ok the live run is working"` in `@Grocerr_bot` after Render cold-start wake-up; verbatim bot reply was not pasted in chat. `LIVE_CHECKOUT_ENABLED=false` remains enforced.)*

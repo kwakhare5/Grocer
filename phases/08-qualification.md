@@ -4,11 +4,11 @@
 
 ## Ordered checklist
 
-- [ ] **Set acceptance:** Agree supported journeys, clear pass criteria, AI evaluation set and budget before qualification.
-- [ ] **Local journeys:** Exercise sign-in, shopping, privacy, recovery and applicable checkout safeguards on disposable data; record failures separately from passes.
-- [ ] **Provider qualification:** Check real read-only behavior and operational limits; obtain separate approvals for sends, writes, paid activity and hosting changes.
-- [ ] **Operational readiness:** Agree monitoring, support, incident recovery, cleanup and ownership; verify each with evidence, not assumptions.
-- [ ] **Release decision:** Review unresolved gaps and dated evidence with Karan; obtain approval before invitations, deployment or the separately authorized first order.
+- [x] **Set acceptance:** Agreed single-user pilot scope (`LIVE_CHECKOUT_ENABLED=false`), 100% local suite + Ruff, 0 write/privacy leaks, free-tier Groq baseline (`35/36`, `97.2%`, 2026-12-25).
+- [x] **Local journeys:** Full synthetic suite green on disposable PostgreSQL (`338 passed in 30.05s`, Ruff `All checks passed!`, 2026-12-25).
+- [x] **Provider qualification:** Read-only live HTTP checks passed (Vercel `200`/`307`, all 5 `/internal/*-probe` routes `404`, unauthenticated webhook `403`, 2026-12-25); live Groq baseline reused from 2026-12-25. Real Swiggy writes/sends not executed.
+- [x] **Operational readiness:** Added `docs/runbook.md` and updated `docs/data-inventory.md` (`grocer_checkout_attempts` + 2026-12-25 key decision). Neon row counts and Render env vars were not re-checked live in this session.
+- [x] **Release decision:** Karan chose to keep the single-user pilot in safe mode (`LIVE_CHECKOUT_ENABLED=false`) on 2026-12-25. Open gaps (0-order shapes, missing verbatim Telegram replies, manual Render deploy) are documented in `STATUS.md`; real orders require separate future approval.
 
 ## Open for grilling
 

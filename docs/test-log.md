@@ -8,6 +8,17 @@ Chronological summary of test runs, live evaluations, and online checks pulled s
 
 ---
 
+## Phase 8: Qualification (2026-12-25)
+
+| Date | Step | Env | Command / Action | Result | Notes |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| 2026-12-25 | Full local suite + lint | Disposable PG (`grocer-synthetic-hosted-runtime`, `127.0.0.1:55290`) | `python -m pytest -q` + `python -m ruff check app tests scripts/eval_groq.py scripts/bench_local.py` | Pytest: `338 passed in 30.05s`; Ruff: `All checks passed!` (`PYTEST_EXIT=0 RUFF_EXIT=0`) | Single-user pilot, `LIVE_CHECKOUT_ENABLED=false` |
+| 2026-12-25 | Read-only live HTTP checks | Vercel + Render | `GET /`, `/privacy`, `/terms`, `/?state=phase8_check`; `POST /internal/*-probe`; `POST /telegram/webhook` (no secret) | Vercel `200`/`200`/`200`/`307` -> Render `/oauth/callback`; all 5 probes `404`; webhook `403` | Zero writes, zero Telegram sends |
+| 2026-12-25 | Live Groq eval (baseline) | Real Groq (`12s` pacing) | Reused 2026-12-25 run (`eddb660`, no code/prompt changes since) | `35/36 (97.2%)`, `write_leaks=0`, `provider_errors=0`, `privacy_ok=True` | Did not re-run to conserve free-tier quota |
+| 2026-12-25 | Operations runbook & inventory | Local docs | Added `docs/runbook.md`; updated `docs/data-inventory.md` with `grocer_checkout_attempts` & key decision | Done | Neon row counts, live Telegram send, and real order shapes not re-checked |
+
+---
+
 ## Phase 7: Checkout (2026-12-24)
 
 | Date | Ticket / Step | Env | Command / Action | Result | Notes |

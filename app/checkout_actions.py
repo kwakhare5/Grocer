@@ -17,9 +17,14 @@ from app.checkout_rules import (
 )
 from app.instamart_client import InstamartClient, SwiggyAuthError, SwiggyRateLimitError
 from app.instamart_results import SwiggyToolError, address_choices
-from app.shopping_session import ChoiceExpired, ReconnectRequired, rate_limit_message
+from app.shopping_session import (
+    READ_ERRORS,
+    ChoiceExpired,
+    ReconnectRequired,
+    rate_limit_message,
+)
 
-_READ_ERRORS = (SwiggyToolError, URLError, OSError, TimeoutError, psycopg.Error, InvalidToken, ValueError)
+_READ_ERRORS = READ_ERRORS
 _ACTIVE_ORDER_MESSAGE = (
     'You already have an order in progress or waiting for confirmation. '
     'Do not reorder until it is checked.'
@@ -88,7 +93,7 @@ _DRIFT_MESSAGE = (
     'Your cart, price, or address changed. Nothing was ordered — please request a fresh checkout review.'
 )
 _DRY_RUN_PAYMENT_KEY = 'selected_when_enabled'
-_DRY_RUN_PAYMENT_LABEL = 'Selected when live checkout is enabled (no card/OTP collected here)'
+_DRY_RUN_PAYMENT_LABEL = 'Chosen at real checkout (no card/OTP)'
 
 
 def _format_review_card(cart_env, bill, address_label, payment_label, cap_paise, *, live_enabled):
@@ -108,6 +113,7 @@ def _format_review_card(cart_env, bill, address_label, payment_label, cap_paise,
     for label, value in bill.bill_lines:
         lines.append(f'{label}: {value}')
     lines.append(f'To Pay: {bill.to_pay_display}')
+    lines.append('')
     lines.append(f'Delivery address: {address_label}')
     lines.append(f'Payment: {payment_label}')
     lines.append(f'Limit check: within {format_paise(cap_paise)} limit.')
@@ -168,10 +174,12 @@ class CheckoutActionsMixin:
         payment_label = _DRY_RUN_PAYMENT_LABEL
         fingerprint = compute_cart_fingerprint(bill, selected_id, payment_key, snapshot)
         key = 'co_' + secrets.token_urlsafe(16)
+        cancel_key = 'cx_' + secrets.token_urlsafe(16)
         expiry = time.monotonic() + 600
         try:
             self._store_cart_choices({
                 key: ('checkout_confirm', expiry, selected_id, payment_key, fingerprint, bill.to_pay_paise, snapshot),
+                cancel_key: ('cancel', expiry, 'Cancelled. No order was placed.'),
             })
         except (OSError, RuntimeError):
             return 'Could not prepare checkout confirmation right now. No order was placed.', None
@@ -184,7 +192,10 @@ class CheckoutActionsMixin:
             cap_paise,
             live_enabled=self._live_checkout_enabled,
         )
-        return text, {'inline_keyboard': [[{'text': f'Place order ({bill.to_pay_display})'[:60], 'callback_data': key}]]}
+        return text, {'inline_keyboard': [[
+            {'text': f'Place order ({bill.to_pay_display})'[:60], 'callback_data': key},
+            {'text': 'Cancel', 'callback_data': cancel_key},
+        ]]}
 
     def _apply_checkout(self, address_id, payment_key, expected_fingerprint, expected_paise, snapshot):
         # Lock 2a: ensure no active or uncertain order exists.

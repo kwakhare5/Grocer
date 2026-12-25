@@ -181,8 +181,7 @@ def test_absent_bill_section_is_explicitly_flagged():
     envelope = parse_tool_result({'structuredContent': _sample_cart(bill=False)})
     text = format_cart(envelope)
     assert 'Amul Taaza Toned Milk (1 L) × 2 — ₹108' in text
-    assert 'Bill breakdown: not returned by Swiggy.' in text
-    assert 'Final total: not returned by Swiggy.' in text
+    assert 'Bill not available from Swiggy.' in text
     assert '₹0' not in text
 
 

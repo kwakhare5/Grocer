@@ -533,3 +533,17 @@ The real local journey reached a Telegram product reply with a name, pack size a
   - Earlier Phase 4 and Phase 7 live Telegram checks recorded user confirmation without verbatim bot reply text.
   - Render auto-deploy hook did not fire in Phase 6; backend deploys remain manual via Render dashboard/CLI/API.
 - **Qualification verdict:** Ready for single-user pilot with `LIVE_CHECKOUT_ENABLED=false` (non-order shopping and dry-run checkout). Separate explicit approval is still required before enabling live checkout or placing the first real order.
+
+## 2026-12-25: UX, formatting, button truncation, and quantity guard upgrades (local synthetic)
+
+- Implemented `.scratch/ux-and-buttons/` Tickets 01–04 (`LIVE_CHECKOUT_ENABLED=false`, zero new dependencies, zero schema changes):
+  - Fixed missing `📍` header on active address picker, missing `📦` header on `Recent orders (N):`, added **Checkout Review** divider before `Delivery address:`, tightened payment/address/help/blocked/unsupported copy, collapsed missing bill/ETA to 1 short line, removed double header on tracking fallback, and shared `READ_ERRORS` / `READ_ERRORS_WITH_RUNTIME` in `app/shopping_session.py`.
+  - Added 1-word shortcuts (`checkout`, `menu`, `start`) in `app/conversation.py` (privacy check still first) and friendly 1-line retry hints for expired buttons (`_expired_hint`).
+  - Added `Cancel` (`cx_`) beside `/disconnect`, **Cart Clear**, **Checkout Review**, and large-quantity add confirmations; added `🛒 Cart` / `📍 Addresses` / `📦 Orders` (`nav_`) starter buttons on `Chat Help`, `Blocked Write`, and `Unsupported Read`.
+  - Fixed truncated button labels: full numbered lists in message text + short numbered buttons below on ambiguous add/remove (single & multi), **More options**, addresses, and active orders.
+  - Added strict Groq quantity-prompt rule, confirmation button (`Add <qty>` / `Cancel`) for adding `>= 4` units or stacking past `4`, stacked quantity note (`now N in cart`), and reused the 5-minute `_get_addresses()` cache in `CartActionsMixin._prompt_address_for_add`.
+  - Added `[Add 1] [More options] [🛒 Cart]` on product search (0 extra Swiggy calls for up to 3 alternatives, fallback to `select_product` when `spinId` is absent) and cart controls (`−1`/`+1`/`Remove` for 1–3 items + `Review checkout` + `Clear cart`; summary buttons + edit hint for 4+ items) on **Cart Lookup** and post-add/post-remove replies.
+- Full local checks against disposable PostgreSQL (`grocer-synthetic-hosted-runtime`, `127.0.0.1:55290`, `grocer_test`):
+  - `python -m ruff check app tests scripts/eval_groq.py scripts/bench_local.py` -> `All checks passed!` (`RUFF_EXIT=0`).
+  - `python -m pytest -q` -> `345 passed in 29.75s` (`PYTEST_EXIT=0`).
+- Live Groq eval (prompt tweak for pack-size quantity) and Render deploy have not been run yet; changes remain local until approved to push/deploy.

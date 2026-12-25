@@ -16,6 +16,7 @@ from app.instamart_results import (
     SwiggyToolError,
     address_choices,
     format_cart,
+    product_candidates,
     select_product,
 )
 from app.more_actions import MoreActionsMixin
@@ -30,6 +31,42 @@ __all__ = ['ChoiceExpired', 'ReconnectRequired', 'Shopping']
 
 
 ADDRESS_CACHE_SECONDS = 300
+STARTER_KEYBOARD = {
+    'inline_keyboard': [[
+        {'text': '🛒 Cart', 'callback_data': 'nav_cart'},
+        {'text': '📍 Addresses', 'callback_data': 'nav_addresses'},
+        {'text': '📦 Orders', 'callback_data': 'nav_orders'},
+    ]],
+}
+
+
+def _short_btn_label(idx, name, price=None, *, max_len=24):
+    clean = ' '.join(name.split())
+    if price is None:
+        return f'{idx}. {clean[:max_len]}'
+    suffix = f' · ₹{price:g}'
+    avail = max(4, max_len - len(suffix) - len(f'{idx}. '))
+    short = clean[:avail].rstrip()
+    return f'{idx}. {short}{suffix}'
+
+
+def _expired_hint(key):
+    if isinstance(key, str):
+        if key.startswith('cx_'):
+            return 'That choice already closed. Nothing was changed.'
+        if key.startswith('sa_'):
+            return 'That choice expired. Send "address" to pick again.'
+        if key.startswith('to_'):
+            return 'That choice expired. Send "track" to check again.'
+        if key.startswith('ro_'):
+            return 'That choice expired. Send "reorder" to preview again.'
+        if key.startswith('co_'):
+            return 'That review expired. Nothing was ordered — send "checkout" to refresh.'
+        if key.startswith('sr_'):
+            return 'That search choice expired. Please search again.'
+        if key.startswith(('ca_', 'cr_', 'cc_', 'ct_')):
+            return 'That choice expired. Nothing was changed — send "cart" to refresh.'
+    return 'That choice expired. Nothing was changed — please try again.'
 
 
 class Shopping(ShoppingSessionMixin, CartActionsMixin, MoreActionsMixin, CheckoutActionsMixin):
@@ -122,7 +159,7 @@ class Shopping(ShoppingSessionMixin, CartActionsMixin, MoreActionsMixin, Checkou
         if self._interpreter is not None:
             outcome = self._interpreter.interpret(raw)
             if outcome.kind == 'cart_lookup':
-                return self.cart(), None
+                return self.cart_view()
             if outcome.kind == 'cart_add':
                 if outcome.items is not None:
                     return self.add_many(outcome.items)
@@ -152,24 +189,18 @@ class Shopping(ShoppingSessionMixin, CartActionsMixin, MoreActionsMixin, Checkou
                 return outcome.prompt or 'Which product would you like me to look up?', None
             if outcome.kind == 'write_blocked':
                 return (
-                    'Live orders, payments, budget overrides, and address edits are not enabled here. '
-                    'I can look up products, check your cart and bill, add or remove up to 3 items, '
-                    'clear your cart with confirmation, switch your active address, show past orders, '
-                    'track active deliveries, preview reorders, and show a dry-run checkout review.'
-                ), None
+                    'That action is blocked here — live orders, budget overrides, and address edits are off.\n'
+                    'Use a quick button below or send a product name.'
+                ), STARTER_KEYBOARD
             if outcome.kind == 'not_yet_supported':
                 return (
-                    'That feature is not supported yet. '
-                    'I can look up products, check your cart and bill, add or remove up to 3 items, '
-                    'clear your cart with confirmation, switch your active address, show past orders, '
-                    'track active deliveries, preview reorders, and show a dry-run checkout review.'
-                ), None
+                    'That feature is not supported yet.\n'
+                    'Use a quick button below or ask for a product.'
+                ), STARTER_KEYBOARD
             if outcome.kind == 'chat_help':
                 return (
-                    'Hi! Ask me to look up a product, check your cart and bill, add or remove up to 3 items, '
-                    'clear your cart, switch your active address, view past orders, track a delivery, '
-                    'preview a reorder, or review checkout (live ordering stays off for now).'
-                ), None
+                    'Hi! Ask for any product, or tap a quick button below.'
+                ), STARTER_KEYBOARD
             if outcome.kind == 'privacy_blocked':
                 return 'Please remove phone numbers or email addresses before sending your message.', None
             if outcome.kind != 'search' or not outcome.query:
@@ -184,7 +215,7 @@ class Shopping(ShoppingSessionMixin, CartActionsMixin, MoreActionsMixin, Checkou
                 return 'Add a delivery address in Swiggy first.', None
             selected = self._resolve_address(addresses)
             if selected:
-                return self._find(query, selected, snapshot), None
+                return self._find_with_buttons(query, selected, snapshot)
             with self._lock:
                 if self._timer is not None:
                     self._timer.cancel()
@@ -238,7 +269,7 @@ class Shopping(ShoppingSessionMixin, CartActionsMixin, MoreActionsMixin, Checkou
         with self._lock:
             stored = self._cart_choices.get(key)
             if stored is None:
-                return 'That choice expired. Nothing was changed — please try again.', None
+                return _expired_hint(key), None
             group_id, choice = stored
             self._cart_choices = {
                 k: v for k, v in self._cart_choices.items() if v[0] != group_id
@@ -247,7 +278,7 @@ class Shopping(ShoppingSessionMixin, CartActionsMixin, MoreActionsMixin, Checkou
             if timer is not None:
                 timer.cancel()
         if time.monotonic() >= choice[1]:
-            return 'That choice expired. Nothing was changed — please try again.', None
+            return _expired_hint(key), None
         kind = choice[0]
         if kind == 'add_address':
             _, _, query, qty, address_id, snapshot = choice
@@ -257,10 +288,31 @@ class Shopping(ShoppingSessionMixin, CartActionsMixin, MoreActionsMixin, Checkou
             return self._resolve_and_add_many(items, address_id, snapshot)
         if kind == 'add_item':
             _, _, candidate, qty, address_id, snapshot = choice
-            return self._apply_add(candidate, qty, address_id, snapshot), None
+            return self._apply_add(candidate, qty, address_id, snapshot)
+        if kind == 'add_item_confirmed':
+            _, _, candidate, qty, address_id, snapshot = choice
+            return self._apply_add(candidate, qty, address_id, snapshot, confirmed=True)
+        if kind == 'more_options':
+            _, _, alts, address_id, snapshot = choice
+            return self._show_more_options(alts, address_id, snapshot)
+        if kind == 'cart_inc':
+            _, _, candidate, address_id, snapshot = choice
+            return self._apply_add(candidate, 1, address_id, snapshot)
+        if kind == 'cart_dec':
+            _, _, spin_id, snapshot = choice
+            return self._apply_remove(spin_id, 1, snapshot)
+        if kind == 'cart_del':
+            _, _, spin_id, snapshot = choice
+            return self._apply_remove(spin_id, None, snapshot)
+        if kind == 'cart_checkout':
+            return self.request_checkout()
+        if kind == 'cart_clear_req':
+            return self.request_clear()
+        if kind == 'cancel':
+            return choice[2], None
         if kind == 'remove_item':
             _, _, spin_id, qty, snapshot = choice
-            return self._apply_remove(spin_id, qty, snapshot), None
+            return self._apply_remove(spin_id, qty, snapshot)
         if kind == 'clear_cart':
             _, _, snapshot = choice
             return self._apply_clear(snapshot), None
@@ -289,7 +341,117 @@ class Shopping(ShoppingSessionMixin, CartActionsMixin, MoreActionsMixin, Checkou
         except (ChoiceExpired, SwiggyToolError, URLError, OSError, TimeoutError, psycopg.Error, InvalidToken, ValueError):
             return 'Could not read your cart right now. Please try again.'
 
-    def _find(self, query, address_id, snapshot):
+    def cart_view(self):
+        try:
+            snapshot, result = self._call('get_cart', {}, with_snapshot=True)
+            text = format_cart(result)
+        except ReconnectRequired:
+            return 'Please sign in to Swiggy again.', None
+        except SwiggyRateLimitError as exc:
+            return rate_limit_message(exc), None
+        except (ChoiceExpired, SwiggyToolError, URLError, OSError, TimeoutError, psycopg.Error, InvalidToken, ValueError):
+            return 'Could not read your cart right now. Please try again.', None
+        return self._attach_cart_controls(text, result, snapshot)
+
+    def _attach_cart_controls(self, text, cart_env, snapshot):
+        data = cart_env.get('data') if isinstance(cart_env, dict) and cart_env.get('success') is True else None
+        items = data.get('items') if isinstance(data, dict) else None
+        if not isinstance(items, list) or not items:
+            return text, None
+        expiry = time.monotonic() + 600
+        entries = {}
+        rows = []
+        if len(items) <= 3:
+            for item in items:
+                if not isinstance(item, dict):
+                    continue
+                spin_id = item.get('spinId')
+                if not isinstance(spin_id, str) or not spin_id.strip():
+                    continue
+                name = item.get('itemName') if isinstance(item.get('itemName'), str) else 'Item'
+                short = ' '.join(name.split())[:10].rstrip()
+                sku_id = item.get('skuId') if isinstance(item.get('skuId'), str) and item.get('skuId').strip() else None
+                raw_max = item.get('maxQuantity')
+                max_q = raw_max if type(raw_max) is int and raw_max >= 1 else None
+                from app.instamart_results import CartCandidate
+
+                cand = CartCandidate(
+                    spin_id=spin_id.strip(),
+                    sku_id=sku_id,
+                    name=name.strip(),
+                    pack=item.get('itemVariant').strip() if isinstance(item.get('itemVariant'), str) else '',
+                    price=item.get('discountedFinalPrice') if type(item.get('discountedFinalPrice')) in (int, float) else 0,
+                    max_quantity=max_q,
+                )
+                k_dec = 'ct_' + secrets.token_urlsafe(12)
+                k_inc = 'ct_' + secrets.token_urlsafe(12)
+                k_del = 'ct_' + secrets.token_urlsafe(12)
+                entries[k_dec] = ('cart_dec', expiry, cand.spin_id, snapshot)
+                entries[k_inc] = ('cart_inc', expiry, cand, self._active_address_id, snapshot)
+                entries[k_del] = ('cart_del', expiry, cand.spin_id, snapshot)
+                rows.append([
+                    {'text': f'−1 {short}', 'callback_data': k_dec},
+                    {'text': f'+1 {short}', 'callback_data': k_inc},
+                    {'text': 'Remove', 'callback_data': k_del},
+                ])
+        else:
+            text = text + "\n\nSend 'remove <item>' to edit an item."
+        k_co = 'ct_' + secrets.token_urlsafe(12)
+        k_cl = 'ct_' + secrets.token_urlsafe(12)
+        entries[k_co] = ('cart_checkout', expiry, snapshot)
+        entries[k_cl] = ('cart_clear_req', expiry, snapshot)
+        rows.append([
+            {'text': 'Review checkout', 'callback_data': k_co},
+            {'text': 'Clear cart', 'callback_data': k_cl},
+        ])
+        try:
+            self._store_cart_choices(entries)
+        except (OSError, RuntimeError):
+            return text, None
+        return text, {'inline_keyboard': rows}
+
+    def _show_more_options(self, alts, address_id, snapshot):
+        expiry = time.monotonic() + 600
+        lines = ['Other options:']
+        entries = {}
+        buttons = []
+        for idx, cand in enumerate(alts[:3], start=1):
+            lines.append(f'{idx}. {cand.name} ({cand.pack}) — ₹{cand.price:g}')
+            key = 'ca_' + secrets.token_urlsafe(14)
+            entries[key] = ('add_item', expiry, cand, 1, address_id, snapshot)
+            buttons.append([{'text': f'Add {_short_btn_label(idx, cand.name, cand.price)}', 'callback_data': key}])
+        try:
+            self._store_cart_choices(entries)
+        except (OSError, RuntimeError):
+            return 'Could not prepare options right now. Please search again.', None
+        return '\n'.join(lines), {'inline_keyboard': buttons}
+
+    def _find_with_buttons(self, query, address_id, snapshot):
         result = self._call('search_products', {'query': query, 'addressId': address_id}, expected_snapshot=snapshot)
-        product = select_product(result)
-        return product if product is not None else 'No available matching product found. Try another search.'
+        candidates = product_candidates(result, limit=4)
+        if not candidates:
+            fallback = select_product(result)
+            if fallback is not None:
+                return fallback, None
+            return 'No available matching product found. Try another search.', None
+        best = candidates[0]
+        text = f'{best.name} — {best.pack} — ₹{best.price:g}'
+        expiry = time.monotonic() + 600
+        entries = {}
+        k_add = 'sr_' + secrets.token_urlsafe(12)
+        entries[k_add] = ('add_item', expiry, best, 1, address_id, snapshot)
+        row = [{'text': 'Add 1', 'callback_data': k_add}]
+        if len(candidates) > 1:
+            k_more = 'sr_' + secrets.token_urlsafe(12)
+            entries[k_more] = ('more_options', expiry, tuple(candidates[1:4]), address_id, snapshot)
+            row.append({'text': 'More options', 'callback_data': k_more})
+        row.append({'text': '🛒 Cart', 'callback_data': 'nav_cart'})
+        try:
+            self._store_cart_choices(entries)
+        except (OSError, RuntimeError):
+            return text, None
+        return text, {'inline_keyboard': [row]}
+
+    def _find(self, query, address_id, snapshot):
+        text, _keyboard = self._find_with_buttons(query, address_id, snapshot)
+        return text

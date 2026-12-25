@@ -104,7 +104,7 @@ def test_order_history_formats_latest_three_and_hides_personal_fields(local_test
     assert resp.status_code == 200
     text = resp.json()['text']
     assert calls == [('get_orders', {'count': 3})]
-    assert 'Your recent Swiggy Instamart orders (3):' in text
+    assert 'Recent orders (3):' in text
     assert '1. DELIVERED (2026-12-20 18:10) — ₹245' in text
     assert 'Amul Taaza Milk × 2, Brown Bread × 1' in text
     assert '2. CANCELLED — ₹110' in text

@@ -333,8 +333,7 @@ def format_cart(envelope):
     bill = data.get('billBreakdown')
     if not isinstance(bill, dict):
         lines.append('')
-        lines.append('Bill breakdown: not returned by Swiggy.')
-        lines.append('Final total: not returned by Swiggy.')
+        lines.append('Bill not available from Swiggy.')
         return '\n'.join(lines)
 
     lines.append('')
@@ -442,7 +441,7 @@ def format_orders(envelope, *, limit=3):
         return 'You have no past Swiggy Instamart orders.'
 
     shown = orders[:limit]
-    lines = [f'Your recent Swiggy Instamart orders ({len(shown)}):']
+    lines = [f'Recent orders ({len(shown)}):']
     for idx, order in enumerate(shown, start=1):
         status = _clean_short_str(
             _order_field(order, ('orderStatus', 'status', 'deliveryStatus', 'state')),
@@ -505,11 +504,11 @@ def format_delivery_status(envelope):
     if status:
         lines.append(f'Delivery status: {status}')
     else:
-        lines.append('Delivery status: not returned by Swiggy.')
+        lines.append('Delivery status: not available yet.')
     if eta_text:
         lines.append(f'ETA: {eta_text}')
     else:
-        lines.append('ETA: not returned by Swiggy.')
+        lines.append('ETA not available yet.')
     if note and note != status:
         lines.append(note)
     return '\n'.join(lines)

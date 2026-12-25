@@ -75,7 +75,6 @@
         </button>
         <a class="btn-secondary" href="#how-it-works">How it works</a>
       </div>
-      <p class="hero-hint hero-rise hero-rise-3">Opens Swiggy sign-in, then Telegram to confirm. Live ordering is locked off during the pilot.</p>
       <p id="status" class="status" role="status" aria-live="polite"></p>
 
       <div class="phone-stage hero-rise hero-rise-4">
@@ -120,8 +119,13 @@
                     <div class="msg msg-out" data-demo-step>
                       <p>doodh kitne ka hai?<span class="msg-meta">9:41 <span class="msg-ticks">✓✓</span></span></p>
                     </div>
-                    <div class="msg msg-in" data-demo-step>
-                      <p>Amul Taaza Toned Milk — 1 L — ₹54<span class="msg-meta">9:41</span></p>
+                    <div class="msg-block" data-demo-step>
+                      <div class="msg msg-in">
+                        <p>Amul Taaza Toned Milk — 1 L — ₹54<span class="msg-meta">9:41</span></p>
+                      </div>
+                      <div class="tg-kbd">
+                        <span class="tg-btn">Add 1 · More options · 🛒 Cart</span>
+                      </div>
                     </div>
 
                     <div class="msg msg-out" data-demo-step>
@@ -129,12 +133,15 @@
                     </div>
                     <div class="msg-block" data-demo-step>
                       <div class="msg msg-in">
-                        <p>Which item should I add to your cart?<span class="msg-meta">9:42</span></p>
+                        <p class="msg-lead">Which item should I add?</p>
+                        <p>1. Amul Taaza (500 ml) — ₹28</p>
+                        <p>2. Amul Taaza (1 L) — ₹54</p>
+                        <p>3. Amul Gold (1 L) — ₹72<span class="msg-meta">9:42</span></p>
                       </div>
                       <div class="tg-kbd">
-                        <span class="tg-btn">Amul Taaza (500 ml) — ₹28</span>
-                        <span class="tg-btn" data-demo-tap>Amul Taaza (1 L) — ₹54</span>
-                        <span class="tg-btn">Amul Gold (1 L) — ₹72</span>
+                        <span class="tg-btn">1. Amul Taaza · ₹28</span>
+                        <span class="tg-btn" data-demo-tap>2. Amul Taaza · ₹54</span>
+                        <span class="tg-btn">3. Amul Gold · ₹72</span>
                       </div>
                     </div>
                     <div class="msg msg-in" data-demo-step>
@@ -160,15 +167,20 @@
                     <div class="msg msg-out" data-demo-step>
                       <p>show my bill<span class="msg-meta">9:43 <span class="msg-ticks">✓✓</span></span></p>
                     </div>
-                    <div class="msg msg-in" data-demo-step>
-                      <p class="msg-lead">🛒 Your Swiggy cart:</p>
-                      <p>• Amul Taaza (1 L) × 1 — ₹54</p>
-                      <p>• White Eggs (6 pcs) × 1 — ₹48</p>
-                      <p class="bill-gap">─────────────</p>
-                      <p>Item Total: ₹102</p>
-                      <p>Handling Fee: ₹9</p>
-                      <p>Delivery Partner Fee: FREE</p>
-                      <p class="bill-total">To Pay: ₹111<span class="msg-meta">9:43</span></p>
+                    <div class="msg-block" data-demo-step>
+                      <div class="msg msg-in">
+                        <p class="msg-lead">🛒 Your Swiggy cart:</p>
+                        <p>• Amul Taaza (1 L) × 1 — ₹54</p>
+                        <p>• White Eggs (6 pcs) × 1 — ₹48</p>
+                        <p class="bill-gap">─────────────</p>
+                        <p>Item Total: ₹102</p>
+                        <p>Handling Fee: ₹9</p>
+                        <p>Delivery Partner Fee: FREE</p>
+                        <p class="bill-total">To Pay: ₹111<span class="msg-meta">9:43</span></p>
+                      </div>
+                      <div class="tg-kbd">
+                        <span class="tg-btn">Review checkout · Clear cart</span>
+                      </div>
                     </div>
 
                     <div class="msg msg-out" data-demo-step>
@@ -180,6 +192,7 @@
                       </div>
                       <div class="tg-kbd">
                         <span class="tg-btn tg-btn-warn" data-demo-tap>Clear cart</span>
+                        <span class="tg-btn">Cancel</span>
                       </div>
                     </div>
                     <div class="msg msg-in" data-demo-step>
@@ -212,7 +225,7 @@
       <div class="container">
         <div class="statement-inner reveal">
           <p class="statement-quote">
-            Skip the aisle scrolling. Text what you need, see every real rupee, and tap once only when you’re ready.
+            Text what you need, check the real Swiggy bill, and confirm with a tap.
           </p>
         </div>
       </div>
@@ -223,7 +236,7 @@
         <article class="chapter reveal">
           <div class="chapter-copy">
             <h2>Text the way you talk.</h2>
-            <p>Ask for groceries naturally on Telegram. English, Hinglish, or rushed typos.</p>
+            <p>Send normal messages in English or Hinglish — typos are fine.</p>
             <ul class="spec-list">
               <li>
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
@@ -359,7 +372,7 @@
             </span>
             <div>
               <h3>Confirm in Telegram</h3>
-              <p>Open <strong>@Grocerr_bot</strong> and tap the confirmation button to link your account safely.</p>
+              <p>Open <strong>@Grocerr_bot</strong> and tap confirm to link your account.</p>
             </div>
           </li>
           <li>
@@ -379,23 +392,23 @@
       <div class="container trust-faq-grid">
         <div class="trust-col reveal">
           <h2>Safe by default.</h2>
-          <p>Swiggy stays the source of truth for every product, price, and fee.</p>
+          <p>All products, prices, and fees come directly from Swiggy.</p>
           <ul class="spec-list">
             <li>
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 12l2 2 4-4"/><circle cx="12" cy="12" r="9"/></svg>
-              <span><strong>Tap-only confirmation:</strong> Text like “yes” never places an order.</span>
+              <span><strong>Tap-only confirmation:</strong> Text like “yes” never places an order — and <strong>Cancel</strong> sits right beside every confirm button.</span>
             </li>
             <li>
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="10" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
-              <span><strong>₹1,000 cap:</strong> Enforced in code on the full verified bill, fees included.</span>
+              <span><strong>₹1,000 cap:</strong> Checked automatically on the full verified bill, fees included.</span>
             </li>
             <li>
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/></svg>
-              <span><strong>Pilot lock:</strong> Live checkout is disabled (<code>LIVE_CHECKOUT_ENABLED=false</code>).</span>
+              <span><strong>Quantity guard:</strong> Adding 4 or more items asks for a quick confirmation tap first.</span>
             </li>
             <li>
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/></svg>
-              <span><strong>Privacy:</strong> Encrypted connection, memory-only prompts (up to 10 min), <code>/disconnect</code> anytime.</span>
+              <span><strong>Privacy:</strong> Encrypted connection, prompts expire in 10 minutes, <code>/disconnect</code> anytime.</span>
             </li>
           </ul>
         </div>
@@ -407,7 +420,7 @@
           </details>
           <details class="faq-item">
             <summary>Can a text message place an order?</summary>
-            <p>No. It requires a button tap, and live ordering is currently locked off during the pilot.</p>
+            <p>No. You always review the bill and tap confirm — and live ordering is currently turned off.</p>
           </details>
           <details class="faq-item">
             <summary>How do I disconnect and delete my data?</summary>
@@ -443,7 +456,7 @@
       </div>
 
       <div class="footer-col">
-        <h3>Trust</h3>
+        <h3>Legal</h3>
         <ul>
           <li><a href="/privacy">Privacy Policy</a></li>
           <li><a href="/terms">Terms of Service</a></li>
@@ -462,7 +475,7 @@
 
     <div class="footer-bottom">
       <span>Built by <a href="https://github.com/kwakhare5" target="_blank" rel="noopener noreferrer">Karan Wakhare</a></span>
-      <span>Swiggy remains the source of truth for prices, stock, and delivery.</span>
+      <span>All prices, stock, and delivery come directly from Swiggy.</span>
     </div>
   </footer>
 </body>

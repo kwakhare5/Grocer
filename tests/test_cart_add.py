@@ -141,7 +141,7 @@ def test_unambiguous_add_preserves_existing_items_and_increments_quantity(local_
     resp = post_text(client, 'add Amul Taaza 1L')
     assert resp.status_code == 200
     text = resp.json()['text']
-    assert text.startswith('Added Amul Taaza (1 L) × 1.\n\n🛒 <b>Your Swiggy cart:</b>')
+    assert text.startswith('Added Amul Taaza (1 L) × 1 (now 2 in cart).\n\n🛒 <b>Your Swiggy cart:</b>')
     assert 'Brown Bread (400 g) × 1 — ₹45' in text
     assert 'Amul Taaza (1 L) × 2 — ₹140' in text
     assert 'To Pay: ₹207' in text
@@ -196,7 +196,7 @@ def test_ambiguous_add_shows_up_to_three_buttons_and_tap_sends_full_reply(local_
     buttons = body['reply_markup']['inline_keyboard']
     assert len(buttons) == 3
     assert all(row[0]['callback_data'].startswith('ca_') for row in buttons)
-    assert 'Amul Gold (1 L) — ₹72' in buttons[1][0]['text']
+    assert buttons[1][0]['text'] == '2. Amul Gold · ₹72'
     assert [name for name, _ in calls if name == 'update_cart'] == []
 
     wrong = post_callback(client, buttons[1][0]['callback_data'], update_id=3003, user_id=999)

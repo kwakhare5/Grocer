@@ -8,6 +8,14 @@ Chronological summary of test runs, live evaluations, and online checks pulled s
 
 ---
 
+## UX, Formatting, Buttons & Quantity Guard (2026-12-25)
+
+| Date | Step | Env | Command / Action | Result | Notes |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| 2026-12-25 | Full local suite + lint | Disposable PG (`grocer-synthetic-hosted-runtime`, `127.0.0.1:55290`) | `python -m ruff check app tests scripts/eval_groq.py scripts/bench_local.py` + `python -m pytest -q` | Ruff: `All checks passed!`; Pytest: `345 passed in 29.75s` | Headers, dividers, short copy, `cx_`/`nav_` buttons, numbered pickers, ≥ 4 qty confirm, address-cache reuse, search/cart buttons |
+
+---
+
 ## Phase 8: Qualification (2026-12-25)
 
 | Date | Step | Env | Command / Action | Result | Notes |

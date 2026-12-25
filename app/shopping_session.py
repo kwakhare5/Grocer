@@ -11,6 +11,17 @@ from app.instamart_client import InstamartClient, SwiggyAuthError, SwiggyRateLim
 from app.instamart_results import SwiggyToolError, format_cart
 from app.local_signin import refresh_token
 
+READ_ERRORS = (
+    SwiggyToolError,
+    URLError,
+    OSError,
+    TimeoutError,
+    psycopg.Error,
+    InvalidToken,
+    ValueError,
+)
+READ_ERRORS_WITH_RUNTIME = (*READ_ERRORS, RuntimeError)
+
 
 class ReconnectRequired(Exception):
     pass
@@ -115,6 +126,7 @@ class ShoppingSessionMixin:
         uncertain,
         reread_failed,
         format_cart_reply,
+        capture_env=None,
     ):
         dispatched = False
 
@@ -149,4 +161,6 @@ class ShoppingSessionMixin:
         except (ChoiceExpired, ReconnectRequired, SwiggyRateLimitError, SwiggyToolError,
                 URLError, OSError, TimeoutError, psycopg.Error, InvalidToken, ValueError):
             return reread_failed
+        if capture_env is not None:
+            capture_env(after_env)
         return format_cart_reply(cart_text)

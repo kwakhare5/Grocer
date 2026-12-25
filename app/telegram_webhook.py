@@ -16,12 +16,13 @@ from app.shopping import Shopping
 
 _HEADER_ICONS = (
     ('Your Swiggy cart:', '🛒'),
-    ('Recent orders:', '📦'),
+    ('Recent orders', '📦'),
     ('Recent order:', '📦'),
     ('Active delivery', '🚚'),
     ('Delivery status:', '🚚'),
     ('Reorder preview', '🔁'),
     ('Checkout review:', '🧾'),
+    ('Choose delivery address:', '📍'),
     ('Choose a delivery address:', '📍'),
 )
 _BOLD_TOTAL_PREFIXES = (
@@ -29,7 +30,7 @@ _BOLD_TOTAL_PREFIXES = (
     'Final total:',
     'Order total:',
 )
-_DIVIDER_BEFORE = ('Item Total:', 'Bill breakdown:')
+_DIVIDER_BEFORE = ('Item Total:', 'Bill breakdown:', 'Bill not available', 'Delivery address:')
 
 
 def format_telegram_html(text):
@@ -149,7 +150,10 @@ def create_app(secret, pending=None, store=None, *, local_polling=False, hosted_
                                 'text': 'Could not check your connection. Please try again.'}
                 return {'method': 'sendMessage', 'chat_id': pending.allowed_user_id,
                         'text': 'Disconnect your Swiggy account?',
-                        'reply_markup': {'inline_keyboard': [[{'text': 'Disconnect', 'callback_data': token}]]}}
+                        'reply_markup': {'inline_keyboard': [[
+                            {'text': 'Disconnect', 'callback_data': token},
+                            {'text': 'Cancel', 'callback_data': f'cx_d_{token}'},
+                        ]]}}
 
             return await asyncio.to_thread(request_disconnect)
         button = pending.begin_confirmation(update, local_replay=local_polling)
@@ -189,7 +193,8 @@ def create_app(secret, pending=None, store=None, *, local_polling=False, hosted_
                     'text': text, 'show_alert': True}
 
         raw_data = callback.get('data')
-        cart_callback = isinstance(raw_data, str) and raw_data.startswith(('ca_', 'cr_', 'cc_', 'sa_', 'to_', 'ro_', 'co_'))
+        action_prefixes = ('ca_', 'cr_', 'cc_', 'sa_', 'to_', 'ro_', 'co_', 'cx_', 'nav_', 'sr_', 'ct_')
+        cart_callback = isinstance(raw_data, str) and raw_data.startswith(action_prefixes)
         address_callback = (inbox is not None and isinstance(raw_data, str)
                             and (raw_data.startswith('a_') or cart_callback))
         if address_callback and inbox is not None:
@@ -201,7 +206,35 @@ def create_app(secret, pending=None, store=None, *, local_polling=False, hosted_
 
         def complete_confirmation():
             callback_data = callback.get('data')
-            if isinstance(callback_data, str) and callback_data.startswith(('ca_', 'cr_', 'cc_', 'sa_', 'to_', 'ro_', 'co_')):
+            if isinstance(callback_data, str) and callback_data.startswith('cx_d_'):
+                with failure_lock:
+                    snapshot = disconnects.consume(callback_data[5:])
+                if snapshot is None:
+                    return answer('This confirmation is no longer active. If needed, try again.')
+                return {
+                    'method': 'sendMessage',
+                    'chat_id': pending.allowed_user_id,
+                    'text': 'Cancelled. Your Swiggy account is still connected.',
+                }
+            if isinstance(callback_data, str) and callback_data.startswith('nav_'):
+                if callback_data == 'nav_cart':
+                    text, keyboard = shopping.cart_view()
+                elif callback_data == 'nav_addresses':
+                    text, keyboard = shopping.list_addresses()
+                elif callback_data == 'nav_orders':
+                    text, keyboard = shopping.order_history(), None
+                else:
+                    return answer('That option is not available.')
+                reply = {
+                    'method': 'sendMessage',
+                    'chat_id': pending.allowed_user_id,
+                    'text': format_telegram_html(text),
+                    'parse_mode': 'HTML',
+                }
+                if keyboard is not None:
+                    reply['reply_markup'] = keyboard
+                return reply
+            if isinstance(callback_data, str) and callback_data.startswith(action_prefixes):
                 text, keyboard = shopping.choose_cart_action(callback_data)
                 reply = {
                     'method': 'sendMessage',

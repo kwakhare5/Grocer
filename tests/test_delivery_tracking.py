@@ -116,7 +116,7 @@ def test_track_missing_eta_and_status_never_invented(local_test_dsn, monkeypatch
     )
     text = post_text(_make_client(local_test_dsn), 'where is my delivery?', update_id=8002).json()['text']
     assert 'Delivery status: PREPARING' in text
-    assert 'ETA: not returned by Swiggy.' in text
+    assert 'ETA not available yet.' in text
 
 
 def test_track_zero_active_orders_is_honest_with_optional_latest(local_test_dsn, monkeypatch):

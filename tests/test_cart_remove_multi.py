@@ -100,7 +100,7 @@ def test_multi_remove_partial_missing_and_ambiguous_with_independent_buttons(loc
     rows = body['reply_markup']['inline_keyboard']
     assert len(rows) == 2
     assert rows[0][0]['callback_data'].startswith('cr_')
-    assert rows[0][0]['text'].startswith('milk:')
+    assert rows[0][0]['text'] == '1. Amul Gold Milk'
 
     tap = post_callback(client, rows[0][0]['callback_data'], update_id=5001, callback_id='cb-rm').json()
     assert 'Removed Amul Gold Milk (500 ml) × 1.' in tap['text']

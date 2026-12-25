@@ -2,15 +2,12 @@
 
 import secrets
 import time
-from urllib.error import URLError
 
 import psycopg
-from cryptography.fernet import InvalidToken
 
 from app.conversation import MAX_QUANTITY
 from app.instamart_client import SwiggyRateLimitError
 from app.instamart_results import (
-    SwiggyToolError,
     address_choices,
     extract_orders,
     extract_reorder_items,
@@ -21,24 +18,20 @@ from app.instamart_results import (
     product_candidates,
     select_address,
 )
-from app.shopping_session import ChoiceExpired, ReconnectRequired, rate_limit_message
+from app.shopping_session import (
+    READ_ERRORS_WITH_RUNTIME,
+    ChoiceExpired,
+    ReconnectRequired,
+    rate_limit_message,
+)
 
-_READ_ERRORS = (SwiggyToolError, URLError, OSError, TimeoutError, psycopg.Error, InvalidToken, ValueError, RuntimeError)
+_READ_ERRORS = READ_ERRORS_WITH_RUNTIME
 _REORDER_LIMIT = 3
 _UNCERTAIN_REORDER = 'I could not confirm that reorder with Swiggy. Please check your cart before trying again.'
 _REREAD_REORDER = (
     'I sent the reorder to Swiggy, but could not re-read your cart to confirm it. '
     'Please check your cart before trying again.'
 )
-
-
-def _format_address_button(address_entry, fallback_label):
-    if isinstance(address_entry, dict):
-        tag = address_entry.get('addressTag') or address_entry.get('addressCategory')
-        if isinstance(tag, str) and tag.strip():
-            combined = f'{tag.strip()}: {fallback_label}'
-            return combined[:60]
-    return fallback_label[:60]
 
 
 def _raw_address_map(envelope):
@@ -89,14 +82,25 @@ class MoreActionsMixin:
         with self._lock:
             active_id = self._active_address_id
 
+        lines = ['Choose delivery address:\n(Doesn\'t change your Swiggy default.)']
         entries = {}
         buttons = []
         expiry = time.monotonic() + 600
-        for address_id, label in choices:
+        for idx, (address_id, label) in enumerate(choices, start=1):
             key = 'sa_' + secrets.token_urlsafe(16)
-            button_label = _format_address_button(raw_by_id.get(address_id), label)
+            tag_entry = raw_by_id.get(address_id)
+            tag = (
+                tag_entry.get('addressTag') or tag_entry.get('addressCategory')
+                if isinstance(tag_entry, dict) else None
+            )
+            tag_text = tag.strip() if isinstance(tag, str) and tag.strip() else None
+            prefix = f'{tag_text}: ' if tag_text else ''
+            mark = ' (active)' if address_id == active_id else ''
+            lines.append(f'{idx}. {prefix}{label}{mark}')
+            short_base = tag_text if tag_text else label.split(',')[0].strip()
+            button_label = f'{idx}. {short_base}'[:24]
             if address_id == active_id:
-                button_label = f'✓ {button_label}'[:60]
+                button_label = f'✓ {button_label}'[:26]
             entries[key] = ('select_address', expiry, address_id, label[:80], snapshot)
             buttons.append([{'text': button_label, 'callback_data': key}])
         try:
@@ -104,13 +108,7 @@ class MoreActionsMixin:
         except (OSError, RuntimeError):
             return 'Could not prepare address options right now. Please try again.', None
 
-        return (
-            (
-                'Choose an active delivery address for this chat '
-                '(your Swiggy default and cart will not be changed):'
-            ),
-            {'inline_keyboard': buttons},
-        )
+        return '\n'.join(lines), {'inline_keyboard': buttons}
 
     def _select_active_address(self, address_id, label, snapshot):
         try:
@@ -125,9 +123,8 @@ class MoreActionsMixin:
             self._active_address_id = address_id
             self._address_cache = None
         return (
-            f'Active delivery address set to: {label}.\n'
-            'I will use this for searches and cart adds in this chat until you switch, '
-            'disconnect, or the server restarts. Your Swiggy default and cart were not changed.'
+            f'Active address: {label}.\n'
+            'Switch anytime — resets when the bot goes idle.'
         )
 
     def order_history(self):
@@ -164,8 +161,9 @@ class MoreActionsMixin:
                 return 'You have no active Swiggy Instamart delivery right now.', None
             if not recent_orders:
                 return 'You have no active Swiggy Instamart delivery right now.', None
-            latest = format_orders(recent_env, limit=1)
-            return f'You have no active Swiggy Instamart delivery right now.\n\nLatest order:\n{latest}', None
+            latest_lines = format_orders(recent_env, limit=1).split('\n', 1)
+            latest_body = latest_lines[1] if len(latest_lines) > 1 else latest_lines[0]
+            return f'No active delivery right now.\n\nLatest order:\n{latest_body}', None
 
         usable = [(order_id(entry), entry) for entry in active_orders]
         usable = [(oid, entry) for oid, entry in usable if oid]
@@ -191,6 +189,7 @@ class MoreActionsMixin:
         if len(usable) == 1:
             return self._fetch_delivery_status(usable[0][0], addr_id, snapshot), None
 
+        lines = ['Which active order should I track?']
         entries = {}
         buttons = []
         expiry = time.monotonic() + 600
@@ -198,13 +197,14 @@ class MoreActionsMixin:
             key = 'to_' + secrets.token_urlsafe(16)
             entries[key] = ('track_order', expiry, oid, addr_id, snapshot)
             raw_status = entry.get('orderStatus') or entry.get('status') or entry.get('deliveryStatus')
-            status_text = raw_status.strip()[:30] if isinstance(raw_status, str) and raw_status.strip() else 'Active order'
-            buttons.append([{'text': f'Order {idx}: {status_text}'[:60], 'callback_data': key}])
+            status_text = raw_status.strip()[:40] if isinstance(raw_status, str) and raw_status.strip() else 'Active order'
+            lines.append(f'{idx}. {status_text}')
+            buttons.append([{'text': f'{idx}. {status_text[:20]}', 'callback_data': key}])
         try:
             self._store_cart_choices(entries)
         except (OSError, RuntimeError):
             return 'Could not prepare order options right now. Please try again.', None
-        return 'Which active order should I track?', {'inline_keyboard': buttons}
+        return '\n'.join(lines), {'inline_keyboard': buttons}
 
     def _fetch_delivery_status(self, target_order_id, addr_id, snapshot):
         try:

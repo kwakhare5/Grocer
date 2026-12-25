@@ -2,10 +2,6 @@
 
 import secrets
 import time
-from urllib.error import URLError
-
-import psycopg
-from cryptography.fernet import InvalidToken
 
 from app.conversation import MAX_MULTI_ITEMS, MAX_QUANTITY
 from app.instamart_client import SwiggyRateLimitError
@@ -19,11 +15,18 @@ from app.instamart_results import (
     merge_cart_add_items,
     product_candidates,
 )
-from app.shopping_session import ChoiceExpired, ReconnectRequired, rate_limit_message
+from app.shopping_session import (
+    READ_ERRORS,
+    READ_ERRORS_WITH_RUNTIME,
+    ChoiceExpired,
+    ReconnectRequired,
+    rate_limit_message,
+)
 
 _QTY_ERROR = f'Please choose a whole quantity between 1 and {MAX_QUANTITY}.'
-_CART_READ_ERRORS = (SwiggyToolError, URLError, OSError, TimeoutError, psycopg.Error, InvalidToken, ValueError)
-_CART_ADDR_ERRORS = (*_CART_READ_ERRORS, RuntimeError)
+CONFIRM_LARGE_QTY = 4
+_CART_READ_ERRORS = READ_ERRORS
+_CART_ADDR_ERRORS = READ_ERRORS_WITH_RUNTIME
 _UNCERTAIN_UPDATE = 'I could not confirm that cart update with Swiggy. Please check your cart before trying again.'
 _REREAD_UPDATE = (
     'I sent the update to Swiggy, but could not re-read your cart to confirm it. '
@@ -41,6 +44,15 @@ def _item_label(item, *, with_qty=False):
     return f"{base} × {item['quantity']}" if with_qty else base
 
 
+def _short_numbered_btn(idx, name, price=None, *, max_len=24):
+    clean = ' '.join(name.split())
+    if price is None:
+        return f'{idx}. {clean[:max_len]}'
+    suffix = f' · ₹{price:g}'
+    avail = max(4, max_len - len(suffix) - len(f'{idx}. '))
+    return f'{idx}. {clean[:avail].rstrip()}{suffix}'
+
+
 def _session_error(exc, unchanged):
     if isinstance(exc, ChoiceExpired):
         return f'Connection changed. {unchanged} — please try again.'
@@ -54,7 +66,7 @@ def _session_error(exc, unchanged):
 class CartActionsMixin:
     def _prompt_address_for_add(self, on_selected, make_choice):
         try:
-            snapshot, addresses = self._call('get_addresses', {}, with_snapshot=True)
+            snapshot, addresses = self._get_addresses(with_snapshot=True)
             choices = address_choices(addresses)
             if not choices:
                 return 'Add a delivery address in Swiggy first.', None
@@ -172,24 +184,24 @@ class CartActionsMixin:
             cart_text = format_cart(cart_env)
             reply_text = ('\n'.join(summary_lines) + '\n\n' + cart_text) if summary_lines else cart_text
 
-        if not ambiguous:
-            return reply_text, None
+        if ambiguous:
+            ambiguous_lines = []
+            buttons = []
+            expiry = time.monotonic() + 600
+            try:
+                for query, qty, candidates in ambiguous:
+                    entries = {}
+                    for idx, candidate in enumerate(candidates, start=1):
+                        ambiguous_lines.append(f'{idx}. {candidate.name} ({candidate.pack}) — ₹{candidate.price:g}')
+                        key = 'ca_' + secrets.token_urlsafe(16)
+                        entries[key] = ('add_item', expiry, candidate, qty, address_id, snapshot)
+                        buttons.append([{'text': _short_numbered_btn(idx, candidate.name, candidate.price), 'callback_data': key}])
+                    self._store_cart_choices(entries)
+            except (OSError, RuntimeError):
+                return reply_text + '\n\nCould not prepare selection buttons right now.', None
+            return reply_text + '\n\n' + '\n'.join(ambiguous_lines), {'inline_keyboard': buttons}
 
-        buttons = []
-        expiry = time.monotonic() + 600
-        try:
-            for query, qty, candidates in ambiguous:
-                entries = {}
-                prefix = query[:18].strip()
-                for candidate in candidates:
-                    key = 'ca_' + secrets.token_urlsafe(16)
-                    entries[key] = ('add_item', expiry, candidate, qty, address_id, snapshot)
-                    label = f'{prefix}: {candidate.name} ({candidate.pack}) — ₹{candidate.price:g}'
-                    buttons.append([{'text': label[:60], 'callback_data': key}])
-                self._store_cart_choices(entries)
-        except (OSError, RuntimeError):
-            return reply_text + '\n\nCould not prepare selection buttons right now.', None
-        return reply_text, {'inline_keyboard': buttons}
+        return reply_text, None
 
     def _resolve_and_add(self, query, qty, address_id, snapshot):
         try:
@@ -202,30 +214,32 @@ class CartActionsMixin:
         if not candidates:
             return 'No available matching product found. Nothing was added to your cart.', None
         if len(candidates) == 1:
-            return self._apply_add(candidates[0], qty, address_id, snapshot), None
+            return self._apply_add(candidates[0], qty, address_id, snapshot)
+        lines = ['Which item should I add?']
         entries = {}
         buttons = []
         expiry = time.monotonic() + 600
-        for candidate in candidates:
+        for idx, candidate in enumerate(candidates, start=1):
+            lines.append(f'{idx}. {candidate.name} ({candidate.pack}) — ₹{candidate.price:g}')
             key = 'ca_' + secrets.token_urlsafe(16)
             entries[key] = ('add_item', expiry, candidate, qty, address_id, snapshot)
-            label = f'{candidate.name} ({candidate.pack}) — ₹{candidate.price:g}'
-            buttons.append([{'text': label[:60], 'callback_data': key}])
+            buttons.append([{'text': _short_numbered_btn(idx, candidate.name, candidate.price), 'callback_data': key}])
         try:
             self._store_cart_choices(entries)
         except (OSError, RuntimeError):
             return 'Could not prepare options right now. Nothing was added.', None
-        return 'Which item should I add to your cart?', {'inline_keyboard': buttons}
+        return '\n'.join(lines), {'inline_keyboard': buttons}
 
-    def _apply_add(self, candidate, qty, address_id, snapshot):
+    def _apply_add(self, candidate, qty, address_id, snapshot, *, confirmed=False):
         if not _valid_qty(qty):
-            return _QTY_ERROR
+            return _QTY_ERROR, None
         _, _, existing, err = self._read_cart_items(unchanged='Nothing was added', snapshot=snapshot)
         if err is not None:
-            return err
+            return err, None
 
         payload_items = []
         found = False
+        stacked_qty = None
         for item in existing:
             item_qty = item['quantity']
             if item['spinId'] == candidate.spin_id:
@@ -236,7 +250,8 @@ class CartActionsMixin:
                     return (
                         f'Cannot add {qty} more — Swiggy allows at most {max_q} '
                         f'of {candidate.name} ({candidate.pack}). Nothing was changed.'
-                    )
+                    ), None
+                stacked_qty = new_qty
                 item_qty = new_qty
             payload_items.append(cart_item_arg(item['spinId'], item_qty, item['skuId']))
         if not found:
@@ -244,22 +259,49 @@ class CartActionsMixin:
                 return (
                     f'Cannot add {qty} — Swiggy allows at most {candidate.max_quantity} '
                     f'of {candidate.name} ({candidate.pack}). Nothing was changed.'
-                )
+                ), None
             payload_items.append(cart_item_arg(candidate.spin_id, qty, candidate.sku_id))
+
+        final_qty = stacked_qty if stacked_qty is not None else qty
+        if not confirmed and (qty >= CONFIRM_LARGE_QTY or (stacked_qty is not None and stacked_qty > CONFIRM_LARGE_QTY)):
+            key = 'ca_' + secrets.token_urlsafe(16)
+            cancel_key = 'cx_' + secrets.token_urlsafe(16)
+            expiry = time.monotonic() + 600
+            try:
+                self._store_cart_choices({
+                    key: ('add_item_confirmed', expiry, candidate, qty, address_id, snapshot),
+                    cancel_key: ('cancel', expiry, 'Cancelled. Nothing was added.'),
+                })
+            except (OSError, RuntimeError):
+                return 'Could not prepare confirmation right now. Nothing was added.', None
+            note = f' (total {final_qty} in cart)' if stacked_qty is not None else ''
+            return (
+                f'Add {qty} × {candidate.name} ({candidate.pack}){note}?',
+                {'inline_keyboard': [[
+                    {'text': f'Add {qty}', 'callback_data': key},
+                    {'text': 'Cancel', 'callback_data': cancel_key},
+                ]]},
+            )
 
         args = {'items': payload_items}
         if isinstance(address_id, str) and address_id:
             args['selectedAddressId'] = address_id
 
-        return self._dispatch_and_reread(
+        after_holder = [None]
+        note = f' (now {stacked_qty} in cart)' if stacked_qty is not None else ''
+        text = self._dispatch_and_reread(
             'update_cart',
             args,
             snapshot,
             unchanged='Nothing was added',
             uncertain=_UNCERTAIN_UPDATE,
             reread_failed=_REREAD_UPDATE,
-            format_cart_reply=lambda cart_text: f'Added {candidate.name} ({candidate.pack}) × {qty}.\n\n{cart_text}',
+            format_cart_reply=lambda cart_text: f'Added {candidate.name} ({candidate.pack}) × {qty}{note}.\n\n{cart_text}',
+            capture_env=lambda env: after_holder.__setitem__(0, env),
         )
+        if after_holder[0] is not None:
+            return self._attach_cart_controls(text, after_holder[0], snapshot)
+        return text, None
 
     def remove(self, query, qty=None):
         if qty is not None and not _valid_qty(qty):
@@ -274,20 +316,22 @@ class CartActionsMixin:
         if not matches:
             return f'Could not find "{query}" in your cart. Nothing was removed.', None
         if len(matches) == 1:
-            return self._apply_remove(matches[0]['spinId'], qty, snapshot, existing=items), None
+            return self._apply_remove(matches[0]['spinId'], qty, snapshot, existing=items)
 
+        lines = ['Which item should I remove?']
         entries = {}
         buttons = []
         expiry = time.monotonic() + 600
-        for item in matches[:3]:
+        for idx, item in enumerate(matches[:3], start=1):
+            lines.append(f'{idx}. {_item_label(item, with_qty=True)}')
             key = 'cr_' + secrets.token_urlsafe(16)
             entries[key] = ('remove_item', expiry, item['spinId'], qty, snapshot)
-            buttons.append([{'text': _item_label(item, with_qty=True)[:60], 'callback_data': key}])
+            buttons.append([{'text': _short_numbered_btn(idx, item['itemName']), 'callback_data': key}])
         try:
             self._store_cart_choices(entries)
         except (OSError, RuntimeError):
             return 'Could not prepare options right now. Nothing was removed.', None
-        return 'Which item should I remove from your cart?', {'inline_keyboard': buttons}
+        return '\n'.join(lines), {'inline_keyboard': buttons}
 
     def remove_many(self, items):
         if not items or len(items) > MAX_MULTI_ITEMS:
@@ -363,31 +407,32 @@ class CartActionsMixin:
             cart_text = format_cart(cart_env)
             reply_text = ('\n'.join(summary_lines) + '\n\n' + cart_text) if summary_lines else cart_text
 
-        if not ambiguous:
-            return reply_text, None
+        if ambiguous:
+            ambiguous_lines = []
+            buttons = []
+            expiry = time.monotonic() + 600
+            try:
+                for query, qty, matches in ambiguous:
+                    entries = {}
+                    for idx, item in enumerate(matches, start=1):
+                        ambiguous_lines.append(f'{idx}. {_item_label(item, with_qty=True)}')
+                        key = 'cr_' + secrets.token_urlsafe(16)
+                        entries[key] = ('remove_item', expiry, item['spinId'], qty, snapshot)
+                        buttons.append([{'text': _short_numbered_btn(idx, item['itemName']), 'callback_data': key}])
+                    self._store_cart_choices(entries)
+            except (OSError, RuntimeError):
+                return reply_text + '\n\nCould not prepare selection buttons right now.', None
+            return reply_text + '\n\n' + '\n'.join(ambiguous_lines), {'inline_keyboard': buttons}
 
-        buttons = []
-        expiry = time.monotonic() + 600
-        try:
-            for query, qty, matches in ambiguous:
-                entries = {}
-                prefix = query[:18].strip()
-                for item in matches:
-                    key = 'cr_' + secrets.token_urlsafe(16)
-                    entries[key] = ('remove_item', expiry, item['spinId'], qty, snapshot)
-                    buttons.append([{'text': f'{prefix}: {_item_label(item, with_qty=True)}'[:60], 'callback_data': key}])
-                self._store_cart_choices(entries)
-        except (OSError, RuntimeError):
-            return reply_text + '\n\nCould not prepare selection buttons right now.', None
-        return reply_text, {'inline_keyboard': buttons}
+        return reply_text, None
 
     def _apply_remove(self, target_spin_id, qty, snapshot, *, existing=None):
         if qty is not None and not _valid_qty(qty):
-            return _QTY_ERROR
+            return _QTY_ERROR, None
         if existing is None:
             _, _, existing, err = self._read_cart_items(unchanged='Nothing was removed', snapshot=snapshot)
             if err is not None:
-                return err
+                return err, None
 
         payload_items = []
         removed_label = None
@@ -404,9 +449,10 @@ class CartActionsMixin:
                 payload_items.append(cart_item_arg(item['spinId'], item['quantity'], item['skuId']))
 
         if removed_label is None:
-            return 'That item is no longer in your cart. Nothing was changed.'
+            return 'That item is no longer in your cart. Nothing was changed.', None
 
-        return self._dispatch_and_reread(
+        after_holder = [None]
+        text = self._dispatch_and_reread(
             'update_cart',
             {'items': payload_items},
             snapshot,
@@ -414,7 +460,11 @@ class CartActionsMixin:
             uncertain=_UNCERTAIN_UPDATE,
             reread_failed=_REREAD_UPDATE,
             format_cart_reply=lambda cart_text: f'Removed {removed_label} × {removed_qty}.\n\n{cart_text}',
+            capture_env=lambda env: after_holder.__setitem__(0, env),
         )
+        if after_holder[0] is not None:
+            return self._attach_cart_controls(text, after_holder[0], snapshot)
+        return text, None
 
     def request_clear(self):
         try:
@@ -436,16 +486,23 @@ class CartActionsMixin:
             return 'Your Swiggy cart is empty.', None
 
         key = 'cc_' + secrets.token_urlsafe(16)
+        cancel_key = 'cx_' + secrets.token_urlsafe(16)
         expiry = time.monotonic() + 600
         try:
-            self._store_cart_choices({key: ('clear_cart', expiry, snapshot)})
+            self._store_cart_choices({
+                key: ('clear_cart', expiry, snapshot),
+                cancel_key: ('cancel', expiry, 'Cancelled. Your cart was not cleared.'),
+            })
         except (OSError, RuntimeError):
             return 'Could not prepare confirmation right now. Nothing was cleared.', None
         count = len(items)
         word = 'item' if count == 1 else 'items'
         return (
             f'Clear all {count} {word} from your Swiggy cart?',
-            {'inline_keyboard': [[{'text': 'Clear cart', 'callback_data': key}]]},
+            {'inline_keyboard': [[
+                {'text': 'Clear cart', 'callback_data': key},
+                {'text': 'Cancel', 'callback_data': cancel_key},
+            ]]},
         )
 
     def _apply_clear(self, snapshot):

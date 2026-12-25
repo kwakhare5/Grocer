@@ -10,7 +10,7 @@
   <a href="https://grocerr.vercel.app"><img src="https://img.shields.io/badge/Website-grocerr.vercel.app-000?style=flat-square" alt="Website"></a>
   <a href="https://t.me/Grocerr_bot"><img src="https://img.shields.io/badge/Telegram-@Grocerr__bot-26A5E4?style=flat-square&logo=telegram&logoColor=white" alt="Telegram Bot"></a>
   <img src="https://img.shields.io/badge/Live%20checkout-locked-orange?style=flat-square" alt="Live checkout locked">
-  <img src="https://img.shields.io/badge/Tests-338%20passed-brightgreen?style=flat-square" alt="Tests">
+  <img src="https://img.shields.io/badge/Tests-345%20passed-brightgreen?style=flat-square" alt="Tests">
 </p>
 
 <p align="center">
@@ -38,14 +38,14 @@
 
 ## What works
 
-- **Product lookup:** English, Hinglish, and typo-tolerant search (*"doodh kitne ka hai"*, *"amul taza 500ml"*).
-- **Cart & bill:** View current items and verified Swiggy bill (*"show my cart"*).
-- **Cart edits:** Add or remove 1–3 items at a time (*"add milk and bread"*), or clear with a fresh button tap.
-- **Addresses:** List saved addresses and pick an in-memory Active Address (*"show my addresses"*).
+- **Product lookup:** English, Hinglish, and typo-tolerant search (*"doodh kitne ka hai"*, *"amul taza 500ml"*) with `Add 1`, `More options`, and `Cart` buttons.
+- **Cart & bill:** View current items and verified Swiggy bill (*"show my cart"*) with `−1`/`+1`/`Remove` (1–3 items), `Review checkout`, and `Clear cart` buttons.
+- **Cart edits:** Add or remove 1–3 items at a time (*"add milk and bread"*), clear with confirm/`Cancel`, and confirm before adding ≥ 4 units.
+- **Addresses:** List saved addresses (full numbered list + short buttons) and pick an in-memory Active Address (*"show my addresses"*).
 - **Orders & tracking:** Read-only latest 1–3 past orders and delivery status (*"show my orders"*, *"track my order"*).
 - **Reorder preview:** Check up to 3 items from your last order with zero auto-write; confirm with a button tap (*"reorder my last order"*).
-- **Support:** Honest handoff to the Swiggy app for refunds, cancellations, and order issues.
-- **Disconnect:** Send `/disconnect` in Telegram and tap confirm.
+- **Checkout review (dry-run):** Full verified bill, **Budget Cap** check, and confirm/`Cancel` buttons — live ordering remains locked (`LIVE_CHECKOUT_ENABLED=false`).
+- **Support & disconnect:** Honest handoff to the Swiggy app for refunds/cancellations; `/disconnect` with confirm/`Cancel`.
 
 ## Performance
 
@@ -59,8 +59,8 @@
 
 | Check | Score | Write leaks | Errors | Notes |
 | --- | --- | --- | --- | --- |
-| Full local suite (`pytest` + `ruff`) | `338 passed` | — | `0` | Ruff clean; disposable local PG |
-| Live Groq eval (29-case) | `29/29 (100%)` | `0` | `0` | `privacy_ok=True` |
+| Full local suite (`pytest` + `ruff`) | `345 passed` | — | `0` | Ruff clean; disposable local PG |
+| Live Groq eval (36-case) | `35/36 (97.2%)` | `0` | `0` | `privacy_ok=True` |
 | Live Groq eval (20-msg latency) | `19/20` | `0` | `0` | Shortcut `0 ms` · Groq `654 ms` `p50` |
 
 Full run-by-run log: [docs/test-log.md](docs/test-log.md).
@@ -73,6 +73,6 @@ Full run-by-run log: [docs/test-log.md](docs/test-log.md).
 
 ## Roadmap
 
-Phases 1–6 are done (single-user pilot). Phases 7–8 (locked checkout, qualification) are tracked in [BUILD-TICKETS.md](BUILD-TICKETS.md).
+All 8 phases are complete for the single-user pilot in safe mode (`LIVE_CHECKOUT_ENABLED=false`), tracked in [BUILD-TICKETS.md](BUILD-TICKETS.md).
 
 Built by [Karan Wakhare](https://github.com/kwakhare5).

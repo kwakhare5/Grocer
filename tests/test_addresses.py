@@ -151,14 +151,15 @@ def test_list_and_select_active_address_reused_for_search_and_add_but_not_remove
     assert '9123456789' not in body['text']
     rows = body['reply_markup']['inline_keyboard']
     assert len(rows) == 2
-    assert rows[1][0]['text'].startswith('Office:')
+    assert rows[1][0]['text'] == '2. Office'
+    assert 'Office:' in body['text']
     assert rows[1][0]['callback_data'].startswith('sa_')
     office_key = rows[1][0]['callback_data']
     home_key = rows[0][0]['callback_data']
 
     tap = post_callback(client, office_key, update_id=6002, callback_id='cb-addr').json()
     assert '45 Tech Park' in tap['text']
-    assert 'not changed' in tap['text'].lower()
+    assert 'switch anytime' in tap['text'].lower()
 
     # Replaying sibling button from the same group fails cleanly.
     replay = post_callback(client, home_key, update_id=6003, callback_id='cb-addr2').json()

@@ -116,7 +116,7 @@ def test_search_intent_returns_grounded_reply_with_normalized_query(local_test_d
     (
         'checkout now',
         {'intent': 'write_blocked', 'query': None, 'quantity': None, 'prompt': None, 'items': None},
-        'not enabled here',
+        'blocked here',
     ),
     (
         'show my go-to items',
@@ -126,7 +126,7 @@ def test_search_intent_returns_grounded_reply_with_normalized_query(local_test_d
     (
         'hi',
         {'intent': 'chat_help', 'query': None, 'quantity': None, 'prompt': None, 'items': None},
-        'clear your cart',
+        'quick button below',
     ),
 ])
 def test_non_search_intents_never_call_swiggy(local_test_dsn, monkeypatch, text, model_obj, expected_substring):

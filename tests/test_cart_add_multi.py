@@ -186,11 +186,12 @@ def test_multi_add_partial_result_adds_clear_item_shows_buttons_and_notes_missin
     assert 'To Pay: ₹68' in body['text']
     rows = body['reply_markup']['inline_keyboard']
     assert len(rows) == 2
+    assert [row[0]['text'] for row in rows] == ['1. Modern Bread · ₹45', '2. Harvest Bread · ₹55']
+    assert '1. Modern Bread (400 g) — ₹45' in body['text']
     for row in rows:
         btn = row[0]
         assert btn['callback_data'].startswith('ca_')
         assert len(btn['callback_data'].encode('utf-8')) <= 64
-        assert btn['text'].startswith('bread:')
 
     update_calls = [args for name, args in calls if name == 'update_cart']
     assert len(update_calls) == 1

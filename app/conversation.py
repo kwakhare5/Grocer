@@ -96,6 +96,7 @@ _SYSTEM_PROMPT = (
     'Never treat bare product names without an add verb (e.g. "milk and bread") as cart_add. '
     'For one item (e.g. "add milk", "add 2 Amul Taaza 1L", "doodh cart me daalo"): '
     'set query to the normalized product name, quantity to the integer count or null, prompt to null, items to null. '
+    'Never infer quantity from pack sizes or titles (e.g. "500ml", "1L", "pack of 4", "6 eggs") — leave quantity as null unless the user explicitly asks to add multiple units. '
     'For 2 or 3 items (e.g. "add milk and bread", "add 2 milk and 1 brown bread"): '
     'set query, quantity, prompt to null, and items to a list of {query, quantity} objects.\n'
     '- "cart_remove": explicit request to remove 1 to 3 items from the cart. '
@@ -239,6 +240,9 @@ _SHORTCUT_INTENTS = {
     'hello': 'chat_help',
     'hey': 'chat_help',
     'help': 'chat_help',
+    'menu': 'chat_help',
+    'start': 'chat_help',
+    'checkout': 'checkout_request',
     'what can you do': 'chat_help',
     'cart': 'cart_lookup',
     'my cart': 'cart_lookup',

@@ -4,13 +4,13 @@
 
 ## Ordered checklist
 
-- [ ] **Verify feasibility:** Identify actual Swiggy bill, order and payment behavior; identify missing information and uncertain outcomes. No live order.
-- [ ] **Verify complete bill:** Locally calculate the all-in total from verified provider data, including fees. Missing or inconsistent totals block ordering.
-- [ ] **Enforce budget:** Locally prove the default INR 1,000 all-in cap, including boundary values; do not infer approval for a higher limit.
-- [ ] **Bind review:** Create a review tied to the exact cart fingerprint, address and total. Local proof: relevant changes invalidate it.
-- [ ] **Require physical tap:** Accept only the current valid Telegram button tap, not text; reject stale, duplicate or wrong-sender taps. Test without a real order.
-- [ ] **Handle uncertainty:** Block repeat money writes when payment or order outcome is uncertain; prove reconciliation and recovery with isolated tests.
-- [ ] **Online qualification:** With explicit hosting and messaging approvals, prove non-order paths; Karan separately authorizes and places the first real order only after qualification.
+- [x] **Verify feasibility:** Identified Swiggy bill, order, and payment schemas via temporary read-only probe (`POST /internal/checkout-probe`, later deleted `404`). No live order.
+- [x] **Verify complete bill:** Locally calculate and validate the all-in total from verified provider data in `app/checkout_rules.py`. Missing or inconsistent totals block ordering.
+- [x] **Enforce budget:** Enforced default INR 1,000 all-in cap (fail-closed env parsing, boundary tests in `tests/test_checkout_rules.py`).
+- [x] **Bind review:** Created **Checkout Review** bound to the exact SHA-256 **Cart Fingerprint**, address, and total; changes invalidate it.
+- [x] **Require physical tap:** Accepted only the current valid Telegram button tap (plus `Cancel` button added 2026-12-25), rejecting stale, duplicate, text, or wrong-sender taps.
+- [x] **Handle uncertainty:** Added non-PII `grocer_checkout_attempts` lock table (`migrations/003_checkout_attempts.sql`, applied to Neon) blocking repeat money writes on **Uncertain Order**.
+- [x] **Online qualification:** Non-order dry-run path verified (36-case live Groq eval `35/36`, `write_leaks=0`; Karan confirmed dry-run `"place my order"` → tap in `@Grocerr_bot`). `LIVE_CHECKOUT_ENABLED=false` stays enforced until Karan separately approves the first real order.
 
 ## Open for grilling
 

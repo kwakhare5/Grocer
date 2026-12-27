@@ -1,34 +1,31 @@
-# Grocer Operations Runbook (Single-User Pilot)
+# Grocer operations guide
 
-Last updated: 2026-12-25. Keep `LIVE_CHECKOUT_ENABLED=false` until you separately approve enabling live orders. Never put secrets, tokens, or personal data in this file.
+Last updated: 2026-12-25. Keep `LIVE_CHECKOUT_ENABLED=false` until you separately approve real orders. Never put secrets, tokens, or personal data in this file.
 
 ## Services
 
-- **Website (Vercel):** `https://grocerr.vercel.app/` (`?state=` redirects to Render `/oauth/callback`; `/privacy` and `/terms` rewrite to static HTML)
-- **Backend (Render, free plan, single process):** `grocer-backend` (`srv-dagm3fijnfac73e5iod0`), `https://grocer-backend-qwk4.onrender.com`
-  - Required safety flags: `--no-access-log`, `GROCER_SINGLE_PROCESS=1`, `WEB_CONCURRENCY=1`, `LIVE_CHECKOUT_ENABLED=false`
-- **Database (Neon, free plan):** `Grocer` (`plain-hall-05940457`)
-  - Active tables: `grocer_confirmed_connections`, `grocer_telegram_inbox`, `grocer_checkout_attempts`
-  - Legacy table (untouched): `pending_credentials`
-- **Telegram bot:** `@Grocerr_bot` (webhook -> `https://grocer-backend-qwk4.onrender.com/telegram/webhook`)
-- **Swiggy OAuth:** client `swiggy-mcp`, registered callback `https://grocerr.vercel.app/`
+- **Website on Vercel.** `https://grocerr.vercel.app/`. Any `?state=` link redirects to Render `/oauth/callback`. `/privacy` and `/terms` serve static HTML pages.
+- **Backend on Render (free plan, single process).** `grocer-backend` (`srv-dagm3fijnfac73e5iod0`) at `https://grocer-backend-qwk4.onrender.com`. Required flags: `--no-access-log`, `GROCER_SINGLE_PROCESS=1`, `WEB_CONCURRENCY=1`, and `LIVE_CHECKOUT_ENABLED=false`.
+- **Database on Neon (free plan).** `Grocer` (`plain-hall-05940457`). Active tables are `grocer_confirmed_connections`, `grocer_telegram_inbox`, and `grocer_checkout_attempts`. Legacy untouched table is `pending_credentials`.
+- **Telegram bot.** `@Grocerr_bot`, sending updates to `https://grocer-backend-qwk4.onrender.com/telegram/webhook`.
+- **Swiggy sign-in.** Client `swiggy-mcp`, registered callback URL `https://grocerr.vercel.app/`.
 
-## 1. Stop / Disconnect immediately
+## 1. Stop or disconnect
 
-- **Unlink Swiggy (normal):** Send `/disconnect` to `@Grocerr_bot` and tap **Disconnect**. This deletes the row in `grocer_confirmed_connections` and clears in-memory state.
-- **Stop orders (already locked):** `app/production.py` forces `LIVE_CHECKOUT_ENABLED=false` at startup and refuses to boot if set to anything else.
-- **Emergency stop (bot unresponsive):** In the Render dashboard for `grocer-backend`, suspend the service or set `GROCER_HOSTED_ENABLED=0` and redeploy. To revoke OAuth access directly, disconnect from the Swiggy app / account settings if available.
+- **Normal unlink.** Send `/disconnect` to `@Grocerr_bot` and tap **Disconnect**. This deletes the row in `grocer_confirmed_connections` and clears in-memory state.
+- **Orders locked.** `app/production.py` requires `LIVE_CHECKOUT_ENABLED=false` at startup and refuses to run if changed.
+- **Emergency stop.** In the Render dashboard for `grocer-backend`, suspend the service or set `GROCER_HOSTED_ENABLED=0` and redeploy. To revoke access directly, disconnect from the Swiggy app if available.
 
-## 2. Deploy & Rollback
+## 2. Deploy and rollback
 
-- **Vercel (website):** Pushes to `main` deploy automatically. Check `/`, `/privacy`, `/terms`, and `/?state=test` (expect `307` to Render `/oauth/callback`).
-- **Render (backend):** Auto-deploy hook did not fire during Phase 6 (`STATUS.md`); deploy manually via the Render dashboard ("Manual Deploy" -> Deploy latest commit) or Render CLI/API.
-- **Rollback:** Deploy the previous known-good commit on Render (`9021fe4` for Phase 7 backend, or `67e8355` for Phase 6). No database rollback is needed because `migrations/001`, `002`, and `003` are additive.
-- **Cold starts:** Render free tier sleeps after 15 minutes idle. The first Telegram message or HTTP call wakes it in ~30–60 seconds; in-memory prompts and **Active Address** reset on sleep/restart.
+- **Vercel.** Pushes to `main` deploy automatically. Check `/`, `/privacy`, `/terms`, and `/?state=test` (expect HTTP `307` to Render `/oauth/callback`).
+- **Render.** Auto-deploy did not run in Phase 6 (`STATUS.md`). Deploy manually in the Render dashboard ("Manual Deploy", latest commit) or with the Render CLI or API.
+- **Rollback.** Deploy `9021fe4` (Phase 7 backend) or `67e8355` (Phase 6). No database rollback is needed because `migrations/001`, `002`, and `003` only add tables.
+- **Sleep and wake-up.** Render's free plan sleeps after 15 minutes idle. The first message wakes it in about 30 to 60 seconds. In-memory prompts and the selected address reset on sleep or restart.
 
-## 3. Data & Cleanup Checks (Read-Only)
+## 3. Data and cleanup checks
 
-Run these in the Neon SQL Editor (`Grocer`) when checking health:
+Run these read-only queries in the Neon SQL Editor (`Grocer`) to check table counts:
 
 ```sql
 SELECT count(*) AS connections FROM grocer_confirmed_connections;
@@ -37,18 +34,18 @@ SELECT count(*) AS inbox_older_24h FROM grocer_telegram_inbox WHERE created_at <
 SELECT status, count(*) FROM grocer_checkout_attempts GROUP BY status;
 ```
 
-- **Idle cleanup limit:** Addresses and order snapshots are never stored in Neon (memory-only, gone in ≤ 10 min or on restart). Numeric Telegram update IDs (`grocer_telegram_inbox`) and terminal checkout attempt rows (`grocer_checkout_attempts`) purge automatically on server startup/wake-up and at most once per hour when a new message arrives.
+- **Idle cleanup.** Addresses and order details are never stored in Neon. They live in memory only and disappear within 10 minutes or on restart. Old Telegram update IDs (`grocer_telegram_inbox`) and finished checkout attempt rows (`grocer_checkout_attempts`) are deleted automatically on startup and at most once per hour when a new message arrives.
 
-## 4. Keys & Secret Hygiene
+## 4. Keys and secrets
 
-Previously flagged keys (`docs/data-inventory.md`): `GROQ_API_KEY`, `GROCER_WEBHOOK_SECRET`, Render API key, `GROCER_TELEGRAM_TOKEN`.
-- Pilot decision (2026-12-25): Kept for Karan's single-user pilot; no unapproved changes or sharing.
-- **Rotate on provider dashboards** if any key is ever suspected exposed, or before inviting other users / turning on multi-user access.
+Previously flagged keys in `docs/data-inventory.md`: `GROQ_API_KEY`, `GROCER_WEBHOOK_SECRET`, Render API key, and `GROCER_TELEGRAM_TOKEN`.
+- On 2026-12-25, Karan kept these keys for his single-user pilot.
+- Rotate them on the provider dashboards if a key may have leaked, or before inviting other users.
 
-## 5. Known Pilot Limits
+## 5. Known pilot limits
 
-- Single Telegram owner only (no account separation or invitations).
-- Real Swiggy past-order and tracking reply shapes (`get_orders`, `get_delivery_status`) have not yet been observed live (`get_orders` returned `0` orders during the Phase 5 probe).
-- Swiggy MCP does not provide refunds, order cancellation, support chat, or address editing — Grocer hands those off honestly to the Swiggy app.
-- Groq free tier (`openai/gpt-oss-120b`) caps daily requests (`100 RPD` observed on 2026-12-24). Live eval (`scripts/eval_groq.py`) must stay paced `>= 12s` apart.
-- Webhook processing is at-most-once (`grocer_telegram_inbox`), not a durable queue; a crash mid-reply can drop one reply rather than double-acting.
+- One Telegram user only. There is no account separation or invite flow yet.
+- Real Swiggy past-order and tracking replies (`get_orders` and `get_delivery_status`) have not been seen live yet. `get_orders` returned `0` orders during the Phase 5 check.
+- Swiggy MCP does not support refunds, cancellations, support chat, or address editing. Grocer directs users to the Swiggy app for those.
+- Groq free tier (`openai/gpt-oss-120b`) limits daily requests (`100` per day seen on 2026-12-24). Keep live test runs (`scripts/eval_groq.py`) at least 12 seconds apart.
+- Webhook updates are handled at most once (`grocer_telegram_inbox`), not queued. A crash mid-reply can drop one reply instead of acting twice.

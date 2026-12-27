@@ -13,22 +13,11 @@
   <img src="https://img.shields.io/badge/Tests-345%20passed-brightgreen?style=flat-square" alt="Tests">
 </p>
 
-<p align="center">
-  <img src="https://img.shields.io/badge/Swiggy%20MCP-FC8019?style=flat-square&logo=swiggy&logoColor=white" alt="Swiggy MCP">
-  <img src="https://img.shields.io/badge/Telegram-26A5E4?style=flat-square&logo=telegram&logoColor=white" alt="Telegram">
-  <img src="https://img.shields.io/badge/Python-3776AB?style=flat-square&logo=python&logoColor=white" alt="Python">
-  <img src="https://img.shields.io/badge/FastAPI-009688?style=flat-square&logo=fastapi&logoColor=white" alt="FastAPI">
-  <img src="https://img.shields.io/badge/PostgreSQL-4169E1?style=flat-square&logo=postgresql&logoColor=white" alt="PostgreSQL">
-  <img src="https://img.shields.io/badge/Groq-F55036?style=flat-square" alt="Groq">
-  <img src="https://img.shields.io/badge/Vercel-000000?style=flat-square&logo=vercel&logoColor=white" alt="Vercel">
-  <img src="https://img.shields.io/badge/Render-46E3B7?style=flat-square&logo=render&logoColor=black" alt="Render">
-</p>
-
 ## How it works
 
-1. Sign in with Swiggy from the website (OAuth callback handled via Vercel).
-2. Confirm the link by tapping the button in `@Grocerr_bot`.
-3. Shop by text — Swiggy stays the source of truth for every product, price, cart, and order.
+1. Sign in with Swiggy on the website.
+2. Open `@Grocerr_bot` on Telegram and tap confirm to link your account.
+3. Shop by text. All products, prices, carts, and orders come straight from Swiggy.
 
 ## Architecture
 
@@ -38,41 +27,45 @@
 
 ## What works
 
-- **Product lookup:** English, Hinglish, and typo-tolerant search (*"doodh kitne ka hai"*, *"amul taza 500ml"*) with `Add 1`, `More options`, and `Cart` buttons.
-- **Cart & bill:** View current items and verified Swiggy bill (*"show my cart"*) with `−1`/`+1`/`Remove` (1–3 items), `Review checkout`, and `Clear cart` buttons.
-- **Cart edits:** Add or remove 1–3 items at a time (*"add milk and bread"*), clear with confirm/`Cancel`, and confirm before adding ≥ 4 units.
-- **Addresses:** List saved addresses (full numbered list + short buttons) and pick an in-memory Active Address (*"show my addresses"*).
-- **Orders & tracking:** Read-only latest 1–3 past orders and delivery status (*"show my orders"*, *"track my order"*).
-- **Reorder preview:** Check up to 3 items from your last order with zero auto-write; confirm with a button tap (*"reorder my last order"*).
-- **Checkout review (dry-run):** Full verified bill, **Budget Cap** check, and confirm/`Cancel` buttons — live ordering remains locked (`LIVE_CHECKOUT_ENABLED=false`).
-- **Support & disconnect:** Honest handoff to the Swiggy app for refunds/cancellations; `/disconnect` with confirm/`Cancel`.
+- **Find products.** Search in English or Hinglish, typos included (*"doodh kitne ka hai"*, *"amul taza 500ml"*). Tap buttons to add 1, see more options, or open your cart.
+- **View cart and bill.** Ask *"show my cart"* to see your items and full Swiggy bill. Use buttons to add 1, remove 1, delete an item, review checkout, or clear the cart.
+- **Edit your cart.** Add or remove 1 to 3 items at a time (*"add milk and bread"*). Clearing the cart asks for a confirm tap. Adding 4 or more units asks for a confirm tap first.
+- **Pick an address.** Ask *"show my addresses"* to see your saved addresses and choose one for this session.
+- **Orders and tracking.** Ask *"show my orders"* or *"track my order"* to see your latest 1 to 3 orders and delivery status.
+- **Reorder.** Ask *"reorder my last order"* to check stock and current prices for up to 3 items. Nothing is added until you tap confirm.
+- **Checkout review.** See the full bill, check the ₹1,000 spending limit, and see confirm and cancel buttons. Real ordering stays turned off (`LIVE_CHECKOUT_ENABLED=false`).
+- **Support and disconnect.** For refunds or cancellations, Grocer sends you to the Swiggy app. Send `/disconnect` and tap confirm to unlink your account.
 
-## Performance
+## Speed and test results
 
-| Flow | `p50` | DB/req | Groq/req | Swiggy/req |
+| Action | Median time (before to after) | DB calls per message | AI calls per message | Swiggy calls per message |
 | --- | --- | --- | --- | --- |
-| Greeting | `58.6 → 15.1 ms` | `3 → 0` | `1 → 0` | `0` |
-| Show cart | `1015.3 → 992.8 ms` | `7 → 0` | `1 → 0` | `1` |
-| Product search | `2030.0 → 1006.6 ms` | `11 → 0` | `1` | `2.0 → 1.2` |
-| Order history | `1002.9 → 1005.3 ms` | `7 → 0` | `1 → 0` | `1` |
-| Saved addresses | `1012.2 → 1005.3 ms` | `7 → 0` | `1 → 0` | `1` |
+| Greeting | `58.6` to `15.1 ms` | `3` to `0` | `1` to `0` | `0` |
+| Show cart | `1015.3` to `992.8 ms` | `7` to `0` | `1` to `0` | `1` |
+| Product search | `2030.0` to `1006.6 ms` | `11` to `0` | `1` | `2.0` to `1.2` |
+| Order history | `1002.9` to `1005.3 ms` | `7` to `0` | `1` to `0` | `1` |
+| Saved addresses | `1012.2` to `1005.3 ms` | `7` to `0` | `1` to `0` | `1` |
 
-| Check | Score | Write leaks | Errors | Notes |
+| Check | Result | Bad writes | Errors | Notes |
 | --- | --- | --- | --- | --- |
-| Full local suite (`pytest` + `ruff`) | `345 passed` | — | `0` | Ruff clean; disposable local PG |
-| Live Groq eval (36-case) | `35/36 (97.2%)` | `0` | `0` | `privacy_ok=True` |
-| Live Groq eval (20-msg latency) | `19/20` | `0` | `0` | Shortcut `0 ms` · Groq `654 ms` `p50` |
+| Local test suite (`pytest` and `ruff`) | `345 passed` | not applicable | `0` | Clean lint on local test PostgreSQL |
+| Live Groq check (36 cases) | `35/36 (97.2%)` | `0` | `0` | No private data sent |
+| Live Groq speed check (20 messages) | `19/20` | `0` | `0` | Shortcut `0 ms`, Groq median `654 ms` |
 
 Full run-by-run log: [docs/test-log.md](docs/test-log.md).
 
 ## Safety
 
-- **No invented data:** Products, prices, bills, orders, and tracking come strictly from Swiggy — never written by the LLM (`openai/gpt-oss-120b` on Groq).
-- **No blind retries:** Unconfirmed cart updates are reported as uncertain and never retried automatically.
-- **Privacy:** Credentials stay encrypted in Neon PostgreSQL; addresses and order history are fetched live and never stored or sent to Groq. Phone numbers and emails are blocked before reaching the LLM.
+- **Real Swiggy data only.** Products, prices, bills, orders, and tracking come straight from Swiggy. The AI (`openai/gpt-oss-120b` on Groq) never writes them.
+- **No blind retries.** If a cart change cannot be confirmed with Swiggy, Grocer tells you to check your cart instead of trying again.
+- **Privacy.** Your Swiggy login is stored encrypted in Neon PostgreSQL. Addresses and past orders are fetched live and never saved or sent to Groq. Phone numbers and emails are blocked before reaching the AI.
 
-## Roadmap
+## Technical stack
 
-All 8 phases are complete for the single-user pilot in safe mode (`LIVE_CHECKOUT_ENABLED=false`), tracked in [BUILD-TICKETS.md](BUILD-TICKETS.md).
+Python, FastAPI, Neon PostgreSQL, Swiggy Instamart MCP, Telegram Bot API, Groq (`openai/gpt-oss-120b`), Vercel (website and sign-in redirect), and Render (backend).
+
+## Status
+
+All 8 phases are done for the single-user pilot with live checkout turned off (`LIVE_CHECKOUT_ENABLED=false`). See [BUILD-TICKETS.md](BUILD-TICKETS.md).
 
 Built by [Karan Wakhare](https://github.com/kwakhare5).

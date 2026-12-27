@@ -1,37 +1,37 @@
-# Grocer Data Inventory
+# Grocer data inventory
 
-Last updated: 2026-12-25 (Phase 8 qualification, single-user pilot). No secret values, tokens, or personal data are stored in this document.
+Last updated: 2026-12-25 (single-user pilot). Never store secret values, tokens, or personal data in this file.
 
-## Database Tables (PostgreSQL / Neon)
+## Database tables (PostgreSQL on Neon)
 
-| Table | Fields | Personal Data / Secrets | Purpose | Retention | Deletion Trigger | Status |
+| Table | Fields | Personal data or secrets | Why it exists | Kept for | How it is deleted | Status |
 | --- | --- | --- | --- | --- | --- | --- |
-| `grocer_confirmed_connections` | `telegram_user_id`, `encrypted_payload` (Fernet-encrypted JSON: `user_id`, `access_token`, `refresh_token`, `expires_at`, `refresh_uncertain`) | Yes — Telegram user ID and encrypted Swiggy OAuth tokens | Keep the owner's **Confirmed Connection** active across restarts | Until disconnect or reconnect overwrite | Confirmed `/disconnect` (`delete_if_current`) or reconnect overwrite | Live |
-| `grocer_telegram_inbox` | `update_id`, `state` (`claimed` / `sending` / `sent`), `created_at` | No message text, names, addresses, or phone numbers (numeric Telegram update ID only) | Prevent duplicate handling of retried Telegram webhook updates | 24 hours | Automatic best-effort purge on startup and throttled on claim (once/hour) | Live |
-| `grocer_checkout_attempts` | `attempt_id`, `telegram_user_id`, `cart_fingerprint`, `amount_paise`, `status`, `swiggy_order_id`, `paas_id`, `created_at`, `updated_at` | Telegram user ID and opaque order/payment IDs only (no items, addresses, names, or phone numbers) | Enforce one active (`dispatched`/`uncertain`) checkout attempt per user and support recovery | 24 hours for terminal rows (`confirmed`/`failed`) | Automatic best-effort purge on startup and throttled hourly | Live |
-| `pending_credentials` | Legacy table from pre-fresh implementation | Legacy — not read or written by the current app | Historical table retained per project rules | Untouched | Requires separate approval before any inspection, cleanup, or drop | Untouched legacy |
+| `grocer_confirmed_connections` | `telegram_user_id`, `encrypted_payload` (encrypted JSON: `user_id`, `access_token`, `refresh_token`, `expires_at`, `refresh_uncertain`) | Yes. Telegram user ID and encrypted Swiggy tokens. | Keeps the owner's confirmed Swiggy login across restarts. | Until disconnect or reconnect | Confirmed `/disconnect` (`delete_if_current`) or reconnect overwrite | Live |
+| `grocer_telegram_inbox` | `update_id`, `state` (`claimed`, `sending`, `sent`), `created_at` | Numeric Telegram update ID only. No messages, names, addresses, or phone numbers. | Stops duplicate handling when Telegram retries an update. | 24 hours | Automatic cleanup on startup and once per hour on new messages | Live |
+| `grocer_checkout_attempts` | `attempt_id`, `telegram_user_id`, `cart_fingerprint`, `amount_paise`, `status`, `swiggy_order_id`, `paas_id`, `created_at`, `updated_at` | Telegram user ID and Swiggy order or payment IDs only. No items, addresses, names, or phone numbers. | Allows only one active (`dispatched` or `uncertain`) checkout attempt per user and helps recovery. | 24 hours for finished rows (`confirmed` or `failed`) | Automatic cleanup on startup and once per hour | Live |
+| `pending_credentials` | Old table from before the fresh build | Old table not used by the current app. | Kept for history per project rules. | Untouched | Needs separate approval before reading, cleaning, or dropping | Untouched |
 
-## In-Memory Stores (Single Server Process)
+## In-memory data (single server process)
 
-All in-memory data is lost immediately on server restart and never persisted to PostgreSQL or sent to the language model.
+All in-memory data is lost right away on server restart. It is never saved to PostgreSQL or sent to the AI.
 
-| Store | Contents | Personal Data / Secrets | Purpose | Retention | Deletion Trigger | Status |
+| Store | Contents | Personal data or secrets | Why it exists | Kept for | How it is deleted | Status |
 | --- | --- | --- | --- | --- | --- | --- |
-| `PendingConnections` | `reference`, `access_token`, `refresh_token`, `expires_at`, button token, sequence | Yes — Swiggy OAuth tokens | Hold a **Pending Connection** until the Telegram confirmation button tap | Up to 10 minutes | Button confirmation, 10-min daemon timer, or restart | Live |
-| `SignInAttempts` | `state`, PKCE `verifier`, browser binding token | OAuth state/verifier | Bind the browser that started Swiggy sign-in to its callback | Up to 10 minutes | Callback consumption, 10-min daemon timer, or restart | Live (local verified) |
-| `DisconnectRequests` | `token`, encrypted connection snapshot, `update_id` | Encrypted blob snapshot only | Bind the `/disconnect` confirmation button to the current connection | Up to 10 minutes | Button tap, replacement request, 10-min daemon timer, or restart | Live |
-| `Shopping._active_address_id` | Selected Swiggy address ID string | Address identifier only (no address line or phone) | Track the in-memory **Active Address** across routine token refreshes | Current process session | Confirmed `/disconnect`, reconnect, or restart | Live |
-| `Shopping._choices` | `a_` keys mapped to query, address ID, snapshot, expiry | Address ID and query (no phone/address line) | Hold address-selection buttons for product lookup | Up to 10 minutes | Button tap, new prompt, 10-min daemon timer, confirmed `/disconnect`, reconnect, or restart | Live (local verified) |
-| `Shopping._cart_choices` | `ca_`/`cr_`/`cc_`/`sa_`/`to_`/`ro_` payloads, group IDs, expiry | Transient product/address/order IDs and candidates | Hold inline confirmation buttons for cart, address, tracking, and reorder prompts | Up to 10 minutes | Button tap, per-group 10-min daemon timer, confirmed `/disconnect`, reconnect, or restart | Live (local verified) |
-| `InstamartClient` `_SESSION_CACHE` | `(token_sha256, protocol, tool_names)` | SHA-256 hash only (no raw token) | Reuse MCP initialization across calls for the active token | Current token lifetime | 401/403, token change, confirmed `/disconnect`, reconnect, or restart | Live (local verified) |
+| `PendingConnections` | `reference`, `access_token`, `refresh_token`, `expires_at`, button token, sequence | Yes. Swiggy tokens. | Holds a pending sign-in until the Telegram confirm tap. | Up to 10 minutes | Confirm tap, 10-minute timer, or restart | Live |
+| `SignInAttempts` | `state`, PKCE `verifier`, browser binding token | OAuth state and verifier | Links the browser that started sign-in to its callback. | Up to 10 minutes | Callback use, 10-minute timer, or restart | Live (local tested) |
+| `DisconnectRequests` | `token`, encrypted login copy, `update_id` | Encrypted login copy only | Links the `/disconnect` confirm button to the current login. | Up to 10 minutes | Button tap, new request, 10-minute timer, or restart | Live |
+| `Shopping._active_address_id` | Selected Swiggy address ID | Address ID only (no street address or phone) | Keeps the selected address across token refreshes. | Current process run | Confirmed `/disconnect`, reconnect, or restart | Live |
+| `Shopping._choices` | `a_` keys mapped to search text, address ID, login copy, expiry | Address ID and search text | Holds address choice buttons for product lookup. | Up to 10 minutes | Button tap, new prompt, 10-minute timer, `/disconnect`, reconnect, or restart | Live (local tested) |
+| `Shopping._cart_choices` | `ca_`, `cr_`, `cc_`, `sa_`, `to_`, `ro_` data, group IDs, expiry | Short-lived product, address, or order IDs | Holds confirm buttons for cart, address, tracking, and reorder prompts. | Up to 10 minutes | Button tap, 10-minute timer, `/disconnect`, reconnect, or restart | Live (local tested) |
+| `InstamartClient` `_SESSION_CACHE` | `(token_sha256, protocol, tool_names)` | SHA-256 hash only (no raw token) | Reuses Swiggy MCP setup for the current token. | Current token lifetime | 401 or 403 error, token change, `/disconnect`, reconnect, or restart | Live (local tested) |
 
-## Known Idle-Cleanup Limitation
+## Idle cleanup limit
 
-- Delivery addresses and order snapshots are **never stored in PostgreSQL**; they stay only in process memory and vanish within 10 minutes or on restart even when no new messages arrive.
-- Numeric Telegram update IDs in `grocer_telegram_inbox` contain no personal data. Without a separate external scheduler, rows older than 24 hours are purged at the next server wake-up/restart or incoming update (Ticket 02). Add a scheduled job only if multi-user support or persisted snapshots are introduced later.
+- Delivery addresses and past order data are never saved to PostgreSQL. They stay in memory only and disappear within 10 minutes or on restart even when no new messages arrive.
+- Numeric Telegram update IDs in `grocer_telegram_inbox` hold no personal data. Without a separate scheduler, rows older than 24 hours are deleted when the server next wakes up, restarts, or gets a message. Add a scheduled job only if multi-user support or saved copies are added later.
 
-## Credential Decision (Single-User Pilot)
+## Key decision (single-user pilot)
 
-Previously shared credentials flagged before Phase 7: `GROQ_API_KEY`, `GROCER_WEBHOOK_SECRET`, Render API key, `GROCER_TELEGRAM_TOKEN`.
+Previously flagged keys: `GROQ_API_KEY`, `GROCER_WEBHOOK_SECRET`, Render API key, and `GROCER_TELEGRAM_TOKEN`.
 
-- **2026-12-25 decision:** Karan confirmed these 4 keys stay in place for his single-user pilot (used only with his approval). Rotate them on provider dashboards if exposure is ever suspected or before opening access to other users. `LIVE_CHECKOUT_ENABLED` remains `false`.
+- On 2026-12-25, Karan kept these 4 keys for his single-user pilot. Rotate them on provider dashboards if a leak is suspected or before adding other users. `LIVE_CHECKOUT_ENABLED` stays `false`.

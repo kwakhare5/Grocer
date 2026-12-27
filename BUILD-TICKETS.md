@@ -1,36 +1,34 @@
-﻿# Grocer build tickets
+﻿# Grocer build plan
 
-Follow these in order, one small ticket at a time. The first goal is one real working journey for Karan, not the complete product. `SPEC.md` defines the agreed goal and safeguards.
+Follow these steps in order, one small step at a time. The first goal is one working path for Karan, not the full product. `SPEC.md` holds the goal and safety rules.
 
-Implementation documents are in `phases/`. Phase 1 captures the agreed flow; later phase documents are planning outlines, not approved detailed designs. Grill each later phase before implementation. Prove small modules locally, then take useful end-to-end slices online with separate approval.
+Detailed notes live in `phases/`. Phase 1 covers the agreed flow. Later phase files started as outlines and were reviewed before building. Prove small parts locally first, then run real checks online with separate approval.
 
 ## Phase order
 
-Follow the linked checklists; later phases are drafts until grilled and approved.
-
-- [x] [Phase 1: First journey](phases/01-first-journey.md)
+- [x] [Phase 1: First working path](phases/01-first-journey.md)
 - [x] [Phase 2: Natural conversation](phases/02-natural-conversation.md)
 - [x] [Phase 3: Cart and bill](phases/03-cart-and-bill.md)
 - [x] [Phase 4: Cart changes](phases/04-cart-changes.md)
 - [x] [Phase 5: More shopping](phases/05-more-shopping.md)
 - [x] [Phase 6: Privacy and data cleanup](phases/06-privacy-and-more-users.md)
 - [x] [Phase 7: Checkout](phases/07-checkout.md)
-- [x] [Phase 8: Qualification](phases/08-qualification.md)
+- [x] [Phase 8: Final checks](phases/08-qualification.md)
 
-## First journey: connect and find a product
+## First working path: connect and find a product
 
-1. **Check provider prerequisites.** Identify the registered Swiggy callback, database and Telegram setup needed for the fresh first journey. Verify facts before relying on them; do not change hosted services or reuse the existing implementation.
-2. **Connect Swiggy.** Build the simplest website sign-in and Telegram handoff on a phone or laptop. Verify the registered callback and test success, failure, expiry and replay. Store credentials securely.
-3. **Confirm the Telegram owner.** Verify incoming events and link the pending Swiggy connection only after the sender's current button tap. Test wrong sender, expiry, replay and failed reconnect. Obtain authorization before a real Telegram send.
-4. **Find one product.** Accept a simple request, use the default or only saved address, and read Swiggy for one available product with its pack and price. Ask if the address is ambiguous; report failures honestly. No AI, cart or account writes are required.
-5. **Prove the journey.** With the necessary separate hosting and messaging approvals, demonstrate sign-in through a real Telegram product reply with Karan. Record real results separately from isolated synthetic tests, and provide a pilot disconnect procedure.
+1. **Check setup.** Confirm the Swiggy callback URL, database, and Telegram setup needed for the first path. Check facts before relying on them. Do not change hosted services or reuse the old app.
+2. **Connect Swiggy.** Build a simple website sign-in and Telegram link flow for phone or laptop. Check the callback URL and test success, failure, expiry, and replay. Save logins encrypted.
+3. **Confirm the Telegram owner.** Check incoming events and link the pending Swiggy login only after the sender taps confirm. Test wrong sender, expiry, replay, and failed reconnect. Get approval before sending a real Telegram message.
+4. **Find one product.** Take a simple request, use the default or only saved address, and read Swiggy for one available product with its pack size and price. Ask if the address is unclear. Report errors plainly. No AI, cart, or account edits needed yet.
+5. **Prove it works.** With separate hosting and messaging approval, show sign-in through a real Telegram product reply with Karan. Keep real results separate from local test results, and document how to disconnect.
 
-## Later
+## Later steps
 
-6. **Natural conversation:** Add Groq interpretation of everyday requests; Python validates and controls actions.
-7. **Cart and bill:** Show the real cart and verified bill details; identify missing totals.
-8. **Cart changes:** Add clearly requested products and quantities, then remove and clear, one step at a time. Show the updated cart; obtain approval for the first real account write.
-9. **More shopping:** Support multiple items, addresses, order history, tracking, reorders and support as useful and supported.
-10. **More users and privacy:** Prove account separation, disconnect, deletion and temporary-data cleanup before inviting others.
-11. **Checkout:** Test complete bills, the exact confirmation tap, the ₹1,000 all-in default limit and uncertain-payment recovery. Keep live checkout disabled; Karan separately authorizes and places the first real order.
-12. **Qualification:** Verify complete journeys, privacy and recovery. Agree on AI evaluation and budget before running it; ask before deployment changes, invitations or unapproved spending.
+6. **Natural chat.** Add Groq so everyday messages are understood. Python checks the output and runs actions.
+7. **Cart and bill.** Show the real cart and Swiggy bill. Call out any missing totals.
+8. **Cart edits.** Add clearly requested items and quantities, then remove and clear, one step at a time. Show the updated cart. Get approval before the first real cart change.
+9. **More shopping.** Add multiple items, addresses, order history, tracking, reorders, and support where Swiggy supports them.
+10. **Privacy and more users.** Prove account separation, disconnect, deletion, and temporary data cleanup before inviting others.
+11. **Checkout.** Test full bills, confirm button taps, the `₹1,000` default limit, and unconfirmed payment recovery. Keep live checkout turned off. Karan separately approves and places the first real order.
+12. **Final checks.** Test full flows, privacy, and recovery. Agree on AI test limits and budget before running them. Ask before deploys, invites, or unapproved spending.

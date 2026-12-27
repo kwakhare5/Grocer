@@ -1,89 +1,89 @@
-# Grocer
+# Grocer terms
 
 Grocer is a personal Telegram shopping assistant for Swiggy Instamart. Swiggy is the source of truth for products, prices, addresses, carts, and orders.
 
-## Language
+## Plain names
 
-**Confirmed Connection**:
-A Swiggy account authorization that the Telegram owner explicitly linked by tapping the confirmation button, kept encrypted until disconnect.
-_Avoid_: Session, login, linked account
+**Confirmed connection.**
+A Swiggy login that the Telegram owner linked by tapping confirm. It stays encrypted until disconnect.
+Avoid: session, login token, linked account.
 
-**Pending Connection**:
-A Swiggy sign-in waiting in memory for the Telegram owner's confirmation tap before it expires.
-_Avoid_: Draft session, temp login
+**Pending connection.**
+A Swiggy sign-in waiting in memory for the Telegram owner to tap confirm before it expires.
+Avoid: draft session, temp login.
 
-**Interpretation**:
-The structured meaning extracted from a single customer message before any shopping action is taken.
-_Avoid_: Command, AI action, tool call
+**Message intent.**
+What a customer message means, read by the AI and checked by Python before any shopping action runs.
+Avoid: command, AI action, tool call.
 
-**Product Lookup**:
-A read-only Swiggy search for one clear item, including questions about price, pack size, availability, or soft statements like needing milk.
-_Avoid_: Order request, cart lookup
+**Product lookup.**
+A read-only Swiggy search for one clear item, such as asking its price, pack size, or stock.
+Avoid: order request, cart lookup.
 
-**Clarification**:
-A reply asking the customer to narrow down a vague request, pick one item from a multi-item search, or split batches larger than 3 items without calling Swiggy.
-_Avoid_: Fallback, error
+**Follow-up question.**
+A reply asking the user to narrow a vague request, pick one item, or split a list larger than 3 items before calling Swiggy.
+Avoid: fallback, error.
 
-**Blocked Write**:
-An honest refusal for any request to place an order, pay, or modify account data (such as creating, editing, or deleting addresses) while those writes are disabled.
-_Avoid_: Unsupported read, failed search
+**Blocked change.**
+A clear refusal for any request to place an order, pay, or change account data while those actions are turned off.
+Avoid: unsupported read, failed search.
 
-**Cart Lookup**:
-A read-only Swiggy request to view the current Instamart cart and any verified bill amounts.
-_Avoid_: Order preview, checkout, cart check command
+**Cart lookup.**
+A read-only Swiggy call to view the current cart and bill amounts.
+Avoid: order preview, checkout, cart check command.
 
-**Unsupported Read**:
-An honest reply for a read request Swiggy does not support or Grocer has not built yet, such as customer support chat, refunds, or deferred shortcuts.
-_Avoid_: Blocked write, error
+**Unsupported action.**
+A clear reply for something Swiggy does not offer or Grocer has not built yet, such as refunds or support chat.
+Avoid: blocked write, error.
 
-**Chat Help**:
-A concise reply to greetings, thanks, or questions about what Grocer can do, without calling Swiggy.
-_Avoid_: Fallback, small talk handler
+**Chat help.**
+A short reply to greetings, thanks, or questions about what Grocer can do, without calling Swiggy.
+Avoid: fallback, small talk handler.
 
-**Grounded Reply**:
-A shopping answer built strictly from current Swiggy data, never invented or rewritten by the language model.
-_Avoid_: AI summary, generated price
+**Real Swiggy reply.**
+A shopping answer built only from current Swiggy data, never invented or rewritten by the AI.
+Avoid: AI summary, generated price.
 
-**Cart Change**:
-Adding or removing one or a few clear items in the Swiggy cart, verified by reading the cart before and after each change.
-_Avoid_: Order, checkout, blind update
+**Cart change.**
+Adding or removing a few clear items in the Swiggy cart, checked by reading the cart before and after.
+Avoid: order, checkout, blind update.
 
-**Cart Clear**:
-Emptying every item from the Swiggy cart, allowed only after the Telegram owner taps a fresh confirmation button.
-_Avoid_: Reset, delete cart
+**Cart clear.**
+Emptying the whole Swiggy cart. Allowed only after tapping a fresh confirm button.
+Avoid: reset, delete cart.
 
-**Uncertain Write**:
-A cart change whose final state could not be confirmed with Swiggy, so it is never retried blindly or reported as done.
-_Avoid_: Failed write, success with warning
+**Unconfirmed change.**
+A cart change whose final state could not be confirmed with Swiggy. Grocer never retries it automatically or calls it done.
+Avoid: failed write, success with warning.
 
-**Active Address**:
-The saved Swiggy delivery address chosen in memory for shopping lookups and cart updates, without changing Swiggy's account default or auto-clearing the cart.
-_Avoid_: Default address, saved edit
+**Selected address.**
+The saved Swiggy address chosen in memory for searches and cart updates. It does not change your default address in Swiggy.
+Avoid: default address, saved edit.
 
-**Order Lookup**:
-A read-only Swiggy request to view recent past orders or delivery status for one selected order, fetched live and never stored or sent to the language model.
-_Avoid_: Cached history, tracking alert
+**Order lookup.**
+A read-only request for recent orders or delivery status, fetched live and never stored or sent to the AI.
+Avoid: cached history, tracking alert.
 
-**Reorder Preview**:
-A read-only stock and current-price check for items from a past order, with any cart addition happening only after a fresh button tap.
-_Avoid_: Instant reorder, blind copy
+**Reorder preview.**
+A read-only check of stock and current prices for items from a past order. Nothing is added until you tap confirm.
+Avoid: instant reorder, blind copy.
 
-**Checkout Review**:
-A read-only summary showing the verified bill, delivery address, safe payment option, and confirmation button before any order can be placed.
-_Avoid_: Draft order, instant buy
+**Checkout review.**
+A summary showing the real bill, delivery address, payment note, and confirm button before any order can be placed.
+Avoid: draft order, instant buy.
 
-**Cart Fingerprint**:
-A tamper-evident digest binding a Checkout Review to the exact items, quantities, prices, availability, total, address, payment option, and connection state.
-_Avoid_: Cart ID, session hash
+**Cart check code.**
+A code calculated from the items, quantities, prices, stock, total, address, payment option, and login state. It stops an order if anything changed after review.
+Avoid: cart ID, session hash.
 
-**Budget Cap**:
-The maximum all-in amount including fees that Grocer allows for a single order (₹1,000 by default) without a chat override.
-_Avoid_: Soft limit, subtotal limit
+**Spending limit.**
+The highest total including fees that Grocer allows for one order (`₹1,000` by default).
+Avoid: soft limit, subtotal limit.
 
-**Checkout Gate**:
-The three required safeguards before placing an order: a valid button tap, a verified bill within the Budget Cap matching the Cart Fingerprint, and live checkout explicitly enabled.
-_Avoid_: Flag check, prompt guard
+**Checkout gate.**
+The three checks required before placing an order. First, a valid button tap. Second, a real bill within the spending limit matching the cart check code. Third, live checkout turned on.
+Avoid: flag check, prompt guard.
 
-**Uncertain Order**:
-A checkout or payment attempt whose outcome could not be confirmed with Swiggy, so repeat orders are blocked until resolved.
-_Avoid_: Failed order, retryable payment
+**Unconfirmed order.**
+An order or payment attempt whose result could not be confirmed with Swiggy. Repeat orders are blocked until it is sorted out.
+Avoid: failed order, retryable payment.

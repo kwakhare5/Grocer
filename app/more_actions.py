@@ -123,7 +123,7 @@ class MoreActionsMixin:
             self._active_address_id = address_id
             self._address_cache = None
         return (
-            f'Active address: {label}.\n'
+            f'Using address: {label}.\n'
             'Switch anytime — resets when the bot goes idle.'
         )
 

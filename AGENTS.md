@@ -12,6 +12,7 @@ Global rules: read C:\Users\kwakh\.agents\AGENTS.md first. This file adds projec
 - Build the smallest real working slice first. Follow one ticket at a time; do not add speculative abstractions, services, dependencies or later features. Keep safety checks intact and prove each slice.
 
 ## 3. Project rules
+- Copy style: Simple, YC-style copy everywhere (all pages, whole project): use short, plain sentences and limited words so any visitor understands it in seconds. No unnecessary jargon, model names, internal flags, or dense technical terms unless essential.
 - Data contract: MCP endpoint is `https://mcp.swiggy.com/im`. Swiggy clients were registered with Vercel and Render callback URLs; verify the selected client's exact registered callback and hosted logging before enabling OAuth.
 - Invariants and gotchas:
   - Use Neon for the pilot and a disposable local PostgreSQL database for tests. Tests never use the pilot database.

@@ -21,17 +21,17 @@
   <!-- Vercel -->
   <rect x="296" y="24" width="232" height="54" rx="6" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1"/>
   <text x="412" y="47" text-anchor="middle" font-size="12.5" font-weight="600" fill="#08152e">Vercel · grocerr.vercel.app</text>
-  <text x="412" y="64" text-anchor="middle" font-size="10.5" fill="#64748b">OAuth ?state= redirect</text>
+  <text x="412" y="64" text-anchor="middle" font-size="10.5" fill="#64748b">Sign-in redirect</text>
 
   <!-- Render -->
   <rect x="296" y="100" width="232" height="80" rx="6" fill="#08152e"/>
   <text x="412" y="132" text-anchor="middle" font-size="14" font-weight="600" fill="#ffffff">Render · FastAPI</text>
-  <text x="412" y="152" text-anchor="middle" font-size="11" fill="#cbd5e1">Safety checks · Button tokens · Math</text>
+  <text x="412" y="152" text-anchor="middle" font-size="11" fill="#cbd5e1">Safety checks · Confirm taps · Totals</text>
 
   <!-- Groq -->
   <rect x="620" y="24" width="228" height="62" rx="6" fill="#ffffff" stroke="#cbd5e1" stroke-width="1"/>
-  <text x="638" y="50" font-size="12.5" font-weight="600" fill="#08152e">Groq · openai/gpt-oss-120b</text>
-  <text x="638" y="68" font-size="10.5" fill="#64748b">Intent only · no PII · no tools</text>
+  <text x="638" y="50" font-size="12.5" font-weight="600" fill="#08152e">Groq AI</text>
+  <text x="638" y="68" font-size="10.5" fill="#64748b">Reads intent only · no personal data</text>
 
   <!-- Swiggy MCP -->
   <rect x="620" y="109" width="228" height="62" rx="6" fill="#ffffff" stroke="#FC8019" stroke-width="1.5"/>
@@ -41,11 +41,11 @@
   <!-- Neon -->
   <rect x="620" y="194" width="228" height="62" rx="6" fill="#ffffff" stroke="#cbd5e1" stroke-width="1"/>
   <text x="638" y="220" font-size="12.5" font-weight="600" fill="#08152e">Neon PostgreSQL</text>
-  <text x="638" y="238" font-size="10.5" fill="#64748b">Encrypted tokens · dedup · checkout lock</text>
+  <text x="638" y="238" font-size="10.5" fill="#64748b">Encrypted logins · duplicate guard · order lock</text>
 
   <!-- Orthogonal arrows -->
   <line x1="200" y1="140" x2="294" y2="140" stroke="#26A5E4" stroke-width="1.5" marker-start="url(#ab)" marker-end="url(#ab)"/>
-  <text x="247" y="132" text-anchor="middle" font-size="10" fill="#64748b">webhook</text>
+  <text x="247" y="132" text-anchor="middle" font-size="10" fill="#64748b">chat</text>
 
   <line x1="412" y1="78" x2="412" y2="98" stroke="#475569" stroke-width="1.25" marker-end="url(#a)"/>
 
@@ -53,5 +53,5 @@
   <line x1="528" y1="140" x2="618" y2="140" stroke="#FC8019" stroke-width="1.5" marker-end="url(#ao)"/>
   <path d="M528 156 L574 156 L574 225 L618 225" fill="none" stroke="#475569" stroke-width="1.25" marker-end="url(#a)"/>
 
-  <text x="412" y="226" text-anchor="middle" font-size="10.5" fill="#64748b">LIVE_CHECKOUT_ENABLED=false</text>
+  <text x="412" y="226" text-anchor="middle" font-size="10.5" fill="#64748b">Live ordering is turned off</text>
 </svg>

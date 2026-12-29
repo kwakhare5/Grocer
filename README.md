@@ -33,8 +33,8 @@
 - **Pick an address.** Ask *"show my addresses"* to see your saved addresses and choose one for this session.
 - **Orders and tracking.** Ask *"show my orders"* or *"track my order"* to see your latest 1 to 3 orders and delivery status.
 - **Reorder.** Ask *"reorder my last order"* to check stock and current prices for up to 3 items. Nothing is added until you tap confirm.
-- **Checkout review.** See the full bill, check the ₹1,000 spending limit, and see confirm and cancel buttons. Real ordering stays turned off (`LIVE_CHECKOUT_ENABLED=false`).
-- **Support and disconnect.** For refunds or cancellations, Grocer sends you to the Swiggy app. Send `/disconnect` and tap confirm to unlink your account.
+- **Checkout review.** See the full bill, check the ₹1,000 spending limit, and see confirm and cancel buttons. Real ordering stays turned off.
+- **Support and disconnect.** For refunds or cancellations, Grocer sends you to the Swiggy app. Send `/disconnect` and tap confirm to disconnect your account.
 
 ## Speed and test results
 
@@ -56,9 +56,9 @@ Full run-by-run log: [docs/test-log.md](docs/test-log.md).
 
 ## Safety
 
-- **Real Swiggy data only.** Products, prices, bills, orders, and tracking come straight from Swiggy. The AI (`openai/gpt-oss-120b` on Groq) never writes them.
+- **Real Swiggy data only.** Products, prices, bills, orders, and tracking come straight from Swiggy. The AI never writes them.
 - **No blind retries.** If a cart change cannot be confirmed with Swiggy, Grocer tells you to check your cart instead of trying again.
-- **Privacy.** Your Swiggy login is stored encrypted in Neon PostgreSQL. Addresses and past orders are fetched live and never saved or sent to Groq. Phone numbers and emails are blocked before reaching the AI.
+- **Privacy.** Your Swiggy login is stored encrypted. Addresses and past orders are fetched live and never saved or sent to the AI. Phone numbers and emails are blocked before reaching the AI.
 
 ## Technical stack
 
@@ -66,6 +66,6 @@ Python, FastAPI, Neon PostgreSQL, Swiggy Instamart MCP, Telegram Bot API, Groq (
 
 ## Status
 
-All 8 phases are done for the single-user pilot with live checkout turned off (`LIVE_CHECKOUT_ENABLED=false`). See [BUILD-TICKETS.md](BUILD-TICKETS.md).
+All 8 phases are done for the single-user pilot with live ordering turned off. See [BUILD-TICKETS.md](BUILD-TICKETS.md).
 
 Built by [Karan Wakhare](https://github.com/kwakhare5).

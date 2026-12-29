@@ -21,9 +21,14 @@
 
 ## Architecture
 
-<p align="center">
-  <img src="docs/flow.svg" alt="Grocer architecture flow" width="100%">
-</p>
+```mermaid
+flowchart LR
+  U["Telegram (@Grocerr_bot)"] <--> R["Render · FastAPI"]
+  W["Vercel · Website"] --> R
+  R --> G["Groq AI"]
+  R <--> S["Swiggy Instamart"]
+  R <--> D["Neon PostgreSQL"]
+```
 
 ## What works
 

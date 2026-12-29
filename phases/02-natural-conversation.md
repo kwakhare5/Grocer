@@ -10,10 +10,6 @@
 - [x] **Respond through the journey:** Connected to search with distinct replies for supported, unsupported, blocked, and failed requests.
 - [x] **Online slice:** Deployed `6bdfbe4` to Render (`dep-dclr0uks728c73fv51ug`), passed live Groq eval `14/14 (100.0%)`, and confirmed live in `@Grocerr_bot`.
 
-## Open for grilling
-
-Decide intent coverage, context, examples, thresholds, privacy, fallback and evaluation budget. Use Groq only; never send phone numbers, addresses, credentials or order history to the model. Authorized live evaluations are free-tier only and at least 25 seconds apart.
-
 ## Working rule
 
-Complete checks in order, one module at a time. Prove locally first, including failures; take a useful slice online only after the required approvals. Record dated commands and redacted real versus synthetic results in STATUS.md. Do not mark a box done without proof.
+Complete checks in order, one module at a time. Prove locally first, including failures; take a useful slice online only after the required approvals. Record dated commands and redacted real versus synthetic results in STATUS.md. Do not mark a box done without proof. Live Groq evaluations stay free-tier only and at least 12 seconds apart.

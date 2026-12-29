@@ -1,6 +1,6 @@
 # Phase 3: Cart and bill
 
-**Draft: grill and approve this phase before building.** Depends on the first journey; natural-language integration follows phase 2.
+**Done (2026-12-23):** Local synthetic suite (`185 passed`), Ruff, live read-only `get_cart` probe (removed, `HTTP 404`), and live `"show my cart"` reply in `@Grocerr_bot` are recorded in `STATUS.md`.
 
 ## Ordered checklist
 
@@ -9,10 +9,6 @@
 - [x] **Show bill:** Display only verified amounts and explicitly identify missing totals. Local proof: missing fees or unavailable totals are never presented as a complete bill.
 - [x] **Refresh:** Read the cart again when requested and handle changes and expired credentials. Local proof: the response reflects the new read, or explains failure.
 - [x] **Online slice:** With required approvals, show the real cart and available verified bill through Telegram; record redacted evidence.
-
-## Open for grilling
-
-Decide display, unavailable charges, refresh and provider limitations. No cart changes or checkout in this phase.
 
 ## Working rule
 

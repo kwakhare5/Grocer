@@ -1,6 +1,6 @@
 # Phase 5: More shopping
 
-**Draft: grill and approve each flow before building it.** Depends on earlier applicable phases.
+**Done (2026-12-24):** Parts 1 and 2 shipped with probes removed (`HTTP 404`), full local suite (`262 passed`), Ruff, and live Groq evals recorded in `STATUS.md`.
 
 ## Ordered checklist
 
@@ -12,10 +12,6 @@
 - [x] **Reorders:** Start by resolving one past order without writing. Only after separate approval implement and prove a real cart change; report unavailable products. *(Two-step **Reorder Preview**, 3-item cap, `ro_` button.)*
 - [x] **Support:** Start with the smallest supported read or handoff. Local proof: unsupported or failed requests are explicit; approve account actions separately. *(Honest Swiggy-app handoff; zero `report_error` calls.)*
 - [x] **Online slices:** For each selected flow, run relevant local checks first, then prove the smallest real journey after required approvals; record evidence. *(Probes verified & removed `404`, live Groq checks recorded in `STATUS.md`.)*
-
-## Open for grilling
-
-Feature order, provider capabilities, selection, privacy, mixed requests and recovery remain undecided. Do not build all flows ahead of their ticket.
 
 ## Working rule
 

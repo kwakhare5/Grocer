@@ -18,7 +18,7 @@ Use the default saved Swiggy address, or the only saved address. Ask if there is
 
 The first pilot is for Karan's Telegram account only. Keep a pending sign-in only in the single server process, expire it within 10 minutes, and require sign-in again if the process restarts. Never save a pending sign-in to the database. Store a confirmed login encrypted. Show one available result, or say none matched and ask for another search. If token refresh fails, ask the user to sign in again. Disconnect requires a confirm tap before deleting the saved login.
 
-Build a fresh website and backend. Reuse existing accounts where suitable. Karan uses his personal Telegram account and creates a bot through BotFather. No phone number needs to be published. The bot token stays secret. Bot chats are not end-to-end encrypted.
+Reuse existing accounts where suitable. Karan uses his personal Telegram account and creates a bot through BotFather. No phone number needs to be published. The bot token stays secret. Bot chats are not end-to-end encrypted.
 
 ## Stack
 

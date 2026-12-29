@@ -11,10 +11,6 @@
 - [x] **Clear cart:** Mandatory fresh one-use `cc_` confirmation button (text `"yes"` never clears), re-read verification, and **unconfirmed change** safety.
 - [x] **Online slices:** Deployed to Render (`f83a67b`, cleanup `b129225`), live Groq eval `25/25 (100.0%)`, and Karan reported completing Telegram add/remove/clear checks (verbatim bot replies not pasted in chat).
 
-## Open for grilling
-
-Agree product selection, quantity, confirmation, concurrency, duplicate events, uncertain writes and bill presentation. No checkout.
-
 ## Working rule
 
 Complete checks in order, one module at a time. Prove locally first, including failures; take a useful slice online only after the required approvals. Record dated commands and redacted real versus synthetic results in STATUS.md. Do not mark a box done without proof.

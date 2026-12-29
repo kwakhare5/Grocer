@@ -182,7 +182,7 @@ def test_checkout_review_happy_path_and_dry_run_lock3(local_test_dsn, monkeypatc
 
     # Valid tap passes Locks 1-2, stops at Lock 3.
     confirm = _tap(client, user_id, button['callback_data'])
-    assert confirm['text'] == 'Live checkout is disabled. No order was placed.'
+    assert confirm['text'] == 'Live ordering is turned off. No order was placed.'
 
     # Replaying the one-use button fails safely.
     replay = _tap(client, user_id, button['callback_data'])

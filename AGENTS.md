@@ -50,7 +50,7 @@ Global rules: read C:\Users\kwakh\.agents\AGENTS.md first. This file adds projec
 - Stops this project adds on top of global limits: Never place a live order (`LIVE_CHECKOUT_ENABLED` stays false). Do not alter Karan's real Swiggy account data without separate authorization. Never exceed token rate limits (pace live evaluations at >=12s).
 
 ## 7. Folder map
-- `phases/`: ordered phase checklists. `app/` and `tests/` currently contain the older no-action Meta webhook and its tests, not the Telegram pilot. Existing database state must be preserved.
+- `phases/`: ordered phase checklists. `app/` and `tests/` hold the Telegram pilot and its tests. Existing database state must be preserved.
 
 ## 8. Open decisions
 - Launch checklist and real order verification post-handoff (recorded in `STATUS.md`).

@@ -1,4 +1,4 @@
-"""Local-only sign-in prototype. Never expose this app on a network interface."""
+"""Swiggy OAuth sign-in, token exchange, and Telegram handoff routes."""
 
 import json
 import re
@@ -88,9 +88,9 @@ def create_local_app(client_id, redirect_uri, pending=None, bot_username=None, *
     @app.get('/connect/start')
     def start(request: Request):
         if not correct_origin(request):
-            return PlainTextResponse('Swiggy sign-in is unavailable.', status_code=400, headers=HEADERS)
+            return PlainTextResponse('Swiggy sign-in is unavailable right now. Please try again.', status_code=400, headers=HEADERS)
         if pending is None:
-            return PlainTextResponse('Swiggy sign-in is unavailable.', status_code=503, headers=HEADERS)
+            return PlainTextResponse('Swiggy sign-in is unavailable right now. Please try again.', status_code=503, headers=HEADERS)
         url, browser = attempts.start_bound()
         response = RedirectResponse(url, status_code=303, headers=HEADERS)
         response.set_cookie('grocer_signin', browser, httponly=True, samesite='lax', secure=hosted_synthetic, max_age=600, path='/oauth/callback')
@@ -116,7 +116,7 @@ def create_local_app(client_id, redirect_uri, pending=None, bot_username=None, *
             credential = (token_exchange or exchange_code)(client_id, redirect_uri, codes[0], verifier)
             url = create_handoff(credential, pending, bot_username)
         except (URLError, TimeoutError, OSError, ValueError, UnicodeError, RuntimeError):
-            return PlainTextResponse('Swiggy sign-in is unavailable.', status_code=503, headers=HEADERS)
+            return PlainTextResponse('Swiggy sign-in is unavailable right now. Please try again.', status_code=503, headers=HEADERS)
         response = HTMLResponse(f'<!doctype html><html lang="en"><title>Continue to Telegram</title><p>Sign-in received. Your account is not linked yet.</p><a href="{url}" rel="noreferrer">Open Telegram</a></html>', headers=HEADERS)
         response.delete_cookie('grocer_signin', path='/oauth/callback')
         return response

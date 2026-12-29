@@ -376,6 +376,19 @@
   gap: 1cqw;
 }
 
+.tg-kbd-row {
+  display: flex;
+  gap: 1cqw;
+}
+
+.tg-kbd-row .tg-btn {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  padding: 1.6cqw 1.4cqw;
+  font-size: 2.55cqw;
+}
+
 .tg-btn {
   display: block;
   text-align: center;

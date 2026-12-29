@@ -182,14 +182,14 @@ class Shopping(ShoppingSessionMixin, CartActionsMixin, MoreActionsMixin, Checkou
                 return self.request_checkout()
             if outcome.kind == 'support_handoff':
                 return (
-                    'Swiggy does not provide customer support, refund, or order cancellation tools here. '
-                    'Please open Help / Support in the Swiggy app for assistance with an order.'
+                    'Swiggy does not handle support, refunds, or cancellations here. '
+                    'Open Help / Support in the Swiggy app.'
                 ), None
             if outcome.kind == 'clarify':
                 return outcome.prompt or 'Which product would you like me to look up?', None
             if outcome.kind == 'write_blocked':
                 return (
-                    'That action is blocked here — live orders, budget overrides, and address edits are off.\n'
+                    'That is turned off here. Live orders, spending limit overrides, and address edits are blocked.\n'
                     'Use a quick button below or send a product name.'
                 ), STARTER_KEYBOARD
             if outcome.kind == 'not_yet_supported':
@@ -204,7 +204,7 @@ class Shopping(ShoppingSessionMixin, CartActionsMixin, MoreActionsMixin, Checkou
             if outcome.kind == 'privacy_blocked':
                 return 'Please remove phone numbers or email addresses before sending your message.', None
             if outcome.kind != 'search' or not outcome.query:
-                return 'I could not understand that right now. Please try again in a moment.', None
+                return 'Could not understand that right now. Please try again in a moment.', None
             query = outcome.query
         else:
             query = raw

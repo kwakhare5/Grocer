@@ -1,4 +1,4 @@
-"""Local landing page; Swiggy sign-in remains disabled until verified."""
+"""Landing, privacy, terms, and Swiggy connect routes."""
 
 from pathlib import Path
 

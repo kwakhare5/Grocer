@@ -1,4 +1,4 @@
-"""Read-only shopping flows: saved addresses and in-memory Active Address."""
+"""Shopping flows: saved addresses, orders, delivery tracking, and reorder."""
 
 import secrets
 import time
@@ -27,9 +27,9 @@ from app.shopping_session import (
 
 _READ_ERRORS = READ_ERRORS_WITH_RUNTIME
 _REORDER_LIMIT = 3
-_UNCERTAIN_REORDER = 'I could not confirm that reorder with Swiggy. Please check your cart before trying again.'
+_UNCERTAIN_REORDER = 'Could not confirm that reorder with Swiggy. Please check your cart before trying again.'
 _REREAD_REORDER = (
-    'I sent the reorder to Swiggy, but could not re-read your cart to confirm it. '
+    'Sent the reorder to Swiggy, but could not re-read your cart to confirm it. '
     'Please check your cart before trying again.'
 )
 
@@ -124,7 +124,7 @@ class MoreActionsMixin:
             self._address_cache = None
         return (
             f'Using address: {label}.\n'
-            'Switch anytime — resets when the bot goes idle.'
+            'Switch anytime — resets after a restart or idle sleep.'
         )
 
     def order_history(self):

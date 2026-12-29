@@ -27,9 +27,9 @@ _QTY_ERROR = f'Please choose a whole quantity between 1 and {MAX_QUANTITY}.'
 CONFIRM_LARGE_QTY = 4
 _CART_READ_ERRORS = READ_ERRORS
 _CART_ADDR_ERRORS = READ_ERRORS_WITH_RUNTIME
-_UNCERTAIN_UPDATE = 'I could not confirm that cart update with Swiggy. Please check your cart before trying again.'
+_UNCERTAIN_UPDATE = 'Could not confirm that cart update with Swiggy. Please check your cart before trying again.'
 _REREAD_UPDATE = (
-    'I sent the update to Swiggy, but could not re-read your cart to confirm it. '
+    'Sent the update to Swiggy, but could not re-read your cart to confirm it. '
     'Please check your cart before trying again.'
 )
 
@@ -81,7 +81,7 @@ class CartActionsMixin:
                 entries[key] = make_choice(expiry, address_id, snapshot)
                 buttons.append([{'text': label[:60], 'callback_data': key}])
             self._store_cart_choices(entries)
-            return 'Choose a delivery address before adding to your cart:', {'inline_keyboard': buttons}
+            return 'Choose a delivery address:', {'inline_keyboard': buttons}
         except (ChoiceExpired, ReconnectRequired, SwiggyRateLimitError) as exc:
             return _session_error(exc, 'Nothing was added'), None
         except _CART_ADDR_ERRORS:
@@ -516,9 +516,9 @@ class CartActionsMixin:
             {},
             snapshot,
             unchanged='Your cart was not cleared',
-            uncertain='I could not confirm clearing your cart with Swiggy. Please check your cart before trying again.',
+            uncertain='Could not confirm clearing your cart with Swiggy. Please check your cart before trying again.',
             reread_failed=(
-                'I sent the clear request to Swiggy, but could not re-read your cart to confirm it. '
+                'Sent the clear request to Swiggy, but could not re-read your cart to confirm it. '
                 'Please check your cart before trying again.'
             ),
             format_cart_reply=format_clear,

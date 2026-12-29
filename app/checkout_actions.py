@@ -33,7 +33,7 @@ _LOCK_UNAVAILABLE_MESSAGE = (
     'Could not verify checkout lock status right now. No order was placed.'
 )
 _UNCERTAIN_ORDER_MESSAGE = (
-    'I could not confirm your order or payment outcome with Swiggy. '
+    'Could not confirm your order or payment outcome with Swiggy. '
     'Do not reorder — check the Swiggy app before trying again.'
 )
 _CONFIRMED_STATUSES = frozenset({'CONFIRMED', 'PLACED', 'ORDER_CONFIRMED', 'PAID', 'SUCCESS'})
@@ -118,7 +118,7 @@ def _format_review_card(cart_env, bill, address_label, payment_label, cap_paise,
     lines.append(f'Payment: {payment_label}')
     lines.append(f'Limit check: within {format_paise(cap_paise)} limit.')
     if not live_enabled:
-        lines.append('Live checkout is disabled — tapping checks safety rules only and places no order.')
+        lines.append('Live ordering is turned off — tapping checks safety rules only and places no order.')
     return '\n'.join(lines)
 
 
@@ -232,7 +232,7 @@ class CheckoutActionsMixin:
 
         # Lock 3: explicit enablement flag.
         if not self._live_checkout_enabled:
-            return 'Live checkout is disabled. No order was placed.'
+            return 'Live ordering is turned off. No order was placed.'
 
         return self._dispatch_live_checkout(address_id, payment_key, current_fingerprint, bill, snapshot)
 
@@ -272,7 +272,7 @@ class CheckoutActionsMixin:
                     return 'Please sign in to Swiggy again. No order was placed.'
                 if isinstance(exc, SwiggyRateLimitError):
                     return rate_limit_message(exc)
-                return 'Live checkout is disabled. No order was placed.'
+                return 'Live ordering is turned off. No order was placed.'
             try:
                 attempts.mark_status(attempt.attempt_id, 'uncertain')
             except (psycopg.Error, OSError):

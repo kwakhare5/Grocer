@@ -124,7 +124,11 @@
                         <p>Amul Taaza Toned Milk — 1 L — ₹54<span class="msg-meta">9:41</span></p>
                       </div>
                       <div class="tg-kbd">
-                        <span class="tg-btn">Add 1 · More options · 🛒 Cart</span>
+                        <div class="tg-kbd-row">
+                          <span class="tg-btn">Add 1</span>
+                          <span class="tg-btn">More options</span>
+                          <span class="tg-btn">🛒 Cart</span>
+                        </div>
                       </div>
                     </div>
 
@@ -145,7 +149,7 @@
                       </div>
                     </div>
                     <div class="msg msg-in" data-demo-step>
-                      <p>Added <strong>Amul Taaza (1 L)</strong> — ₹54 to your cart.<span class="msg-meta">9:42</span></p>
+                      <p>Added <strong>Amul Taaza (1 L) × 1</strong>.<span class="msg-meta">9:42</span></p>
                     </div>
 
                     <div class="msg msg-out" data-demo-step>
@@ -153,15 +157,17 @@
                     </div>
                     <div class="msg-block" data-demo-step>
                       <div class="msg msg-in">
-                        <p>Which pack should I add?<span class="msg-meta">9:42</span></p>
+                        <p class="msg-lead">Which item should I add?</p>
+                        <p>1. White Eggs (6 pcs) — ₹48</p>
+                        <p>2. Brown Eggs (6 pcs) — ₹65<span class="msg-meta">9:42</span></p>
                       </div>
                       <div class="tg-kbd">
-                        <span class="tg-btn" data-demo-tap>White Eggs (6 pcs) — ₹48</span>
-                        <span class="tg-btn">Brown Eggs (6 pcs) — ₹65</span>
+                        <span class="tg-btn" data-demo-tap>1. White Eggs · ₹48</span>
+                        <span class="tg-btn">2. Brown Eggs · ₹65</span>
                       </div>
                     </div>
                     <div class="msg msg-in" data-demo-step>
-                      <p>Added <strong>White Eggs (6 pcs)</strong> — ₹48 to your cart.<span class="msg-meta">9:42</span></p>
+                      <p>Added <strong>White Eggs (6 pcs) × 1</strong>.<span class="msg-meta">9:42</span></p>
                     </div>
 
                     <div class="msg msg-out" data-demo-step>
@@ -179,7 +185,10 @@
                         <p class="bill-total">To Pay: ₹111<span class="msg-meta">9:43</span></p>
                       </div>
                       <div class="tg-kbd">
-                        <span class="tg-btn">Review checkout · Clear cart</span>
+                        <div class="tg-kbd-row">
+                          <span class="tg-btn">Review checkout</span>
+                          <span class="tg-btn">Clear cart</span>
+                        </div>
                       </div>
                     </div>
 
@@ -307,7 +316,7 @@
                 <div class="receipt-row"><span>Aashirvaad Atta (5 kg)</span><span>₹254</span></div>
                 <div class="receipt-row"><span>Robusta Bananas (1 kg)</span><span>₹58</span></div>
                 <div class="receipt-row"><span>Handling Fee</span><span>₹9</span></div>
-                <div class="receipt-row"><span>Delivery Partner</span><span class="receipt-free">FREE</span></div>
+                <div class="receipt-row"><span>Delivery Partner Fee</span><span class="receipt-free">FREE</span></div>
                 <div class="receipt-row receipt-total"><span>To Pay</span><span>₹321</span></div>
               </div>
             </div>
@@ -339,10 +348,10 @@
               <div class="stage-confirm-card">
                 <div class="confirm-top">
                   <span class="confirm-brand">Grocerr_bot</span>
-                  <span class="confirm-cap">₹321 of ₹1,000 cap</span>
+                  <span class="confirm-cap">Limit check: within ₹1,000 limit.</span>
                 </div>
                 <p class="confirm-summary">Ready to pay ₹321 for 2 items from Swiggy Instamart?</p>
-                <div class="confirm-tap-btn">Tap to confirm order</div>
+                <div class="confirm-tap-btn">Place order (₹321)</div>
               </div>
             </div>
           </div>
@@ -400,7 +409,7 @@
             </li>
             <li>
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="10" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
-              <span><strong>₹1,000 limit.</strong> Checked on the full bill, fees included.</span>
+              <span><strong>₹1,000 spending limit.</strong> Checked on the full bill, fees included.</span>
             </li>
             <li>
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/></svg>
@@ -408,7 +417,7 @@
             </li>
             <li>
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/></svg>
-              <span><strong>Privacy.</strong> Encrypted login, choices clear in 10 minutes, and you can send <code>/disconnect</code> anytime.</span>
+              <span><strong>Privacy.</strong> Encrypted login, choices clear in 10 minutes, temporary IDs delete after 24 hours, and you can send <code>/disconnect</code> anytime.</span>
             </li>
           </ul>
         </div>
@@ -460,7 +469,7 @@
         <ul>
           <li><a href="/privacy">Privacy Policy</a></li>
           <li><a href="/terms">Terms of Service</a></li>
-          <li><a href="#safety">24-hour wipe</a></li>
+          <li><a href="#safety">Privacy &amp; cleanup</a></li>
         </ul>
       </div>
 

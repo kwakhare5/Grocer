@@ -1,4 +1,4 @@
-"""Interpret read-only Instamart tool results without inventing product details."""
+"""Parse and format Swiggy Instamart tool results without inventing details."""
 
 import json
 import math

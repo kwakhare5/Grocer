@@ -208,13 +208,13 @@ def verify_checkout_bill(envelope):
 def check_budget(to_pay_paise, cap_paise=DEFAULT_BUDGET_CAP_PAISE):
     """Return (allowed, error_message) for the all-in Budget Cap."""
     if isinstance(cap_paise, bool) or type(cap_paise) is not int or cap_paise <= 0:
-        return False, 'Checkout budget limit is invalid. No order was placed.'
+        return False, 'Spending limit is invalid. No order was placed.'
     if isinstance(to_pay_paise, bool) or type(to_pay_paise) is not int or to_pay_paise < 0:
         return False, 'Final order total could not be verified. No order was placed.'
     if to_pay_paise > cap_paise:
         return False, (
             f'Total {format_paise(to_pay_paise)} exceeds your {format_paise(cap_paise)} '
-            'checkout limit. Remove items before checking out.'
+            'spending limit. Remove items before checking out.'
         )
     return True, None
 

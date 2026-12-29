@@ -1,4 +1,4 @@
-const buttons = document.querySelectorAll('#connect, #connect-closing');
+const buttons = document.querySelectorAll('#connect');
 const status = document.querySelector('#status');
 
 for (const button of buttons) {

@@ -1,4 +1,4 @@
-"""Local webhook authentication boundary; no live actions are connected."""
+"""Telegram webhook authentication, HTML formatting, and update routing."""
 
 import asyncio
 import hmac
@@ -17,8 +17,6 @@ from app.shopping import Shopping
 _HEADER_ICONS = (
     ('Your Swiggy cart:', '🛒'),
     ('Recent orders', '📦'),
-    ('Recent order:', '📦'),
-    ('Active delivery', '🚚'),
     ('Delivery status:', '🚚'),
     ('Reorder preview', '🔁'),
     ('Checkout review:', '🧾'),
@@ -28,7 +26,6 @@ _HEADER_ICONS = (
 _BOLD_TOTAL_PREFIXES = (
     'To Pay:',
     'Final total:',
-    'Order total:',
 )
 _DIVIDER_BEFORE = ('Item Total:', 'Bill breakdown:', 'Bill not available', 'Delivery address:')
 

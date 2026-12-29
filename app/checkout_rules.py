@@ -1,4 +1,4 @@
-"""Strict checkout bill verification, Budget Cap, and Cart Fingerprint rules."""
+"""Strict checkout bill verification, spending limit, and cart check code rules."""
 
 import hashlib
 import json
@@ -89,12 +89,12 @@ def parse_inr_to_paise(value):
 
 
 def parse_budget_cap_paise(raw_value=None):
-    """Parse a positive INR Budget Cap env value into integer paise (fail-closed)."""
+    """Parse a positive INR spending limit env value into integer paise (fail-closed)."""
     if raw_value is None or (isinstance(raw_value, str) and not raw_value.strip()):
         return DEFAULT_BUDGET_CAP_PAISE
     paise = parse_inr_to_paise(raw_value)
     if paise is None or paise <= 0:
-        raise ValueError('Budget cap must be a positive INR amount')
+        raise ValueError('Spending limit must be a positive INR amount')
     return paise
 
 
@@ -206,7 +206,7 @@ def verify_checkout_bill(envelope):
 
 
 def check_budget(to_pay_paise, cap_paise=DEFAULT_BUDGET_CAP_PAISE):
-    """Return (allowed, error_message) for the all-in Budget Cap."""
+    """Return (allowed, error_message) for the all-in spending limit."""
     if isinstance(cap_paise, bool) or type(cap_paise) is not int or cap_paise <= 0:
         return False, 'Spending limit is invalid. No order was placed.'
     if isinstance(to_pay_paise, bool) or type(to_pay_paise) is not int or to_pay_paise < 0:
@@ -220,7 +220,7 @@ def check_budget(to_pay_paise, cap_paise=DEFAULT_BUDGET_CAP_PAISE):
 
 
 def compute_cart_fingerprint(bill, address_id, payment_option, snapshot):
-    """Compute a deterministic SHA-256 Cart Fingerprint for Checkout Review binding."""
+    """Compute a deterministic SHA-256 cart check code for checkout review binding."""
     if not isinstance(bill, VerifiedCartBill):
         raise TypeError('Verified cart bill is required')
     if not isinstance(address_id, str) or not address_id.strip():

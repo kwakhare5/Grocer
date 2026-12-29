@@ -30,5 +30,5 @@ Detailed notes live in `phases/`. Phase 1 covers the agreed flow. Later phase fi
 8. **Cart edits.** Add clearly requested items and quantities, then remove and clear, one step at a time. Show the updated cart. Get approval before the first real cart change.
 9. **More shopping.** Add multiple items, addresses, order history, tracking, reorders, and support where Swiggy supports them.
 10. **Privacy and more users.** Prove account separation, disconnect, deletion, and temporary data cleanup before inviting others.
-11. **Checkout.** Test full bills, confirm button taps, the `₹1,000` default limit, and unconfirmed payment recovery. Keep live checkout turned off. Karan separately approves and places the first real order.
+11. **Checkout.** Test full bills, confirm button taps, the `₹1,000` default spending limit, and unconfirmed payment recovery. Keep live ordering turned off. Karan separately approves and places the first real order.
 12. **Final checks.** Test full flows, privacy, and recovery. Agree on AI test limits and budget before running them. Ask before deploys, invites, or unapproved spending.

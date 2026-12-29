@@ -86,7 +86,7 @@ class CheckoutAttempts:
         """Atomically insert a dispatched lock row; returns CheckoutAttempt or None if one is active."""
         _validate_user(user_id)
         if not isinstance(cart_fingerprint, str) or not _FINGERPRINT_RE.fullmatch(cart_fingerprint):
-            raise ValueError('Invalid cart fingerprint')
+            raise ValueError('Invalid cart check code')
         if isinstance(amount_paise, bool) or type(amount_paise) is not int or amount_paise < 0:
             raise ValueError('Invalid amount in paise')
         attempt_id = 'chk_' + secrets.token_urlsafe(16)

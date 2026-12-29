@@ -1,4 +1,4 @@
-"""Checkout Review and 3-lock Checkout Gate (live checkout disabled by default)."""
+"""Checkout review and 3-lock checkout gate (live ordering turned off by default)."""
 
 import secrets
 import time
@@ -198,7 +198,7 @@ class CheckoutActionsMixin:
         ]]}
 
     def _apply_checkout(self, address_id, payment_key, expected_fingerprint, expected_paise, snapshot):
-        # Lock 2a: ensure no active or uncertain order exists.
+        # Lock 2a: ensure no active or unconfirmed order exists.
         lock_msg = self._check_active_checkout_lock()
         if lock_msg is not None:
             return lock_msg

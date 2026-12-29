@@ -12,7 +12,7 @@ Last updated: 2026-12-25. Keep `LIVE_CHECKOUT_ENABLED=false` until you separatel
 
 ## 1. Stop or disconnect
 
-- **Normal unlink.** Send `/disconnect` to `@Grocerr_bot` and tap **Disconnect**. This deletes the row in `grocer_confirmed_connections` and clears in-memory state.
+- **Normal disconnect.** Send `/disconnect` to `@Grocerr_bot` and tap **Disconnect**. This deletes the row in `grocer_confirmed_connections` and clears in-memory state.
 - **Orders locked.** `app/production.py` requires `LIVE_CHECKOUT_ENABLED=false` at startup and refuses to run if changed.
 - **Emergency stop.** In the Render dashboard for `grocer-backend`, suspend the service or set `GROCER_HOSTED_ENABLED=0` and redeploy. To revoke access directly, disconnect from the Swiggy app if available.
 

@@ -133,7 +133,7 @@ _SYSTEM_PROMPT = (
     '4 or more items to add/remove (ask to split into up to 3 items at a time), '
     'or mixed cart actions without checkout (e.g. "add milk and remove bread" — ask which single action first). '
     'Set prompt to a short simple-English question, and query, quantity, items to null.\n'
-    '- "write_blocked": explicit request to set exact cart quantity, override the budget limit, '
+    '- "write_blocked": explicit request to set exact cart quantity, override the spending limit, '
     'share payment card/CVV/OTP/PIN details, combine cart changes with checkout '
     '(e.g. "remove butter from cart and checkout", "add milk and checkout"), '
     'or change/create/delete address or account data. '

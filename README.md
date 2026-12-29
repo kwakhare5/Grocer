@@ -9,7 +9,7 @@
 <p align="center">
   <a href="https://grocerr.vercel.app"><img src="https://img.shields.io/badge/Website-grocerr.vercel.app-000?style=flat-square" alt="Website"></a>
   <a href="https://t.me/Grocerr_bot"><img src="https://img.shields.io/badge/Telegram-@Grocerr__bot-26A5E4?style=flat-square&logo=telegram&logoColor=white" alt="Telegram Bot"></a>
-  <img src="https://img.shields.io/badge/Live%20checkout-locked-orange?style=flat-square" alt="Live checkout locked">
+  <img src="https://img.shields.io/badge/Live%20ordering-turned%20off-orange?style=flat-square" alt="Live ordering turned off">
   <img src="https://img.shields.io/badge/Tests-345%20passed-brightgreen?style=flat-square" alt="Tests">
 </p>
 

@@ -246,7 +246,7 @@ def test_disconnect_clears_active_address(local_test_dsn, monkeypatch):
     disc_ans = post_callback(client, disc_key, update_id=6204, callback_id='cb-d').json()
     assert disc_ans['text'] == 'Swiggy disconnected.'
 
-    # Re-seed connection to simulate new sign-in; Active Address must be cleared (uses default addr-home).
+    # Re-seed connection to simulate new sign-in; selected address must be cleared (uses default addr-home).
     store.save(42, PendingConnection('tok-2', 'ref-2', expires_at=2000000000))
     post_text(client, 'milk', update_id=6205)
     assert [args['addressId'] for name, args in calls if name == 'search_products'] == ['addr-home']
@@ -309,7 +309,7 @@ def test_disconnect_wipes_choices_timers_and_session_cache(local_test_dsn, monke
     assert 'no longer active' in post_callback(client, disc_key, update_id=6407, callback_id='cb-d2').json()['text'].lower()
     assert 'expired' in post_callback(client, pending_sa_key, update_id=6408, callback_id='cb-stale').json()['text'].lower()
 
-    # Re-seed connection: Active Address was cleared, so default addr-home is used.
+    # Re-seed connection: selected address was cleared, so default addr-home is used.
     store.save(42, PendingConnection('tok-2', 'ref-2', expires_at=2000000000))
     post_text(client, 'milk', update_id=6409)
     assert [args['addressId'] for name, args in calls if name == 'search_products'] == ['addr-home']

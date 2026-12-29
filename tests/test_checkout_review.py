@@ -242,7 +242,7 @@ def test_checkout_review_blocked_by_active_uncertain_order_and_text_yes(local_te
     state = {'addresses': _addr_payload(), 'cart': _cart_payload()}
     calls = _install_fake_swiggy(monkeypatch, state)
 
-    # Lock an uncertain order.
+    # Lock an unconfirmed order.
     attempt = attempts.acquire(user_id, 'c' * 64, 24900)
     assert attempts.mark_status(attempt.attempt_id, 'uncertain') is True
 

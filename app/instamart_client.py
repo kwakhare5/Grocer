@@ -265,7 +265,7 @@ class InstamartClient:
     ):
         """Execute a checkout or order confirmation tool only when Lock 3 is explicitly enabled."""
         if live_checkout_enabled is not True:
-            raise PermissionError('Live checkout is disabled')
+            raise PermissionError('Live ordering is turned off')
         if name not in _CHECKOUT_WRITE_TOOLS or not isinstance(arguments, dict):
             raise ValueError('Only checkout and confirm_order tools are permitted here')
         if name == 'checkout' and arguments.get('confirmDuplicate') is True:

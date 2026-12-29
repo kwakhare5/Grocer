@@ -18,7 +18,7 @@ Global rules: read C:\Users\kwakh\.agents\AGENTS.md first. This file adds projec
   - Use Neon for the pilot and a disposable local PostgreSQL database for tests. Tests never use the pilot database.
   - Groq is the only LLM: `openai/gpt-oss-120b` behind a provider adapter. No second provider.
   - Real-order capable, live order locked: `LIVE_CHECKOUT_ENABLED=false` by default.
-  - ₹1,000 default budget cap.
+  - ₹1,000 default spending limit.
   - Pilot identity: restrict the Telegram bot to Karan's selected Telegram user ID; do not publish personal phone numbers.
   - No fake claims: Feature is DONE only with proof command, date, and raw output in `STATUS.md`.
   - Full tool coverage is a later product goal: every documented Instamart MCP tool is reachable by chat or gets an honest "not supported" reply. Do not build it ahead of the active ticket.

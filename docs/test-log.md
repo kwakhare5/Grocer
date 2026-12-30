@@ -8,6 +8,19 @@ Chronological summary of test runs, live evaluations, and online checks pulled s
 
 ---
 
+## Dead-Code Trim, Test Fixes & Fresh Benchmarks (2026-12-30)
+
+| Date | Step | Env | Command / Action | Result | Notes |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| 2026-12-30 | Full local suite + lint | Disposable PG (`postgres:16-alpine`, `127.0.0.1:55432`, removed after) | `python -m pytest -q` + `python -m ruff check app tests scripts` | Pytest: `345 passed in 29.29s`; Ruff: `All checks passed!` | After trimming `258` dead lines + `has-tapback`, fixing `2` stale copy assertions, and closing test `SharedConnection` instances in `tests/conftest.py` |
+| 2026-12-30 | Local benchmark | Disposable PG + synthetic HTTP | `python scripts/bench_local.py` | `hi`: `p50=13.0 ms` (`p95=14.4`), `cart`: `1006.6 ms` (`1009.8`), `milk`: `1001.0 ms` (`2015.9`), `orders`: `1006.5 ms` (`1019.5`), `addresses`: `1005.6 ms` (`1007.7`); `db/req=0.0` | `groq/req=1.0` on `milk`, `0.0` on shortcuts; `swiggy/req=1.0–1.2` |
+| 2026-12-30 | Live Groq eval (36 cases) | Real Groq (`12s` pacing, `7m2s`) | `python scripts/eval_groq.py` | `36/36 (100.0%)`, `write_leaks=0`, `provider_errors=0`, `privacy_ok=True` | No private data sent; no secrets printed |
+| 2026-12-30 | Live HTTP timing (4 hits each) | Vercel + Swiggy public metadata | `GET /`, `/privacy`, `/terms`, `/?state=benchcheck`, `/static/base.css`, Swiggy `.well-known/oauth-authorization-server` | Vercel `/`: `200`, `180.4 ms` warm median; `/?state=`: `307`, `169.7 ms`; `/privacy`: `270.7 ms`; `/terms`: `161.1 ms`; `/static/base.css`: `163.0 ms`; Swiggy metadata: `200`, `278.5 ms` | Render Python probe hit Cloudflare `429`; Render MCP confirmed `grocer-backend` live on `3901ece` (`10.3 s` cold boot) |
+| 2026-12-30 | Live Swiggy OAuth probe (loopback, deleted) | Real Swiggy OAuth + MCP | `POST /auth/token` + `initialize` | Token exchange `497.9 ms`; MCP `initialize` returned `HTTP 403` | In-memory only, zero tokens printed/saved, script deleted |
+| 2026-12-30 | Live Telegram read-only smoke test | `@Grocerr_bot` | `hi`, `milk`, `show my cart`, `show my addresses`, `show my orders` | Karan confirmed `all worked` | Exact per-message seconds and verbatim replies not recorded |
+
+---
+
 ## UX, Formatting, Buttons & Quantity Guard (2026-12-25)
 
 | Date | Step | Env | Command / Action | Result | Notes |

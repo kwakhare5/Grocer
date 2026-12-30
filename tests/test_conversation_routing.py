@@ -116,7 +116,7 @@ def test_search_intent_returns_grounded_reply_with_normalized_query(local_test_d
     (
         'checkout now',
         {'intent': 'write_blocked', 'query': None, 'quantity': None, 'prompt': None, 'items': None},
-        'blocked here',
+        'turned off here',
     ),
     (
         'show my go-to items',

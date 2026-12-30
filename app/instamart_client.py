@@ -185,29 +185,6 @@ class InstamartClient:
                 before_dispatch()
             return self._request('tools/call', {'name': name, 'arguments': arguments}, 3)
 
-    def list_tools(self, *, before_dispatch=None):
-        with _CALL_LOCK:
-            self._ensure_session(before_dispatch=before_dispatch)
-            listing = self._request('tools/list', {}, 2)
-            tools = listing.get('tools')
-            if not isinstance(tools, list):
-                raise SwiggyToolError('Invalid Swiggy tool list')
-            return [tool for tool in tools if isinstance(tool, dict)]
-
-    def get_tool_schema(self, name, *, before_dispatch=None):
-        if name not in _READ_ONLY_TOOLS:
-            raise ValueError('Only read-only product, address, and cart tools are supported')
-        with _CALL_LOCK:
-            self._ensure_session(before_dispatch=before_dispatch)
-            listing = self._request('tools/list', {}, 2)
-            tools = listing.get('tools')
-            if not isinstance(tools, list):
-                raise SwiggyToolError('Invalid Swiggy tool list')
-            for tool in tools:
-                if isinstance(tool, dict) and tool.get('name') == name:
-                    return tool
-            return None
-
     def call(self, name, arguments, *, before_dispatch=None):
         return parse_tool_result(self.raw_call(name, arguments, before_dispatch=before_dispatch))
 

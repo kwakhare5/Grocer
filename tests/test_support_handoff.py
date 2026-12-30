@@ -39,4 +39,4 @@ def test_support_handoff_makes_zero_swiggy_calls_and_points_to_app(local_test_ds
 
     text = post_text(client, 'I want a refund for my missing item', update_id=9501).json()['text']
     assert 'swiggy app' in text.lower()
-    assert 'does not provide' in text.lower()
+    assert 'does not handle' in text.lower()

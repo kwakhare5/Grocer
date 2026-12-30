@@ -25,3 +25,20 @@ def _reset_instamart_session_cache():
     clear_session_cache()
     yield
     clear_session_cache()
+
+
+@pytest.fixture(autouse=True)
+def _close_test_db_connections(monkeypatch):
+    from app.db import SharedConnection
+
+    created = []
+    orig_init = SharedConnection.__init__
+
+    def tracked_init(self, dsn):
+        orig_init(self, dsn)
+        created.append(self)
+
+    monkeypatch.setattr(SharedConnection, '__init__', tracked_init)
+    yield
+    for db in created:
+        db.close()

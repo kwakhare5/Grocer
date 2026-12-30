@@ -3,7 +3,6 @@
   --card: #f5f6f8;
   --chip: #ebeef2;
   --raised: #ffffff;
-  --stage-dark: #08152e;
   --ink: #08152e;
   --ink-hover: #13254a;
   --ink-soft: rgba(8, 21, 46, 0.72);
@@ -13,9 +12,7 @@
   --tg-blue: #26a5e4;
   --ios-blue: #0088ff;
   --emerald: #00bb7f;
-  --ok-bg: #dcfce7;
   --ok-ink: #14532d;
-  --bad-bg: #fee2e2;
   --bad-ink: #991b1b;
   --shadow-xs: 0 1px 2px rgba(8, 21, 46, 0.04);
   --shadow-sm: 0 2px 8px rgba(8, 21, 46, 0.06);
@@ -168,7 +165,6 @@ code {
 /* Buttons */
 .btn-primary,
 .btn-secondary,
-.btn-paper,
 .nav-cta,
 .nav-cta-primary {
   position: relative;
@@ -222,21 +218,6 @@ code {
   box-shadow: 0 6px 18px -6px rgba(8, 21, 46, 0.14);
 }
 
-.btn-paper {
-  min-height: 48px;
-  padding: 0 1.65rem;
-  background: var(--paper);
-  color: var(--ink);
-  border: 1px solid rgba(255, 255, 255, 0.7);
-  font-size: 0.94rem;
-  box-shadow: 0 10px 30px -8px rgba(0, 0, 0, 0.35);
-}
-
-.btn-paper:hover {
-  background: #ffffff;
-  box-shadow: 0 14px 36px -8px rgba(0, 0, 0, 0.42);
-}
-
 .nav-cta,
 .nav-cta-primary {
   min-height: 36px;
@@ -270,7 +251,6 @@ code {
 
 .btn-primary:active,
 .btn-secondary:active,
-.btn-paper:active,
 .nav-cta:active,
 .nav-cta-primary:active {
   transform: scale(0.96);

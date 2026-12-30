@@ -8,42 +8,6 @@
   overflow: hidden;
 }
 
-.hero-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.55rem;
-  height: 34px;
-  padding: 0.25rem 0.9rem 0.25rem 0.28rem;
-  margin-bottom: 1.75rem;
-  border-radius: 999px;
-  background: var(--card);
-  border: 1px solid var(--line);
-  box-shadow: var(--shadow-sm);
-  font-size: 0.8rem;
-  font-weight: 500;
-  color: var(--ink);
-  transition: background 0.16s ease, box-shadow 0.2s ease;
-}
-
-.hero-badge:hover {
-  background: var(--raised);
-  box-shadow: 0 6px 18px -6px rgba(8, 21, 46, 0.12);
-}
-
-.hero-badge-pill {
-  display: inline-flex;
-  align-items: center;
-  height: 24px;
-  padding: 0 0.6rem;
-  border-radius: 999px;
-  background: var(--ink);
-  color: var(--paper);
-  font-size: 0.68rem;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
-
 .hero-title {
   margin: 0 auto;
   max-width: 780px;
@@ -76,12 +40,6 @@
   flex-wrap: wrap;
   justify-content: center;
   gap: 0.7rem;
-}
-
-.hero-hint {
-  margin: 0.85rem 0 0;
-  font-size: 0.83rem;
-  color: var(--ink-muted);
 }
 
 .status {

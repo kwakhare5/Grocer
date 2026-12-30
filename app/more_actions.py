@@ -47,10 +47,6 @@ def _raw_address_map(envelope):
 
 
 class MoreActionsMixin:
-    def clear_active_address(self):
-        with self._lock:
-            self._active_address_id = None
-
     def _resolve_address(self, addresses_envelope):
         choices = address_choices(addresses_envelope)
         valid_ids = {choice[0] for choice in choices}

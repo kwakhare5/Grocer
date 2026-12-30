@@ -43,21 +43,30 @@ flowchart LR
 
 ## Speed and test results
 
-| Action | Median time (before to after) | DB calls per message | AI calls per message | Swiggy calls per message |
-| --- | --- | --- | --- | --- |
-| Greeting | `58.6` to `15.1 ms` | `3` to `0` | `1` to `0` | `0` |
-| Show cart | `1015.3` to `992.8 ms` | `7` to `0` | `1` to `0` | `1` |
-| Product search | `2030.0` to `1006.6 ms` | `11` to `0` | `1` | `2.0` to `1.2` |
-| Order history | `1002.9` to `1005.3 ms` | `7` to `0` | `1` to `0` | `1` |
-| Saved addresses | `1012.2` to `1005.3 ms` | `7` to `0` | `1` to `0` | `1` |
+Measured on `2026-12-30` (local benchmark uses synthetic Swiggy/Groq fakes; live rows hit real endpoints):
 
-| Check | Result | Bad writes | Errors | Notes |
+| Live check | Result | First hit | Warm median | Notes |
 | --- | --- | --- | --- | --- |
-| Local test suite (`pytest` and `ruff`) | `345 passed` | not applicable | `0` | Clean lint on local test PostgreSQL |
-| Live Groq check (36 cases) | `35/36 (97.2%)` | `0` | `0` | No private data sent |
-| Live Groq speed check (20 messages) | `19/20` | `0` | `0` | Shortcut `0 ms`, Groq median `654 ms` |
+| Website home (`GET /` on Vercel) | `HTTP 200` | `315.3 ms` | `180.4 ms` | `26.7 KB` |
+| OAuth redirect (`GET /?state=...` on Vercel) | `HTTP 307` | `206.3 ms` | `169.7 ms` | Redirects to Render `/oauth/callback` |
+| Privacy & terms pages (Vercel) | `HTTP 200` | `400.9–429.8 ms` | `161.1–270.7 ms` | Static HTML |
+| Swiggy OAuth metadata (public) | `HTTP 200` | `452.7 ms` | `278.5 ms` | Token exchange `497.9 ms`; live `@Grocerr_bot` read-only commands confirmed working (seconds not timed) |
+| Live Groq check (36 cases, 12s paced) | `36/36 (100.0%)` | — | — | `write_leaks=0`, `provider_errors=0`, `privacy_ok=True` |
+| Live Groq speed check (20 messages, 2026-12-25) | `19/20` | — | `654 ms` | Shortcut `0 ms` |
 
-Full run-by-run log: [docs/test-log.md](docs/test-log.md).
+| Local benchmark (`scripts/bench_local.py`) | Median (`p50`) | `p95` | DB / msg | AI / msg | Swiggy / msg |
+| --- | --- | --- | --- | --- | --- |
+| Greeting | `13.0 ms` | `14.4 ms` | `0.0` | `0.0` | `0.0` |
+| Show cart | `1006.6 ms` | `1009.8 ms` | `0.0` | `0.0` | `1.0` |
+| Product search | `1001.0 ms` | `2015.9 ms` | `0.0` | `1.0` | `1.2` |
+| Order history | `1006.5 ms` | `1019.5 ms` | `0.0` | `0.0` | `1.0` |
+| Saved addresses | `1005.6 ms` | `1007.7 ms` | `0.0` | `0.0` | `1.0` |
+
+| Suite | Result | Notes |
+| --- | --- | --- |
+| Local tests (`pytest` and `ruff`) | `345 passed in 29.29s` | Disposable local PostgreSQL; `ruff`: `All checks passed!` |
+
+Note: Python probes to Render (`grocer-backend-qwk4.onrender.com`) hit a Cloudflare `429` challenge; Render dashboard logs confirm `grocer-backend` is live (free tier sleeps after 15 min idle). Authenticated Swiggy MCP latency requires a live Telegram session and is not checked here. Full historical log: [docs/test-log.md](docs/test-log.md).
 
 ## Safety
 

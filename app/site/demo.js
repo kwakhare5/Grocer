@@ -54,7 +54,7 @@ if (chat && viewport) {
 
   function resetChat() {
     for (const step of steps) {
-      step.classList.remove('is-visible', 'has-tapback');
+      step.classList.remove('is-visible');
       const tapTarget = step.querySelector('[data-demo-tap]');
       if (tapTarget) tapTarget.classList.remove('is-tapped');
     }

@@ -547,3 +547,35 @@ The real local journey reached a Telegram product reply with a name, pack size a
   - `python -m ruff check app tests scripts/eval_groq.py scripts/bench_local.py` -> `All checks passed!` (`RUFF_EXIT=0`).
   - `python -m pytest -q` -> `345 passed in 29.75s` (`PYTEST_EXIT=0`).
 - Live Groq eval (prompt tweak for pack-size quantity) and Render deploy have not been run yet; changes remain local until approved to push/deploy.
+
+
+## 2026-12-30: unused code/CSS trim, test fixes, benchmarks, and live checks
+
+- Trimmed 258 dead lines + 1 dead JS class (no merging, no behavior changes):
+  - `app/instamart_client.py` (`-23`): unused `list_tools` and `get_tool_schema`.
+  - `app/more_actions.py` (`-4`): unused `clear_active_address`.
+  - `app/site/base.css` (`-20`): unused `.btn-paper` and orphaned `--stage-dark`, `--ok-bg`, `--bad-bg`.
+  - `app/site/phone.css` (`-42`): unused `.hero-badge`, `.hero-badge-pill`, `.hero-hint` (kept `.tg-btn-warn`, used in `app/site/index.html:203`).
+  - `app/site/sections.css` (`-169`): unused `.gate-*`, `.trust-mini-row`, `.closing-*`, `.btn-ghost-light`.
+  - `app/site/demo.js`: removed unused `has-tapback` class token.
+- Fixed 2 stale copy assertions (`tests/test_conversation_routing.py:117` `'blocked here'` -> `'turned off here'`; `tests/test_support_handoff.py:42` `'does not provide'` -> `'does not handle'`) and added a teardown fixture in `tests/conftest.py` to close test `SharedConnection` instances (prevents hitting Postgres `max_connections=100` during full suite runs; `app/db.py` unchanged).
+- Local verification against disposable `postgres:16-alpine` (`grocer-verify-20261230`, `127.0.0.1:55432`, removed after run):
+  - `python -m pytest -q` -> `345 passed in 29.29s` (`PYTEST_EXIT=0`).
+  - `python -m ruff check app tests scripts` -> `All checks passed!` (`RUFF_EXIT=0`).
+  - `python scripts/bench_local.py` -> `hi`: `p50=13.0 p95=14.4 db/req=0.0 groq/req=0.0 swiggy/req=0.0`; `cart`: `p50=1006.6 p95=1009.8 db/req=0.0 groq/req=0.0 swiggy/req=1.0`; `milk`: `p50=1001.0 p95=2015.9 db/req=0.0 groq/req=1.0 swiggy/req=1.2`; `orders`: `p50=1006.5 p95=1019.5 db/req=0.0 groq/req=0.0 swiggy/req=1.0`; `addresses`: `p50=1005.6 p95=1007.7 db/req=0.0 groq/req=0.0 swiggy/req=1.0`.
+- Live read-only HTTP checks (4 hits each; no secrets, zero writes, zero Telegram sends):
+  - `GET https://grocerr.vercel.app/` -> `[200, 200, 200, 200]`, `first_ms=315.3`, `warm_p50_ms=180.4`, `bytes=26718`.
+  - `GET https://grocerr.vercel.app/privacy` -> `[200, 200, 200, 200]`, `first_ms=429.8`, `warm_p50_ms=270.7`, `bytes=4672`.
+  - `GET https://grocerr.vercel.app/terms` -> `[200, 200, 200, 200]`, `first_ms=400.9`, `warm_p50_ms=161.1`, `bytes=4137`.
+  - `GET https://grocerr.vercel.app/?state=benchcheck` -> `[307, 307, 307, 307]`, `first_ms=206.3`, `warm_p50_ms=169.7`.
+  - `GET https://grocerr.vercel.app/static/base.css` -> `[200, 200, 200, 200]`, `first_ms=167.4`, `warm_p50_ms=163.0`, `bytes=8904`.
+  - `GET https://mcp.swiggy.com/.well-known/oauth-authorization-server` -> `[200, 200, 200, 200]`, `first_ms=452.7`, `warm_p50_ms=278.5`, `bytes=519`.
+  - `POST https://grocer-backend-qwk4.onrender.com/telegram/webhook` & `GET /connect/start` -> `429` Cloudflare challenge (`Just a moment...`); stopped probing. Read-only Render MCP confirmed `grocer-backend` (`srv-dagm3fijnfac73e5iod0`) is `live` on commit `3901ece` (`dep-dcplp3sipgvc73b7l2kg`).
+- Live Groq holdout evaluation (`python scripts/eval_groq.py`, 36 cases paced `12s` apart, `7m2s`, no secrets printed):
+  - `privacy_check: PASS (got=privacy_blocked)`
+  - `SUMMARY: matched=36/36 (100.0%) write_leaks=0 provider_errors=0 privacy_ok=True`.
+- Not checked: authenticated Swiggy MCP tool latencies (no local Swiggy access token), live Neon row counts, live Telegram sends, and visual browser rendering of trimmed CSS. Changes are local only (not committed, pushed, or deployed).
+- Follow-up read-only local Swiggy benchmark (Option B, loopback OAuth, in memory only, script deleted):
+  - Token exchange (`https://mcp.swiggy.com/auth/token`) succeeded in `497.9 ms`.
+  - First MCP `initialize` call (`https://mcp.swiggy.com/im`) via `app.instamart_client.InstamartClient` returned `HTTP Error 403: Forbidden` (cause not checked; no tokens printed or stored, zero Neon or cart writes).
+- Live Telegram read-only smoke test (`@Grocerr_bot`, `2026-12-30`): Karan ran `hi`, `milk`, `show my cart`, `show my addresses`, and `show my orders` and reported `all worked` (confirming Render does not hit the local `403`). Exact per-message seconds and verbatim reply shapes were not provided.

@@ -1,7 +1,7 @@
 # Handoff — Grocer (Speed Rollout Live + Safe Cleanup Done)
 
 ## Current state (2026-12-31)
-- **Git:** `main` pushed to `origin/main` at `fb4bc67` (local doc sync commit may be 1 commit ahead).
+- **Git:** `main` and `origin/main` synced (code live at `fb4bc67`; latest commits are doc/handoff updates only). `feat/speed-and-accuracy` is already merged (`d1c4acd`); stale `phase1-hosted-integration` branch left untouched.
 - **Hosted backend (Render):** `grocer-backend` (`srv-dagm3fijnfac73e5iod0`, free plan, `--no-access-log`, `LIVE_CHECKOUT_ENABLED=false`, `GROCER_SINGLE_PROCESS=1`, `WEB_CONCURRENCY=1`, Swiggy pacing default `1.0 s`).
   - **Live on `fb4bc67`** (`dep-dcqvvhdckfvc73apqvhg`, manual trigger — auto-deploy did not run).
 - **Hosted website (Vercel):** `https://grocerr.vercel.app/` (`HTTP 200`, `/?state=` → `307` Render `/oauth/callback`).

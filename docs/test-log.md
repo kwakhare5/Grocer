@@ -8,6 +8,17 @@ Chronological summary of test runs, live evaluations, and online checks pulled s
 
 ---
 
+## Full Real-Production Timing & Live Run (2026-12-31)
+
+| Date | Step | Env | Command / Action | Result | Notes |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| 2026-12-31 | Timing instrumentation + local checks | Disposable PG (`postgres:16-alpine`, `55433`, removed) | `ruff check app tests scripts` + `pytest -q` | Ruff: `All checks passed!`; Pytest: `345 passed in 30.02s` | Commit `9714471`, non-PII stdout `event=timing` logs |
+| 2026-12-31 | Hosted deploys & browser check | Vercel + Render (`dep-dcqutg59el5s73a9f710`) | 5-hit HTTP timing + visual browser check | Vercel `/` `200` (`344.9 ms` warm `p50`), `/?state=` `307` (`184.0 ms`), CSS/JS `167.3–239.6 ms`, Swiggy metadata `200` (`307.6 ms`); Render `live` in `40.1 s` | 0 console errors, 14/14 assets `200` |
+| 2026-12-31 | Fresh live Groq eval (36 cases) | Real Groq (`12s` pacing, `6m14s`) | `python scripts/eval_groq.py` | `36/36 (100.0%)`, `write_leaks=0`, `provider_errors=0`, `privacy_ok=True`; Groq `p50=539.6 ms` (`p95=831.3 ms`), shortcut `0.0 ms` | `n=32` Groq calls, `n=4` shortcuts |
+| 2026-12-31 | Real `@Grocerr_bot` production timing run | Render (`9714471`) + real Swiggy MCP + Groq + Neon + Telegram | `67` timing events across `27/27` webhooks (`ok=True`, `0` errors) | Swiggy `get_addresses` `323.4 ms`, `get_orders` `487.2 ms`, `update_cart` `469.6 ms`, `get_cart` `704.7 ms`, `search_products` `1,071.4 ms`; Groq `560.9 ms`; Neon DB `21.4 ms`; Telegram `900.2 ms`; E2E msg `p50=2,461.9 ms` (`p95=4,424.9 ms`), tap `p50=2,229.6 ms` | `LIVE_CHECKOUT_ENABLED=false`; `clear_cart` call and `/disconnect` + reconnect Neon counts not in this log window |
+
+---
+
 ## Dead-Code Trim, Test Fixes & Fresh Benchmarks (2026-12-30)
 
 | Date | Step | Env | Command / Action | Result | Notes |

@@ -579,3 +579,33 @@ The real local journey reached a Telegram product reply with a name, pack size a
   - Token exchange (`https://mcp.swiggy.com/auth/token`) succeeded in `497.9 ms`.
   - First MCP `initialize` call (`https://mcp.swiggy.com/im`) via `app.instamart_client.InstamartClient` returned `HTTP Error 403: Forbidden` (cause not checked; no tokens printed or stored, zero Neon or cart writes).
 - Live Telegram read-only smoke test (`@Grocerr_bot`, `2026-12-30`): Karan ran `hi`, `milk`, `show my cart`, `show my addresses`, and `show my orders` and reported `all worked` (confirming Render does not hit the local `403`). Exact per-message seconds and verbatim reply shapes were not provided.
+
+
+## 2026-12-31: full real-production timing & end-to-end verification
+
+- Added minimal non-PII `event=timing` stdout logs (`app/conversation.py`, `app/instamart_client.py`, `app/telegram_webhook.py`) and per-case latency summary in `scripts/eval_groq.py` (commit `9714471`). Zero text, queries, tokens, user IDs, addresses, or items are logged.
+- Local verification against disposable `postgres:16-alpine` (`grocer-verify-20261231`, removed after):
+  - `python -m ruff check app tests scripts` -> `All checks passed!`
+  - `python -m pytest -q` -> `345 passed in 30.02s` (`PYTEST_EXIT=0`).
+- Hosted deploys verified:
+  - Vercel (`https://grocerr.vercel.app`, 5 hits each): `/` `200` (`first=556.9 ms`, `warm_p50=344.9 ms`), `/privacy` `200` (`warm_p50=231.5 ms`), `/terms` `200` (`warm_p50=224.1 ms`), `/?state=livecheck20261231` `307` (`warm_p50=184.0 ms`), `base.css` `167.3 ms`, `phone.css` `239.6 ms`, `sections.css` `183.6 ms`, `demo.js` `178.1 ms`. Visual desktop browser check confirmed clean layout, 0 console errors, 14/14 assets `HTTP 200`.
+  - Swiggy public OAuth metadata (5 hits): `200`, `first=367.3 ms`, `warm_p50=307.6 ms`.
+  - Render (`grocer-backend`, `dep-dcqutg59el5s73a9f710`, commit `9714471`): `live` (deployed in `40.1 s`).
+- Fresh live Groq holdout evaluation (`python scripts/eval_groq.py`, 36 cases paced `12s` apart, `6m14s`, no secrets printed):
+  - `privacy_check: PASS (got=privacy_blocked)`
+  - `SUMMARY: matched=36/36 (100.0%) write_leaks=0 provider_errors=0 privacy_ok=True`
+  - `LATENCY_GROQ: n=32 min_ms=291.5 p50_ms=539.6 p95_ms=831.3 max_ms=1083.1`
+  - `LATENCY_SHORTCUT: n=4 min_ms=0.0 p50_ms=0.0 max_ms=0.0`
+- Real `@Grocerr_bot` production run captured from Render `list_logs` (`67` timing events, `27/27` webhooks `ok=True`, `0` errors; `2026-12-31T06:00:38Z–06:05:04Z`):
+  - `Swiggy get_addresses`: `n=4 ok=4/4 min=279.2 p50=323.4 p95=461.5 max=461.5 ms`
+  - `Swiggy get_cart`: `n=11 ok=11/11 min=595.5 p50=704.7 p95=854.1 max=854.1 ms`
+  - `Swiggy get_orders`: `n=4 ok=4/4 min=305.6 p50=487.2 p95=616.3 max=616.3 ms`
+  - `Swiggy search_products`: `n=6 ok=6/6 min=812.0 p50=1071.4 p95=1347.1 max=1347.1 ms`
+  - `Swiggy update_cart`: `n=3 ok=3/3 min=348.1 p50=469.6 p95=1157.6 max=1157.6 ms`
+  - `Swiggy initialize`: `586.6 ms`; `Swiggy tools/list`: `669.3 ms`
+  - `Groq (Render live)`: `n=10 ok=10/10 min=334.0 p50=560.9 p95=873.4 max=873.4 ms`
+  - `Neon DB inbox (in+out)`: `n=27 min=16.4 p50=21.4 p95=30.6 max=41.2 ms`
+  - `Telegram sendMessage`: `n=27 min=771.8 p50=900.2 p95=1048.2 max=1053.1 ms`
+  - `Webhook message`: `n=15 ok=15/15 min=998.0 p50=2461.9 p95=4424.9 max=4739.2 ms`
+  - `Webhook callback`: `n=12 ok=12/12 min=1713.0 p50=2229.6 p95=4735.7 max=13267.8 ms` (1 `13.3 s` callback-ack outlier, `0` errors)
+- Not observed in this log window: `/disconnect` + Neon SQL row counts + reconnect, `clear_cart` Swiggy call (no `op=clear_cart` logged; `cart_clear` intent ran and showed confirmation), and live order dispatch (`LIVE_CHECKOUT_ENABLED=false` by design).

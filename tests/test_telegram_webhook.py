@@ -1,6 +1,12 @@
+from secrets import randbits
+
 import pytest
+from cryptography.fernet import Fernet
 from fastapi.testclient import TestClient
 
+from app.confirmed_connections import ConfirmedConnections
+from app.pending_connection import PendingConnection, PendingConnections
+from app.telegram_inbox import TelegramInbox
 from app.telegram_webhook import create_app
 
 
@@ -19,3 +25,50 @@ def test_correct_secret_still_fails_closed_until_handler_is_ready():
 def test_invalid_secret_cannot_start_webhook(secret):
     with pytest.raises(ValueError):
         create_app(secret)
+
+
+@pytest.mark.parametrize('callback_data', ['c_unknown', 'd_unknown'])
+def test_connect_and_disconnect_callbacks_do_not_send_parallel_empty_ack(local_test_dsn, capsys, callback_data):
+    user = randbits(52) + 1
+    store = ConfirmedConnections(local_test_dsn, Fernet.generate_key(), user)
+    store.save(user, PendingConnection('synthetic', None, expires_at=2000000000))
+    sent = []
+    client = TestClient(create_app('secret', PendingConnections(user), store,
+                                   inbox=TelegramInbox(local_test_dsn), outbound=sent.append))
+    callback = {
+        'update_id': randbits(62),
+        'callback_query': {
+            'id': 'toast-qid',
+            'from': {'id': user},
+            'message': {'chat': {'id': user, 'type': 'private'}},
+            'data': callback_data,
+        },
+    }
+    resp = client.post('/telegram/webhook', headers={'X-Telegram-Bot-Api-Secret-Token': 'secret'}, json=callback)
+    assert resp.status_code == 200
+    assert len(sent) == 1
+    assert sent[0]['method'] == 'answerCallbackQuery'
+    assert sent[0].get('show_alert') is True
+    out = capsys.readouterr().out
+    assert 'event=timing stage=webhook kind=callback ok=True ' in out
+    assert 'ack_ms=' not in out
+
+
+def test_legacy_address_callback_without_inbox_returns_toast_only(local_test_dsn):
+    user = randbits(52) + 1
+    store = ConfirmedConnections(local_test_dsn, Fernet.generate_key(), user)
+    client = TestClient(create_app('secret', PendingConnections(user), store))
+    callback = {
+        'update_id': randbits(62),
+        'callback_query': {
+            'id': 'legacy-qid',
+            'from': {'id': user},
+            'message': {'chat': {'id': user, 'type': 'private'}},
+            'data': 'a_unknown',
+        },
+    }
+    resp = client.post('/telegram/webhook', headers={'X-Telegram-Bot-Api-Secret-Token': 'secret'}, json=callback)
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body['method'] == 'answerCallbackQuery'
+    assert body['show_alert'] is True

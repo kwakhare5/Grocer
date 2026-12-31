@@ -14,14 +14,71 @@ from tests.cart_fakes import json_response, post_callback, post_text, swiggy_res
 
 def test_exact_shortcuts_match_and_mixed_phrases_do_not():
     assert match_shortcut('hi') == Interpretation('chat_help')
+    assert match_shortcut('hi what can you do') == Interpretation('chat_help')
+    assert match_shortcut('thanks!') == Interpretation('chat_help')
+    assert match_shortcut('Thank You.') == Interpretation('chat_help')
     assert match_shortcut('  SHOW MY CART!! ') == Interpretation('cart_lookup')
     assert match_shortcut('Mera Cart?') == Interpretation('cart_lookup')
+    assert match_shortcut('mera cart dikhao') == Interpretation('cart_lookup')
+    assert match_shortcut('cart dikhao') == Interpretation('cart_lookup')
+    assert match_shortcut('show my cart and bill') == Interpretation('cart_lookup')
+    assert match_shortcut('whats in my cart?') == Interpretation('cart_lookup')
+    assert match_shortcut("what's in my cart?") == Interpretation('cart_lookup')
+    assert match_shortcut('mera bill') == Interpretation('cart_lookup')
+    assert match_shortcut('mera bill dikhao') == Interpretation('cart_lookup')
+    assert match_shortcut('show my bill') == Interpretation('cart_lookup')
+    assert match_shortcut('clear cart') == Interpretation('cart_clear')
+    assert match_shortcut('clear my cart') == Interpretation('cart_clear')
+    assert match_shortcut('empty cart') == Interpretation('cart_clear')
+    assert match_shortcut('empty my cart') == Interpretation('cart_clear')
+    assert match_shortcut('cart khaali karo') == Interpretation('cart_clear')
+    assert match_shortcut('cart khali karo') == Interpretation('cart_clear')
     assert match_shortcut('orders.') == Interpretation('order_history')
+    assert match_shortcut('mere orders') == Interpretation('order_history')
+    assert match_shortcut('mere orders dikhao') == Interpretation('order_history')
+    assert match_shortcut('orders dikhao') == Interpretation('order_history')
+    assert match_shortcut('order history') == Interpretation('order_history')
+    assert match_shortcut('recent orders') == Interpretation('order_history')
     assert match_shortcut('change address') == Interpretation('address_list')
+    assert match_shortcut('switch address') == Interpretation('address_list')
+    assert match_shortcut('mere addresses') == Interpretation('address_list')
+    assert match_shortcut('mere addresses dikhao') == Interpretation('address_list')
+    assert match_shortcut('addresses dikhao') == Interpretation('address_list')
+    assert match_shortcut('saved addresses') == Interpretation('address_list')
     assert match_shortcut('track my order') == Interpretation('order_track')
+    assert match_shortcut('mera order kaha hai?') == Interpretation('order_track')
+    assert match_shortcut('mera order kahan hai?') == Interpretation('order_track')
+    assert match_shortcut('where is my order?') == Interpretation('order_track')
+    assert match_shortcut('where is my delivery?') == Interpretation('order_track')
+    assert match_shortcut('reorder') == Interpretation('reorder_preview')
+    assert match_shortcut('reorder my last order') == Interpretation('reorder_preview')
+    assert match_shortcut('repeat last order') == Interpretation('reorder_preview')
+    assert match_shortcut('repeat my last order') == Interpretation('reorder_preview')
+    assert match_shortcut('place my order') == Interpretation('checkout_request')
+    assert match_shortcut('order my cart') == Interpretation('checkout_request')
+    assert match_shortcut('buy my cart') == Interpretation('checkout_request')
+    assert match_shortcut('review checkout') == Interpretation('checkout_request')
 
+    assert match_shortcut('/cart') == Interpretation('cart_lookup')
+    assert match_shortcut('  /ORDERS  ') == Interpretation('order_history')
+    assert match_shortcut('/Addresses') == Interpretation('address_list')
+    assert match_shortcut('/help') == Interpretation('chat_help')
+    assert match_shortcut('/clear') == Interpretation('cart_clear')
+    assert match_shortcut('/checkout') == Interpretation('checkout_request')
+    assert match_shortcut('/start') == Interpretation('chat_help')
+
+    assert match_shortcut('/foo') is None
+    assert match_shortcut('/delete') is None
+    assert match_shortcut('/pay') is None
+    assert match_shortcut('/disconnect') is None
+    assert match_shortcut('/start token') is None
+    assert match_shortcut('/cart?') is None
+    assert match_shortcut('yes') is None
+    assert match_shortcut('ok') is None
+    assert match_shortcut('confirm') is None
     assert match_shortcut('remove milk from cart') is None
     assert match_shortcut('show cart and checkout') is None
+    assert match_shortcut('clear cart and checkout') is None
     assert match_shortcut('add 2 bread') is None
     assert match_shortcut('milk') is None
     assert match_shortcut('doodh') is None

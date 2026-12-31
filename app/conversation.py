@@ -236,6 +236,16 @@ def parse_interpretation(raw_content):
     return Interpretation(intent)
 
 
+_COMMAND_INTENTS = {
+    '/cart': 'cart_lookup',
+    '/orders': 'order_history',
+    '/addresses': 'address_list',
+    '/help': 'chat_help',
+    '/clear': 'cart_clear',
+    '/checkout': 'checkout_request',
+    '/start': 'chat_help',
+}
+
 _SHORTCUT_INTENTS = {
     'hi': 'chat_help',
     'hello': 'chat_help',
@@ -243,8 +253,15 @@ _SHORTCUT_INTENTS = {
     'help': 'chat_help',
     'menu': 'chat_help',
     'start': 'chat_help',
-    'checkout': 'checkout_request',
     'what can you do': 'chat_help',
+    'hi what can you do': 'chat_help',
+    'thanks': 'chat_help',
+    'thank you': 'chat_help',
+    'checkout': 'checkout_request',
+    'place my order': 'checkout_request',
+    'order my cart': 'checkout_request',
+    'buy my cart': 'checkout_request',
+    'review checkout': 'checkout_request',
     'cart': 'cart_lookup',
     'my cart': 'cart_lookup',
     'show cart': 'cart_lookup',
@@ -253,28 +270,64 @@ _SHORTCUT_INTENTS = {
     'bill': 'cart_lookup',
     'my bill': 'cart_lookup',
     'show bill': 'cart_lookup',
+    'show my bill': 'cart_lookup',
     'mera cart': 'cart_lookup',
+    'mera cart dikhao': 'cart_lookup',
+    'cart dikhao': 'cart_lookup',
+    'show my cart and bill': 'cart_lookup',
+    'whats in my cart': 'cart_lookup',
+    "what's in my cart": 'cart_lookup',
+    'mera bill': 'cart_lookup',
+    'mera bill dikhao': 'cart_lookup',
+    'clear cart': 'cart_clear',
+    'clear my cart': 'cart_clear',
+    'empty cart': 'cart_clear',
+    'empty my cart': 'cart_clear',
+    'cart khaali karo': 'cart_clear',
+    'cart khali karo': 'cart_clear',
     'orders': 'order_history',
     'my orders': 'order_history',
     'show orders': 'order_history',
     'show my orders': 'order_history',
     'last order': 'order_history',
     'past orders': 'order_history',
+    'mere orders': 'order_history',
+    'mere orders dikhao': 'order_history',
+    'orders dikhao': 'order_history',
+    'order history': 'order_history',
+    'recent orders': 'order_history',
     'addresses': 'address_list',
     'my addresses': 'address_list',
     'show addresses': 'address_list',
     'show my addresses': 'address_list',
     'address': 'address_list',
     'change address': 'address_list',
+    'switch address': 'address_list',
+    'mere addresses': 'address_list',
+    'mere addresses dikhao': 'address_list',
+    'addresses dikhao': 'address_list',
+    'saved addresses': 'address_list',
     'track': 'order_track',
     'track order': 'order_track',
     'track my order': 'order_track',
     'delivery status': 'order_track',
+    'mera order kaha hai': 'order_track',
+    'mera order kahan hai': 'order_track',
+    'where is my order': 'order_track',
+    'where is my delivery': 'order_track',
+    'reorder': 'reorder_preview',
+    'reorder my last order': 'reorder_preview',
+    'repeat last order': 'reorder_preview',
+    'repeat my last order': 'reorder_preview',
 }
 
 
 def match_shortcut(text):
-    normalized = re.sub(r'\s+', ' ', text.strip().lower()).rstrip('?!.').strip()
+    cleaned = re.sub(r'\s+', ' ', text.strip().lower())
+    cmd_intent = _COMMAND_INTENTS.get(cleaned)
+    if cmd_intent is not None:
+        return Interpretation(cmd_intent)
+    normalized = cleaned.rstrip('?!.').strip()
     intent = _SHORTCUT_INTENTS.get(normalized)
     return None if intent is None else Interpretation(intent)
 

@@ -95,7 +95,9 @@ def test_search_cold_and_warm_cache_reduce_db_reads(local_test_dsn, monkeypatch)
     store = CountingStore(real_store)
     shopping = Shopping(store)
 
-    monkeypatch.setattr('urllib.request.OpenerDirector.open', _make_fake_swiggy())
+    from tests.http_fakes import patch_https_pool
+
+    patch_https_pool(monkeypatch, _make_fake_swiggy())
     monkeypatch.setattr(client_module, '_LAST_CALL', 0.0)
     monkeypatch.setattr(client_module.time, 'sleep', lambda _d: None)
 
@@ -128,7 +130,9 @@ def test_single_read_call_drops_mid_read_snapshot_checks(local_test_dsn, monkeyp
     store = CountingStore(real_store)
     shopping = Shopping(store)
 
-    monkeypatch.setattr('urllib.request.OpenerDirector.open', _make_fake_swiggy())
+    from tests.http_fakes import patch_https_pool
+
+    patch_https_pool(monkeypatch, _make_fake_swiggy())
     monkeypatch.setattr(client_module, '_LAST_CALL', 0.0)
     monkeypatch.setattr(client_module.time, 'sleep', lambda _d: None)
 
@@ -146,7 +150,9 @@ def test_write_call_still_checks_snapshot_before_dispatch_and_aborts(local_test_
     shopping = Shopping(store)
 
     seen_tools = []
-    monkeypatch.setattr('urllib.request.OpenerDirector.open', _make_fake_swiggy(seen_tools=seen_tools))
+    from tests.http_fakes import patch_https_pool
+
+    patch_https_pool(monkeypatch, _make_fake_swiggy(seen_tools=seen_tools))
     # Force _ensure_session to hit time.sleep so we can swap the DB connection before dispatch.
     monkeypatch.setattr(client_module, '_LAST_CALL', client_module.time.monotonic())
 
@@ -196,7 +202,9 @@ def test_credentials_never_cached_across_separate_searches(local_test_dsn, monke
     shopping = Shopping(store)
 
     seen_auth = []
-    monkeypatch.setattr('urllib.request.OpenerDirector.open', _make_fake_swiggy(seen_auth=seen_auth))
+    from tests.http_fakes import patch_https_pool
+
+    patch_https_pool(monkeypatch, _make_fake_swiggy(seen_auth=seen_auth))
     monkeypatch.setattr(client_module, '_LAST_CALL', 0.0)
     monkeypatch.setattr(client_module.time, 'sleep', lambda _d: None)
 

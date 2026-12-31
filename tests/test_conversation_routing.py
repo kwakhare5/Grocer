@@ -11,6 +11,7 @@ from app.confirmed_connections import ConfirmedConnections
 from app.conversation import GROQ_URL, GroqInterpreter
 from app.pending_connection import PendingConnection, PendingConnections
 from app.telegram_webhook import create_app
+from tests.http_fakes import patch_https_pool
 
 
 def _json_response(payload):
@@ -74,7 +75,7 @@ def _install_http_boundary(monkeypatch, *, groq_handler, swiggy_calls):
                 }}}, payload['id'])
         raise AssertionError(f'Unexpected URL: {request.full_url}')
 
-    monkeypatch.setattr('urllib.request.OpenerDirector.open', fake_open)
+    patch_https_pool(monkeypatch, fake_open)
     monkeypatch.setattr('app.instamart_client._LAST_CALL', 0.0)
 
 
@@ -275,9 +276,11 @@ def test_safe_slash_commands_route_directly_and_keep_confirm_gates(local_test_ds
         cart_sequence=[cart_data, cart_data, cart_data],
         tools=['get_addresses', 'get_cart', 'get_orders', 'clear_cart', 'checkout', 'confirm_order'],
     )
-    real_open = __import__('urllib.request').request.OpenerDirector.open
+    from app.http_pool import HTTPS_POOL
 
-    def wrap_open(self, request, timeout):
+    prev_request = HTTPS_POOL.request
+
+    def wrap_open(_self, request, timeout):
         if request.full_url == GROQ_URL:
             return fail_groq(request)
         if request.full_url == 'https://mcp.swiggy.com/im':
@@ -285,9 +288,19 @@ def test_safe_slash_commands_route_directly_and_keep_confirm_gates(local_test_ds
             if payload.get('method') == 'tools/call' and payload['params']['name'] == 'get_orders':
                 swiggy_calls.append(('get_orders', payload['params'].get('arguments', {})))
                 return swiggy_result({'structuredContent': {'orders': []}}, payload['id'])
-        return real_open(self, request, timeout)
+        resp = prev_request(
+            request.full_url,
+            method=request.get_method(),
+            body=request.data,
+            headers=dict(request.header_items()),
+            timeout=timeout,
+        )
+        raw = io.BytesIO(resp.body)
+        raw.status = resp.status
+        raw.headers = resp.headers
+        return raw
 
-    monkeypatch.setattr('urllib.request.OpenerDirector.open', wrap_open)
+    patch_https_pool(monkeypatch, wrap_open)
     client, store = make_cart_client(local_test_dsn)
 
     assert 'quick button below' in post_text(client, '  /HELP  ', update_id=9501).json()['text']

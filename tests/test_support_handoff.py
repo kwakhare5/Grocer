@@ -32,7 +32,9 @@ def test_support_handoff_makes_zero_swiggy_calls_and_points_to_app(local_test_ds
             })}}]})
         raise AssertionError(f'Support handoff must never call Swiggy: {request.full_url}')
 
-    monkeypatch.setattr('urllib.request.OpenerDirector.open', fake_open)
+    from tests.http_fakes import patch_https_pool
+
+    patch_https_pool(monkeypatch, fake_open)
     store = ConfirmedConnections(local_test_dsn, Fernet.generate_key(), 42)
     store.save(42, PendingConnection('tok', None, expires_at=2000000000))
     client = TestClient(create_app('secret', PendingConnections(42), store, interpreter=GroqInterpreter('gsk_synthetic')))

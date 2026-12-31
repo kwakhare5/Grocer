@@ -2,6 +2,7 @@
 
 import secrets
 import time
+from concurrent.futures import ThreadPoolExecutor
 
 import psycopg
 
@@ -257,23 +258,40 @@ class MoreActionsMixin:
         if not addr_id:
             return 'Please choose an address first (say "show my addresses") before previewing a reorder.', None
 
-        ready = []
-        skipped_lines = []
-        ready_lines = []
-        for query, raw_qty in items:
+        def _search_one(item):
+            query, raw_qty = item
             qty = min(raw_qty, MAX_QUANTITY)
             try:
                 result = self._call('search_products', {'query': query, 'addressId': addr_id}, expected_snapshot=snapshot)
-                candidates = product_candidates(result, limit=3)
-            except ChoiceExpired:
+                return query, qty, product_candidates(result, limit=3, query=query), None
+            except (ChoiceExpired, ReconnectRequired, SwiggyRateLimitError, *_READ_ERRORS) as exc:
+                return query, qty, None, exc
+
+        if len(items) == 1:
+            search_outcomes = [_search_one(items[0])]
+        else:
+            with ThreadPoolExecutor(max_workers=len(items)) as pool:
+                search_outcomes = list(pool.map(_search_one, items))
+
+        for _query, _qty, _candidates, exc in search_outcomes:
+            if isinstance(exc, ChoiceExpired):
                 return 'Connection changed. Please try again.', None
-            except ReconnectRequired:
+        for _query, _qty, _candidates, exc in search_outcomes:
+            if isinstance(exc, ReconnectRequired):
                 return 'Please sign in to Swiggy again.', None
-            except SwiggyRateLimitError as exc:
+        for _query, _qty, _candidates, exc in search_outcomes:
+            if isinstance(exc, SwiggyRateLimitError):
                 return rate_limit_message(exc), None
-            except _READ_ERRORS:
-                skipped_lines.append(f'- Could not check "{query}".')
-                continue
+
+        ready = []
+        skipped_lines = []
+        ready_lines = []
+        for query, qty, candidates, exc in search_outcomes:
+            if exc is not None:
+                if isinstance(exc, _READ_ERRORS):
+                    skipped_lines.append(f'- Could not check "{query}".')
+                    continue
+                raise exc
             if not candidates:
                 skipped_lines.append(f'- Unavailable: "{query}".')
                 continue

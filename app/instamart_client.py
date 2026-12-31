@@ -3,17 +3,19 @@
 import hashlib
 import json
 import math
+import os
 import threading
 import time
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
 from urllib.error import HTTPError
-from urllib.request import ProxyHandler, Request, build_opener
 
+from app.http_pool import HTTPS_POOL, ResponseTooLargeError
 from app.instamart_results import SwiggyToolError, parse_tool_result
-from app.telegram_polling import NoRedirect
 
 MIN_CALL_INTERVAL_SECONDS = 1.0
+_MIN_CONFIG_INTERVAL = 0.2
+_MAX_CONFIG_INTERVAL = 5.0
 MAX_RETRY_AFTER_SECONDS = 300
 _READ_ONLY_TOOLS = frozenset({
     'get_addresses', 'search_products', 'get_cart', 'get_orders', 'get_delivery_status', 'get_payment_options',
@@ -21,7 +23,8 @@ _READ_ONLY_TOOLS = frozenset({
 _CART_WRITE_TOOLS = frozenset({'update_cart', 'clear_cart'})
 _CHECKOUT_WRITE_TOOLS = frozenset({'checkout', 'confirm_order'})
 
-_CALL_LOCK = threading.Lock()
+_SESSION_LOCK = threading.RLock()
+_PACE_LOCK = threading.Lock()
 _LAST_CALL = 0.0
 _SESSION_CACHE = None
 
@@ -36,9 +39,32 @@ class SwiggyRateLimitError(SwiggyToolError):
         self.retry_after = retry_after
 
 
+def call_interval_seconds():
+    raw = os.environ.get('SWIGGY_MIN_CALL_INTERVAL_SECONDS')
+    if raw is None or not raw.strip():
+        return MIN_CALL_INTERVAL_SECONDS
+    try:
+        value = float(raw.strip())
+    except ValueError:
+        return MIN_CALL_INTERVAL_SECONDS
+    if not math.isfinite(value) or not (_MIN_CONFIG_INTERVAL <= value <= _MAX_CONFIG_INTERVAL):
+        return MIN_CALL_INTERVAL_SECONDS
+    return value
+
+
+def _reserve_pace_slot():
+    global _LAST_CALL
+    interval = call_interval_seconds()
+    with _PACE_LOCK:
+        now = time.monotonic()
+        slot = max(now, _LAST_CALL + interval) if _LAST_CALL else now
+        _LAST_CALL = slot
+        return slot - now
+
+
 def clear_session_cache():
     global _SESSION_CACHE
-    with _CALL_LOCK:
+    with _SESSION_LOCK:
         _SESSION_CACHE = None
 
 
@@ -100,12 +126,23 @@ class InstamartClient:
         global _SESSION_CACHE
         self._protocol = None
         self._tools = None
-        if _SESSION_CACHE is not None and _SESSION_CACHE[0] == self._token_hash:
-            _SESSION_CACHE = None
+        with _SESSION_LOCK:
+            if _SESSION_CACHE is not None and _SESSION_CACHE[0] == self._token_hash:
+                _SESSION_CACHE = None
 
-    def _open_or_raise(self, request):
+    def _post_or_raise(self, body, headers, *, idempotent):
         try:
-            return build_opener(ProxyHandler({}), NoRedirect()).open(request, timeout=15)
+            return HTTPS_POOL.request(
+                'https://mcp.swiggy.com/im',
+                method='POST',
+                body=body,
+                headers=headers,
+                timeout=15,
+                max_bytes=1048576,
+                idempotent=idempotent,
+            )
+        except ResponseTooLargeError:
+            raise SwiggyToolError('Swiggy response too large') from None
         except HTTPError as exc:
             if exc.code == 429:
                 header = exc.headers.get('Retry-After') if exc.headers is not None else None
@@ -117,19 +154,18 @@ class InstamartClient:
                 self._invalidate_session()
             raise
 
-    def _request(self, method, params, request_id):
+    def _request(self, method, params, request_id, *, idempotent=False):
         payload = {'jsonrpc': '2.0', 'id': request_id, 'method': method, 'params': params}
         headers = {'Content-Type': 'application/json', 'Accept': 'application/json, text/event-stream',
                    'Authorization': 'Bearer ' + self._token}
         if self._protocol is not None:
             headers['MCP-Protocol-Version'] = self._protocol
         op = params.get('name') if method == 'tools/call' and isinstance(params, dict) and isinstance(params.get('name'), str) else method
-        request = Request('https://mcp.swiggy.com/im', data=json.dumps(payload).encode('utf-8'), headers=headers)
+        body_bytes = json.dumps(payload).encode('utf-8')
         t0 = time.perf_counter()
         try:
-            with self._open_or_raise(request) as response:
-                body = response.read(1048577)
-            result = parse_rpc_response(body, request_id)
+            response = self._post_or_raise(body_bytes, headers, idempotent=idempotent)
+            result = parse_rpc_response(response.body, request_id)
         except SwiggyAuthError:
             self._invalidate_session()
             print(f'event=timing stage=swiggy op={op} ok=False err=auth ms={(time.perf_counter() - t0) * 1000.0:.1f}', flush=True)
@@ -144,36 +180,38 @@ class InstamartClient:
         headers = {'Content-Type': 'application/json', 'Accept': 'application/json, text/event-stream',
                    'Authorization': 'Bearer ' + self._token, 'MCP-Protocol-Version': self._protocol}
         body = json.dumps({'jsonrpc': '2.0', 'method': 'notifications/initialized'}).encode('utf-8')
-        request = Request('https://mcp.swiggy.com/im', data=body, headers=headers)
-        with self._open_or_raise(request) as response:
-            if response.status not in (200, 202, 204):
-                raise SwiggyToolError('Swiggy initialization failed')
+        response = self._post_or_raise(body, headers, idempotent=False)
+        if response.status not in (200, 202, 204):
+            raise SwiggyToolError('Swiggy initialization failed')
 
     def _ensure_session(self, *, before_dispatch=None):
-        global _LAST_CALL, _SESSION_CACHE
-        delay = MIN_CALL_INTERVAL_SECONDS - (time.monotonic() - _LAST_CALL)
-        if _LAST_CALL and delay > 0:
-            time.sleep(delay)
-        if before_dispatch is not None:
-            before_dispatch()
-        _LAST_CALL = time.monotonic()
-        if _SESSION_CACHE is not None and _SESSION_CACHE[0] == self._token_hash:
-            _, self._protocol, self._tools = _SESSION_CACHE
-        else:
+        global _SESSION_CACHE
+        with _SESSION_LOCK:
+            if _SESSION_CACHE is not None and _SESSION_CACHE[0] == self._token_hash:
+                _, self._protocol, self._tools = _SESSION_CACHE
+                return False
             if _SESSION_CACHE is not None:
                 _SESSION_CACHE = None
             self._protocol = None
             self._tools = None
-        if self._protocol is None:
-            response = self._request('initialize', {'protocolVersion': '2025-03-26', 'capabilities': {},
-                                                    'clientInfo': {'name': 'grocer', 'version': '1.0'}}, 1)
+            delay = _reserve_pace_slot()
+            if delay > 0:
+                time.sleep(delay)
+            if before_dispatch is not None:
+                before_dispatch()
+            response = self._request(
+                'initialize',
+                {'protocolVersion': '2025-03-26', 'capabilities': {},
+                 'clientInfo': {'name': 'grocer', 'version': '1.0'}},
+                1,
+                idempotent=True,
+            )
             version = response.get('protocolVersion')
             if version not in ('2025-03-26', '2024-11-05'):
                 raise SwiggyToolError('Unsupported Swiggy protocol')
             self._protocol = version
             self._initialized()
-        if self._tools is None:
-            listing = self._request('tools/list', {}, 2)
+            listing = self._request('tools/list', {}, 2, idempotent=True)
             tools = listing.get('tools')
             if not isinstance(tools, list):
                 raise SwiggyToolError('Invalid Swiggy tool list')
@@ -181,17 +219,21 @@ class InstamartClient:
                 tool['name'] for tool in tools if isinstance(tool, dict) and isinstance(tool.get('name'), str)
             )
             _SESSION_CACHE = (self._token_hash, self._protocol, self._tools)
+            return True
 
     def raw_call(self, name, arguments, *, before_dispatch=None):
         if name not in _READ_ONLY_TOOLS or not isinstance(arguments, dict):
             raise ValueError('Only read-only product, address, cart, and order tools are supported')
-        with _CALL_LOCK:
-            self._ensure_session(before_dispatch=before_dispatch)
-            if name not in self._tools:
-                raise SwiggyToolError('Swiggy tool is unavailable')
-            if before_dispatch is not None:
-                before_dispatch()
-            return self._request('tools/call', {'name': name, 'arguments': arguments}, 3)
+        did_handshake = self._ensure_session(before_dispatch=before_dispatch)
+        if name not in self._tools:
+            raise SwiggyToolError('Swiggy tool is unavailable')
+        if not did_handshake:
+            delay = _reserve_pace_slot()
+            if delay > 0:
+                time.sleep(delay)
+        if before_dispatch is not None:
+            before_dispatch()
+        return self._request('tools/call', {'name': name, 'arguments': arguments}, 3, idempotent=True)
 
     def call(self, name, arguments, *, before_dispatch=None):
         return parse_tool_result(self.raw_call(name, arguments, before_dispatch=before_dispatch))
@@ -199,15 +241,18 @@ class InstamartClient:
     def call_cart_write(self, name, arguments, *, before_dispatch=None, on_dispatch=None):
         if name not in _CART_WRITE_TOOLS or not isinstance(arguments, dict):
             raise ValueError('Only cart write tools are supported')
-        with _CALL_LOCK:
-            self._ensure_session(before_dispatch=before_dispatch)
-            if name not in self._tools:
-                raise SwiggyToolError('Swiggy cart write tool is unavailable')
-            if before_dispatch is not None:
-                before_dispatch()
-            if on_dispatch is not None:
-                on_dispatch()
-            result = self._request('tools/call', {'name': name, 'arguments': arguments}, 3)
+        did_handshake = self._ensure_session(before_dispatch=before_dispatch)
+        if name not in self._tools:
+            raise SwiggyToolError('Swiggy cart write tool is unavailable')
+        if not did_handshake:
+            delay = _reserve_pace_slot()
+            if delay > 0:
+                time.sleep(delay)
+        if before_dispatch is not None:
+            before_dispatch()
+        if on_dispatch is not None:
+            on_dispatch()
+        result = self._request('tools/call', {'name': name, 'arguments': arguments}, 3, idempotent=False)
         if not isinstance(result, dict) or result.get('isError') is True:
             raise SwiggyToolError('Swiggy cart write failed')
         envelope = result.get('structuredContent')
@@ -237,13 +282,16 @@ class InstamartClient:
             raise ValueError('finalize=true is not permitted during read-only payment status checks')
         safe_args = {key: value for key, value in arguments.items() if key != 'finalize'}
         safe_args['finalize'] = False
-        with _CALL_LOCK:
-            self._ensure_session(before_dispatch=before_dispatch)
-            if 'check_payment_status' not in self._tools:
-                raise SwiggyToolError('Swiggy payment status tool is unavailable')
-            if before_dispatch is not None:
-                before_dispatch()
-            return self._request('tools/call', {'name': 'check_payment_status', 'arguments': safe_args}, 3)
+        did_handshake = self._ensure_session(before_dispatch=before_dispatch)
+        if 'check_payment_status' not in self._tools:
+            raise SwiggyToolError('Swiggy payment status tool is unavailable')
+        if not did_handshake:
+            delay = _reserve_pace_slot()
+            if delay > 0:
+                time.sleep(delay)
+        if before_dispatch is not None:
+            before_dispatch()
+        return self._request('tools/call', {'name': 'check_payment_status', 'arguments': safe_args}, 3, idempotent=False)
 
     def call_checkout_write(
         self, name, arguments, *, live_checkout_enabled=False, before_dispatch=None, on_dispatch=None,
@@ -255,12 +303,15 @@ class InstamartClient:
             raise ValueError('Only checkout and confirm_order tools are permitted here')
         if name == 'checkout' and arguments.get('confirmDuplicate') is True:
             raise ValueError('confirmDuplicate=true is not permitted')
-        with _CALL_LOCK:
-            self._ensure_session(before_dispatch=before_dispatch)
-            if name not in self._tools:
-                raise SwiggyToolError('Swiggy checkout tool is unavailable')
-            if before_dispatch is not None:
-                before_dispatch()
-            if on_dispatch is not None:
-                on_dispatch()
-            return self._request('tools/call', {'name': name, 'arguments': arguments}, 3)
+        did_handshake = self._ensure_session(before_dispatch=before_dispatch)
+        if name not in self._tools:
+            raise SwiggyToolError('Swiggy checkout tool is unavailable')
+        if not did_handshake:
+            delay = _reserve_pace_slot()
+            if delay > 0:
+                time.sleep(delay)
+        if before_dispatch is not None:
+            before_dispatch()
+        if on_dispatch is not None:
+            on_dispatch()
+        return self._request('tools/call', {'name': name, 'arguments': arguments}, 3, idempotent=False)

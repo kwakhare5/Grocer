@@ -104,7 +104,9 @@ def _install_cart_boundary(monkeypatch, cart_factory, *, groq_intent='cart_looku
                 return cart_factory(payload['id'])
         raise AssertionError(f'Unexpected URL or tool: {request.full_url}')
 
-    monkeypatch.setattr('urllib.request.OpenerDirector.open', fake_open)
+    from tests.http_fakes import patch_https_pool
+
+    patch_https_pool(monkeypatch, fake_open)
     monkeypatch.setattr(client_module, '_LAST_CALL', 0.0)
     monkeypatch.setattr(client_module.time, 'sleep', lambda _d: None)
     return calls
@@ -218,7 +220,9 @@ def test_cart_failure_expired_and_rate_limit_replies_are_distinct(local_test_dsn
         headers['Retry-After'] = '8'
         raise HTTPError(request.full_url, 429, 'Too Many Requests', headers, None)
 
-    monkeypatch.setattr('urllib.request.OpenerDirector.open', rate_limit_open)
+    from tests.http_fakes import patch_https_pool
+
+    patch_https_pool(monkeypatch, rate_limit_open)
     monkeypatch.setattr(client_module, '_LAST_CALL', 0.0)
     rl_resp = _post_text(_client(local_test_dsn), 'show my cart', update_id=2004)
     assert rl_resp.json()['text'] == 'Swiggy is busy right now. Please wait about 8 seconds and try again.'

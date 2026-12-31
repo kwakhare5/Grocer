@@ -1,15 +1,47 @@
-import time
 
 import pytest
 
 from app.shopping import Shopping
 
 
-def test_stale_address_tap_does_not_discard_new_choice():
-    shopping = Shopping(None)
-    shopping._choices['a_new'] = (time.monotonic() + 600, 'milk', 'synthetic-address')
+def test_stale_address_tap_does_not_discard_new_choice(local_test_dsn, monkeypatch):
+    import io
+    import json
+
+    from cryptography.fernet import Fernet
+
+    from app.confirmed_connections import ConfirmedConnections
+    from app.pending_connection import PendingConnection
+    from tests.http_fakes import patch_https_pool
+
+    def synthetic_open(_self, request, timeout):
+        payload = json.loads(request.data)
+        method = payload['method']
+        if method == 'notifications/initialized':
+            response = io.BytesIO(b'')
+            response.status = 202
+            return response
+        if method == 'initialize':
+            result = {'protocolVersion': '2025-03-26'}
+        elif method == 'tools/list':
+            result = {'tools': [{'name': 'get_addresses'}, {'name': 'search_products'}]}
+        elif payload['params']['name'] == 'get_addresses':
+            result = {'structuredContent': {'success': True, 'data': {
+                'addresses': [{'id': 'a', 'addressLine': 'First'}, {'id': 'b', 'addressLine': 'Second'}],
+                'pagination': {'total': 2, 'hasMore': False}, 'resolution': {}}}}
+        else:
+            result = {'structuredContent': {'success': True, 'data': {'products': []}}}
+        return io.BytesIO(json.dumps({'jsonrpc': '2.0', 'id': payload['id'], 'result': result}).encode())
+
+    patch_https_pool(monkeypatch, synthetic_open)
+    monkeypatch.setattr('app.instamart_client._LAST_CALL', 0.0)
+    store = ConfirmedConnections(local_test_dsn, Fernet.generate_key(), 87654320)
+    store.save(87654320, PendingConnection('tok', None, expires_at=2000000000))
+    shopping = Shopping(store)
+    _, keyboard = shopping.search('milk')
+    valid_choice = keyboard['inline_keyboard'][0][0]['callback_data']
     assert shopping.choose('a_old') == 'That choice expired. Please search again.'
-    assert 'a_new' in shopping._choices
+    assert shopping.choose(valid_choice) == 'No available matching product found. Try another search.'
 
 
 def test_old_address_choice_rejected_after_reconnect(local_test_dsn, monkeypatch):

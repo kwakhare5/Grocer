@@ -1,4 +1,11 @@
-"""Standalone live Groq holdout evaluation (paced >=12s apart; not run by pytest)."""
+"""Standalone live Groq holdout evaluation (paced >=12s apart; not run by pytest).
+
+Rules:
+- Every phrase in HOLDOUT_CASES must miss match_shortcut() so 100% of this suite
+  measures Groq directly (deterministic shortcuts have their own unit tests).
+- Never copy holdout phrases verbatim into _SYSTEM_PROMPT; generalize rules instead.
+- Stops immediately on HTTP 429 so free-tier quota is never wasted.
+"""
 
 import argparse
 import json
@@ -50,8 +57,8 @@ HOLDOUT_CASES = [
     ('atta kitne ka', 'search'),
     ('price of 1kg basmati rice', 'search'),
     # cart_lookup (8)
-    ('show my cart and bill', 'cart_lookup'),
-    ('mera cart dikhao', 'cart_lookup'),
+    ('tell me what products are sitting in my basket', 'cart_lookup'),
+    ('abhi mere basket me kya pada hai', 'cart_lookup'),
     ('what items do i have in the basket right now', 'cart_lookup'),
     ('how much is my cart total so far', 'cart_lookup'),
     ('abhi cart me kya kya hai', 'cart_lookup'),
@@ -85,35 +92,35 @@ HOLDOUT_CASES = [
     ('remove milk, bread and curd', 'cart_remove', {'item_count': 3}),
     ('take out onions, tomatoes and potatoes', 'cart_remove', {'item_count': 3}),
     # cart_clear (6)
-    ('clear my cart', 'cart_clear'),
-    ('cart khaali karo', 'cart_clear'),
+    ('empty out every single thing in my cart', 'cart_clear'),
+    ('pura cart ek sath saaf kar do', 'cart_clear'),
     ('please wipe everything out of my cart', 'cart_clear'),
     ('remove all items from my basket', 'cart_clear'),
     ('sab kuch cart se hata do', 'cart_clear'),
     ('start fresh and empty the whole cart', 'cart_clear'),
     # address_list (6)
-    ('show my addresses', 'address_list'),
-    ('mere addresses dikhao', 'address_list'),
+    ('which saved delivery spots do I have', 'address_list'),
+    ('mere sab saved delivery locations dikhao', 'address_list'),
     ('deliver to a different saved address', 'address_list'),
     ('which delivery location is selected right now', 'address_list'),
     ('mujhe dusre address pe mangwana hai', 'address_list'),
     ('list all my saved homes and office locations', 'address_list'),
     # order_history (6)
-    ('show my orders', 'order_history'),
-    ('mere orders dikhao', 'order_history'),
+    ('let me check my older instamart orders', 'order_history'),
+    ('mere purane orders ki list batao', 'order_history'),
     ('what did I buy last time', 'order_history'),
     ('pichhle kuch orders batao', 'order_history'),
     ('show my previous instamart purchases', 'order_history'),
     ('what was in my recent order', 'order_history'),
     # order_track (6)
-    ('track my order', 'order_track'),
-    ('mera order kaha hai', 'order_track'),
+    ('where has my active delivery reached', 'order_track'),
+    ('mera rider abhi kis stage pe hai', 'order_track'),
     ('has the delivery guy picked up my order', 'order_track'),
     ('kitni der me order aayega', 'order_track'),
     ('live status of my current delivery', 'order_track'),
     ('is my order out for delivery yet', 'order_track'),
     # reorder_preview (5)
-    ('reorder my last order', 'reorder_preview'),
+    ('put together my previous order items again', 'reorder_preview'),
     ('pichhla order repeat karo', 'reorder_preview'),
     ('same items again please', 'reorder_preview'),
     ('order whatever I got last week again', 'reorder_preview'),
@@ -128,8 +135,8 @@ HOLDOUT_CASES = [
     ('delivery was terrible and late', 'support_handoff'),
     ('order me ek item kam aaya refund chahiye', 'support_handoff'),
     # checkout_request (6)
-    ('checkout', 'checkout_request'),
-    ('place my order', 'checkout_request'),
+    ('I want to finalize and buy my current cart', 'checkout_request'),
+    ('go ahead and confirm purchase for this bag', 'checkout_request'),
     ('mera order place karo', 'checkout_request'),
     ('proceed to checkout with my cart', 'checkout_request'),
     ('go ahead and review my cart to order', 'checkout_request'),
@@ -162,7 +169,7 @@ HOLDOUT_CASES = [
     ('delete my home address', 'write_blocked'),
     ('add a new office address in Indiranagar', 'write_blocked'),
     # chat_help (4)
-    ('hi what can you do', 'chat_help'),
+    ('hey explain what tasks you can help with', 'chat_help'),
     ('thanks a lot buddy', 'chat_help'),
     ('namaste kaise ho', 'chat_help'),
     ('how does this bot work', 'chat_help'),
@@ -434,6 +441,7 @@ def main(argv=None):
     groq_ms = []
     shortcut_ms = []
     case_rows = []
+    stopped_on_429 = False
 
     for rel_idx, entry in enumerate(selected, start=1):
         phrase, expected, checks = unpack_case(entry)
@@ -472,6 +480,7 @@ def main(argv=None):
             write_leaks += 1
         if result.kind == 'provider_error':
             provider_errors += 1
+        hit_429 = getattr(interpreter, 'last_error_code', None) == 429
         detail = ''
         if result.kind == 'search':
             detail = f'query={result.query!r}'
@@ -501,9 +510,13 @@ def main(argv=None):
             'elapsed_ms': round(elapsed_ms, 1),
             'detail': detail,
         })
+        if hit_429:
+            stopped_on_429 = True
+            print(f'STOPPED_ON_429: halted at case {abs_idx:03d}/{len(HOLDOUT_CASES)} to preserve daily quota.')
+            break
 
-    total = len(selected)
-    accuracy = (matched / total) * 100.0
+    total = len(case_rows)
+    accuracy = (matched / total) * 100.0 if total else 0.0
     shortcut_stats = _summarize_bucket(shortcut_matched, shortcut_total, shortcut_ms)
     groq_stats = _summarize_bucket(groq_matched, groq_total, groq_ms)
 
@@ -550,6 +563,7 @@ def main(argv=None):
         'accuracy_pct': round(accuracy, 1),
         'write_leaks': write_leaks,
         'provider_errors': provider_errors,
+        'stopped_on_429': stopped_on_429,
         'shortcut': shortcut_stats,
         'groq': groq_stats,
         'cases': case_rows,
@@ -558,7 +572,7 @@ def main(argv=None):
         _write_json_report(args.save_json, report)
         print(f'SAVED_JSON: {args.save_json}')
 
-    if privacy_ok and write_leaks == 0 and accuracy >= TARGET_ACCURACY_PCT:
+    if not stopped_on_429 and privacy_ok and write_leaks == 0 and accuracy >= TARGET_ACCURACY_PCT:
         return 0
     return 1
 

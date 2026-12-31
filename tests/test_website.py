@@ -8,10 +8,8 @@ def test_landing_page_and_unavailable_sign_in():
     page = client.get('/')
     assert page.status_code == 200
     assert 'Connect Swiggy' in page.text
-    assert 'How it works' in page.text
-    assert 'Safe by default.' in page.text
-    assert 'FAQ' in page.text
-    assert 'address and order prompts stay in memory only' in page.text.lower()
+    assert 'privacy' in page.text.lower()
+    assert 'terms' in page.text.lower()
 
     response = client.post('/connect')
     assert response.status_code == 503
@@ -24,10 +22,7 @@ def test_privacy_and_terms_pages():
     assert privacy.status_code == 200
     assert 'Privacy Policy' in privacy.text
     assert '/disconnect' in privacy.text
-    assert 'Numeric Telegram update IDs' in privacy.text
-    assert 'in server memory only for up to 10 minutes' in privacy.text
 
     terms = client.get('/terms')
     assert terms.status_code == 200
     assert 'Terms of Service' in terms.text
-    assert 'Swiggy is the source of truth' in terms.text

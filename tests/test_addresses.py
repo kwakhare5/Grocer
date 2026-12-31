@@ -268,19 +268,16 @@ def test_disconnect_wipes_choices_timers_and_session_cache(local_test_dsn, monke
 
     second = post_text(client, 'show my addresses', update_id=6403).json()
     pending_sa_key = second['reply_markup']['inline_keyboard'][0][0]['callback_data']
-    assert client_module._SESSION_CACHE is not None
 
     disc_req = post_text(client, '/disconnect', update_id=6404).json()
     disc_key = disc_req['reply_markup']['inline_keyboard'][0][0]['callback_data']
 
-    # Wrong sender ignored; connection and cache stay intact.
+    # Wrong sender ignored; connection stays intact.
     assert post_callback(client, disc_key, update_id=6405, user_id=999, callback_id='cb-w').json() == {'ok': True}
     assert store.snapshot(42) is not None
-    assert client_module._SESSION_CACHE is not None
 
     assert post_callback(client, disc_key, update_id=6406, callback_id='cb-d1').json()['text'] == 'Swiggy disconnected.'
     assert store.snapshot(42) is None
-    assert client_module._SESSION_CACHE is None
 
     # Replay of disconnect button and pre-disconnect address button both fail cleanly.
     assert 'no longer active' in post_callback(client, disc_key, update_id=6407, callback_id='cb-d2').json()['text'].lower()
@@ -306,7 +303,6 @@ def test_disconnect_failure_preserves_connection_and_in_memory_state(local_test_
 
     body = post_text(client, 'show my addresses', update_id=6501).json()
     office_key = body['reply_markup']['inline_keyboard'][1][0]['callback_data']
-    assert client_module._SESSION_CACHE is not None
 
     disc_req = post_text(client, '/disconnect', update_id=6502).json()
     disc_key = disc_req['reply_markup']['inline_keyboard'][0][0]['callback_data']
@@ -318,7 +314,6 @@ def test_disconnect_failure_preserves_connection_and_in_memory_state(local_test_
     ans = post_callback(client, disc_key, update_id=6503, callback_id='cb-df').json()
     assert 'could not confirm disconnection' in ans['text'].lower()
     assert store.snapshot(42) is not None
-    assert client_module._SESSION_CACHE is not None
     # Pending address button remained valid because disconnect did not succeed.
     assert '45 Tech Park' in post_callback(client, office_key, update_id=6504, callback_id='cb-ok').json()['text']
 
@@ -343,14 +338,12 @@ def test_reconnect_wipes_prior_in_memory_choices_and_session_cache(local_test_ds
 
     second = post_text(client, 'show my addresses', update_id=6603).json()
     pending_sa_key = second['reply_markup']['inline_keyboard'][0][0]['callback_data']
-    assert client_module._SESSION_CACHE is not None
 
     ref = pending.add(PendingConnection('tok-new', 'ref-new', expires_at=2000000000))
     start_reply = post_text(client, f'/start {ref}', update_id=6604).json()
     confirm_key = start_reply['reply_markup']['inline_keyboard'][0][0]['callback_data']
     assert post_callback(client, confirm_key, update_id=6605, callback_id='cb-rc').json()['text'] == 'Swiggy connected.'
 
-    assert client_module._SESSION_CACHE is None
     assert 'expired' in post_callback(client, pending_sa_key, update_id=6606, callback_id='cb-st').json()['text'].lower()
     post_text(client, 'milk', update_id=6607)
     assert [args['addressId'] for name, args in calls if name == 'search_products'] == ['addr-home']

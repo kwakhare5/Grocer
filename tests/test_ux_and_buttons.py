@@ -1,139 +1,173 @@
-"""Focused behavioral tests for UX formatting, shortcuts, Cancel, and quick-action buttons."""
+"""Public webhook behavioral tests for UX hints, large-quantity confirm, search options, and cart controls."""
 
-from app.instamart_results import CartCandidate
-from app.shopping import _expired_hint, _short_btn_label
+import io
+import json
 
+import pytest
+from cryptography.fernet import Fernet
+from fastapi.testclient import TestClient
 
-def test_expired_button_retry_hints():
-    assert 'address' in _expired_hint('sa_abc')
-    assert 'track' in _expired_hint('to_abc')
-    assert 'reorder' in _expired_hint('ro_abc')
-    assert 'checkout' in _expired_hint('co_abc')
-    assert 'cart' in _expired_hint('ca_abc')
-    assert 'cart' in _expired_hint('cr_abc')
-    assert 'cart' in _expired_hint('cc_abc')
-    assert 'cart' in _expired_hint('ct_abc')
-    assert 'search' in _expired_hint('sr_abc')
-    assert 'already closed' in _expired_hint('cx_abc')
-
-
-def test_short_button_label_keeps_price():
-    label = _short_btn_label(1, 'Amul Taaza Toned Fresh Milk Pack', 74)
-    assert label.startswith('1. ')
-    assert label.endswith('· ₹74')
-    assert len(label) <= 24
+import app.instamart_client as client_module
+from app.confirmed_connections import ConfirmedConnections
+from app.conversation import GROQ_URL, GroqInterpreter
+from app.pending_connection import PendingConnection, PendingConnections
+from app.telegram_webhook import create_app
+from tests.cart_fakes import (
+    json_response,
+    make_cart_item,
+    post_callback,
+    post_text,
+    swiggy_result,
+)
+from tests.http_fakes import patch_https_pool
 
 
-def test_large_quantity_requires_confirmation_and_cancel_prevents_write():
-    from app.cart_actions import CONFIRM_LARGE_QTY
-    from app.shopping import Shopping
-
-    class FakeStore:
-        allowed_user_id = 42
-
-        def snapshot(self, _user):
-            return b'snap1'
-
+def _make_webhook(local_test_dsn, monkeypatch, *, groq_payloads, products=None, cart_items=None):
     calls = []
-    shopping = Shopping(FakeStore())
-    shopping._read_cart_items = lambda **kw: (b'snap1', {'success': True, 'data': {'items': []}}, [], None)
-    shopping._dispatch_and_reread = lambda *a, **kw: calls.append(a) or 'DONE'
+    idx = [0]
 
-    cand = CartCandidate(spin_id='sp1', sku_id='sk1', name='Amul Taaza', pack='1 L', price=74, max_quantity=10)
-    text, keyboard = shopping._apply_add(cand, CONFIRM_LARGE_QTY, 'addr1', b'snap1')
-    assert 'Add 4 × Amul Taaza (1 L)?' == text
-    assert calls == []
-    row = keyboard['inline_keyboard'][0]
-    assert row[0]['text'] == 'Add 4'
-    assert row[1]['text'] == 'Cancel'
+    def fake_open(_self, request, timeout):
+        if request.full_url == GROQ_URL:
+            obj = groq_payloads[min(idx[0], len(groq_payloads) - 1)]
+            idx[0] += 1
+            return json_response({'choices': [{'message': {'content': json.dumps(obj)}}]})
+        if request.full_url == 'https://mcp.swiggy.com/im':
+            payload = json.loads(request.data.decode('utf-8'))
+            method = payload['method']
+            if method == 'notifications/initialized':
+                resp = io.BytesIO(b'')
+                resp.status = 202
+                return resp
+            if method == 'initialize':
+                return swiggy_result({'protocolVersion': '2025-03-26'}, payload['id'])
+            if method == 'tools/list':
+                return swiggy_result(
+                    {'tools': [{'name': n} for n in ('get_addresses', 'search_products', 'get_cart', 'update_cart', 'clear_cart')]},
+                    payload['id'],
+                )
+            name = payload['params']['name']
+            calls.append(name)
+            if name == 'get_addresses':
+                return swiggy_result({'structuredContent': {
+                    'addresses': [{'id': 'addr-1', 'addressLine': '12 Green Lane', 'isDefault': True}],
+                    'pagination': {'total': 1, 'hasMore': False},
+                    'resolution': {'defaultAddressId': 'addr-1'},
+                }}, payload['id'])
+            if name == 'search_products':
+                return swiggy_result({'structuredContent': {'products': products or [], 'similarProducts': []}}, payload['id'])
+            if name == 'get_cart':
+                return swiggy_result({'structuredContent': {'items': cart_items or []}}, payload['id'])
+            if name == 'update_cart':
+                return swiggy_result({'structuredContent': {'success': True, 'data': {}}}, payload['id'])
+        raise AssertionError(f'Unexpected request: {request.full_url}')
 
-    cancel_text, cancel_kb = shopping.choose_cart_action(row[1]['callback_data'])
-    assert cancel_text == 'Cancelled. Nothing was added.'
-    assert cancel_kb is None
-    assert calls == []
+    patch_https_pool(monkeypatch, fake_open)
+    monkeypatch.setattr(client_module, '_LAST_CALL', 0.0)
+    monkeypatch.setattr(client_module.time, 'sleep', lambda _d: None)
+    user_id = 42
+    store = ConfirmedConnections(local_test_dsn, Fernet.generate_key(), user_id)
+    store.save(user_id, PendingConnection('tok', 'ref', expires_at=2000000000))
+    client = TestClient(create_app('secret', PendingConnections(user_id), store, interpreter=GroqInterpreter('gsk_synthetic')))
+    return client, calls
 
 
-def test_product_search_more_options_uses_cached_candidates_only():
-    from app.shopping import Shopping
+@pytest.mark.parametrize('prefix,expected_word', [
+    ('sa_old', 'address'),
+    ('to_old', 'track'),
+    ('ro_old', 'reorder'),
+    ('co_old', 'checkout'),
+    ('ca_old', 'cart'),
+    ('cr_old', 'cart'),
+    ('cc_old', 'cart'),
+    ('ct_old', 'cart'),
+    ('sr_old', 'search'),
+    ('cx_old', 'already closed'),
+])
+def test_expired_button_returns_retry_hint_over_webhook(local_test_dsn, monkeypatch, prefix, expected_word):
+    client, _calls = _make_webhook(local_test_dsn, monkeypatch, groq_payloads=[])
+    body = post_callback(client, prefix, update_id=8101, callback_id='cb-exp').json()
+    assert expected_word in body['text'].lower()
 
-    class FakeStore:
-        allowed_user_id = 42
 
-    search_calls = []
+def test_large_quantity_requires_confirm_and_cancel_prevents_write(local_test_dsn, monkeypatch):
+    products = [{
+        'displayName': 'Amul Taaza',
+        'inStock': True,
+        'isAvail': True,
+        'variations': [{
+            'spinId': 'sp1',
+            'skuId': 'sk1',
+            'quantityDescription': '1 L',
+            'price': {'offerPrice': 74},
+            'isInStockAndAvailable': True,
+            'maxQuantity': 10,
+        }],
+    }]
+    client, calls = _make_webhook(
+        local_test_dsn,
+        monkeypatch,
+        groq_payloads=[{'intent': 'cart_add', 'query': 'milk', 'quantity': 4, 'prompt': None, 'items': None}],
+        products=products,
+    )
+    reply = post_text(client, 'add 4 milk', update_id=8201).json()
+    assert reply['text'] == 'Add 4 × Amul Taaza (1 L)?'
+    assert 'update_cart' not in calls
+    row = reply['reply_markup']['inline_keyboard'][0]
+    assert [btn['text'] for btn in row] == ['Add 4', 'Cancel']
 
-    def fake_call(name, args, **_kw):
-        search_calls.append(name)
-        return {
-            'success': True,
-            'data': {
-                'products': [
-                    {
-                        'displayName': f'Milk {i}',
-                        'inStock': True,
-                        'isAvail': True,
-                        'variations': [{
-                            'spinId': f'sp{i}',
-                            'skuId': f'sk{i}',
-                            'quantityDescription': '1 L',
-                            'price': {'offerPrice': 50 + i},
-                            'isInStockAndAvailable': True,
-                        }],
-                    }
-                    for i in range(1, 5)
-                ],
-            },
+    cancelled = post_callback(client, row[1]['callback_data'], update_id=8202, callback_id='cb-cx').json()
+    assert cancelled['text'] == 'Cancelled. Nothing was added.'
+    assert 'update_cart' not in calls
+
+
+def test_product_search_more_options_reuses_candidates_and_keeps_prices(local_test_dsn, monkeypatch):
+    products = [
+        {
+            'displayName': f'Milk {i}',
+            'inStock': True,
+            'isAvail': True,
+            'variations': [{
+                'spinId': f'sp{i}',
+                'skuId': f'sk{i}',
+                'quantityDescription': '1 L',
+                'price': {'offerPrice': 50 + i},
+                'isInStockAndAvailable': True,
+            }],
         }
-
-    shopping = Shopping(FakeStore())
-    shopping._call = fake_call
-
-    text, kb = shopping._find_with_buttons('milk', 'addr1', b'snap1')
-    assert text == 'Milk 1 — 1 L — ₹51'
-    row = kb['inline_keyboard'][0]
+        for i in range(1, 5)
+    ]
+    client, calls = _make_webhook(
+        local_test_dsn,
+        monkeypatch,
+        groq_payloads=[{'intent': 'search', 'query': 'milk', 'quantity': None, 'prompt': None, 'items': None}],
+        products=products,
+    )
+    reply = post_text(client, 'milk', update_id=8301).json()
+    assert reply['text'] == 'Milk 1 — 1 L — ₹51'
+    row = reply['reply_markup']['inline_keyboard'][0]
     assert [btn['text'] for btn in row] == ['Add 1', 'More options', '🛒 Cart']
-    assert search_calls == ['search_products']
+    assert calls.count('search_products') == 1
 
-    more_text, more_kb = shopping.choose_cart_action(row[1]['callback_data'])
-    assert search_calls == ['search_products']
-    assert '1. Milk 2 (1 L) — ₹52' in more_text
-    assert '3. Milk 4 (1 L) — ₹54' in more_text
-    more_btns = [r[0]['text'] for r in more_kb['inline_keyboard']]
-    assert all(btn.startswith('Add ') and '₹' in btn for btn in more_btns)
+    more = post_callback(client, row[1]['callback_data'], update_id=8302, callback_id='cb-more').json()
+    assert calls.count('search_products') == 1
+    assert '1. Milk 2 (1 L) — ₹52' in more['text']
+    assert '3. Milk 4 (1 L) — ₹54' in more['text']
+    assert all(r[0]['text'].startswith('Add ') and '₹' in r[0]['text'] for r in more['reply_markup']['inline_keyboard'])
 
 
-def test_cart_controls_for_three_vs_four_items():
-    from app.shopping import Shopping
+def test_cart_controls_for_three_vs_four_items_over_webhook(local_test_dsn, monkeypatch):
+    three_items = [make_cart_item(f'sp{i}', f'sk{i}', f'Item {i}', '1 pc', 1, 10 * i) for i in range(1, 4)]
+    client3, _ = _make_webhook(local_test_dsn, monkeypatch, groq_payloads=[], cart_items=three_items)
+    kb3 = post_text(client3, '/cart', update_id=8401).json()['reply_markup']['inline_keyboard']
+    assert len(kb3) == 4
+    assert kb3[0][0]['text'].startswith('−1 ')
+    assert kb3[0][1]['text'].startswith('+1 ')
+    assert kb3[0][2]['text'] == 'Remove'
+    assert [b['text'] for b in kb3[-1]] == ['Review checkout', 'Clear cart']
 
-    class FakeStore:
-        allowed_user_id = 42
-
-    def make_env(n):
-        return {
-            'success': True,
-            'data': {
-                'items': [
-                    {
-                        'spinId': f'sp{i}',
-                        'skuId': f'sk{i}',
-                        'itemName': f'Item {i}',
-                        'itemVariant': '1 pc',
-                        'quantity': 1,
-                        'discountedFinalPrice': 10 * i,
-                    }
-                    for i in range(1, n + 1)
-                ],
-            },
-        }
-
-    shopping = Shopping(FakeStore())
-    _t3, kb3 = shopping._attach_cart_controls('Cart', make_env(3), b'snap1')
-    assert len(kb3['inline_keyboard']) == 4
-    assert kb3['inline_keyboard'][0][0]['text'].startswith('−1 ')
-    assert kb3['inline_keyboard'][0][1]['text'].startswith('+1 ')
-    assert kb3['inline_keyboard'][0][2]['text'] == 'Remove'
-    assert [b['text'] for b in kb3['inline_keyboard'][-1]] == ['Review checkout', 'Clear cart']
-
-    t4, kb4 = shopping._attach_cart_controls('Cart', make_env(4), b'snap1')
-    assert len(kb4['inline_keyboard']) == 1
-    assert [b['text'] for b in kb4['inline_keyboard'][0]] == ['Review checkout', 'Clear cart']
-    assert "Send 'remove <item>' to edit an item." in t4
+    four_items = [make_cart_item(f'sp{i}', f'sk{i}', f'Item {i}', '1 pc', 1, 10 * i) for i in range(1, 5)]
+    client4, _ = _make_webhook(local_test_dsn, monkeypatch, groq_payloads=[], cart_items=four_items)
+    body4 = post_text(client4, '/cart', update_id=8402).json()
+    assert len(body4['reply_markup']['inline_keyboard']) == 1
+    assert [b['text'] for b in body4['reply_markup']['inline_keyboard'][0]] == ['Review checkout', 'Clear cart']
+    assert "Send 'remove &lt;item&gt;' to edit an item." in body4['text']

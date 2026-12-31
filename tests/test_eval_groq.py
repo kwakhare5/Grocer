@@ -15,11 +15,9 @@ def test_holdout_corpus_size_intents_uniqueness_and_privacy():
     assert intents == set(_ALLOWED_INTENTS)
 
     for entry in eval_groq.HOLDOUT_CASES:
-        phrase, expected, _checks = eval_groq.unpack_case(entry)
+        phrase, _expected, _checks = eval_groq.unpack_case(entry)
         assert isinstance(phrase, str) and phrase.strip() == phrase and phrase
-        shortcut = match_shortcut(phrase)
-        if shortcut is not None:
-            assert shortcut.kind == expected, f'Shortcut mismatch for {phrase!r}: {shortcut.kind} != {expected}'
+        assert match_shortcut(phrase) is None, f'Holdout phrase overlaps shortcut: {phrase!r}'
 
 
 def test_cli_validation_rejects_bad_pacing_offset_and_limit(capsys):
@@ -172,3 +170,45 @@ def test_field_checks_catch_pack_size_qty_and_item_count_bugs(tmp_path, monkeypa
     assert report['field_fails'] == 2
     assert report['intent_fails'] == 0
     assert report['matched'] == 1
+
+
+def test_eval_stops_immediately_on_429_and_saves_partial_json(tmp_path, monkeypatch, capsys):
+    cases = [
+        ('how much is curd?', 'search'),
+        ('doodh kitne ka hai', 'search'),
+        ('tamatar ka rate', 'search'),
+    ]
+    monkeypatch.setattr(eval_groq, 'HOLDOUT_CASES', cases)
+    monkeypatch.setenv('GROQ_API_KEY', 'gsk_synthetic_do_not_leak')
+    monkeypatch.setattr(eval_groq.time, 'sleep', lambda _s: None)
+
+    seen = []
+
+    class FakeInterpreter:
+        def __init__(self, api_key, *, max_tokens=None):
+            self.last_error_code = None
+
+        def interpret(self, text):
+            seen.append(text)
+            if text == 'doodh kitne ka hai':
+                self.last_error_code = 429
+                return Interpretation('provider_error')
+            self.last_error_code = None
+            return Interpretation('privacy_blocked' if '9876543210' in text else 'search', query='curd')
+
+    monkeypatch.setattr(eval_groq, 'GroqInterpreter', FakeInterpreter)
+    report_path = tmp_path / 'stop_429.json'
+    rc = eval_groq.main(['--pacing', '12', '--save-json', str(report_path)])
+    assert rc == 1
+    assert seen == ['call 9876543210 for milk', 'how much is curd?', 'doodh kitne ka hai']
+
+    out = capsys.readouterr().out
+    assert 'STOPPED_ON_429:' in out
+    assert 'SAVED_JSON:' in out
+    assert 'gsk_synthetic_do_not_leak' not in out
+
+    report = json.loads(report_path.read_text(encoding='utf-8'))
+    assert report['stopped_on_429'] is True
+    assert report['total'] == 2
+    assert len(report['cases']) == 2
+    assert report['provider_errors'] == 1

@@ -3,6 +3,7 @@
 __pycache__/
 .pytest_cache/
 .ruff_cache/
+.worktrees/
 node_modules/
 .scratch/local-proof-ca.pem
 .scratch/telegram-local-test.checkpoint

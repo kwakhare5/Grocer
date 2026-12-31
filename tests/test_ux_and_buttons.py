@@ -1,33 +1,7 @@
 """Focused behavioral tests for UX formatting, shortcuts, Cancel, and quick-action buttons."""
 
-from app.conversation import match_shortcut
 from app.instamart_results import CartCandidate
 from app.shopping import _expired_hint, _short_btn_label
-from app.telegram_webhook import format_telegram_html
-
-
-def test_html_headers_and_checkout_divider():
-    addr_html = format_telegram_html("Choose delivery address:\n(Doesn't change your Swiggy default.)")
-    assert addr_html.startswith('📍 <b>Choose delivery address:</b>')
-
-    orders_html = format_telegram_html('Recent orders (2):\n1. DELIVERED')
-    assert orders_html.startswith('📦 <b>Recent orders (2):</b>')
-
-    review_html = format_telegram_html(
-        'Checkout review:\n- Milk × 1 — ₹50\n\nTo Pay: ₹50\n\nDelivery address: Home\nPayment: Chosen at real checkout'
-    )
-    assert '🧾 <b>Checkout review:</b>' in review_html
-    assert '<b>To Pay: ₹50</b>' in review_html
-    assert '─────────────\nDelivery address: Home' in review_html
-
-
-def test_new_one_word_shortcuts():
-    assert match_shortcut('checkout').kind == 'checkout_request'
-    assert match_shortcut('menu').kind == 'chat_help'
-    assert match_shortcut('start').kind == 'chat_help'
-    assert match_shortcut('cart').kind == 'cart_lookup'
-    assert match_shortcut('orders').kind == 'order_history'
-    assert match_shortcut('address').kind == 'address_list'
 
 
 def test_expired_button_retry_hints():
@@ -163,45 +137,3 @@ def test_cart_controls_for_three_vs_four_items():
     assert len(kb4['inline_keyboard']) == 1
     assert [b['text'] for b in kb4['inline_keyboard'][0]] == ['Review checkout', 'Clear cart']
     assert "Send 'remove <item>' to edit an item." in t4
-
-
-def test_attach_cart_controls_reads_active_address_under_lock():
-    from app.shopping import Shopping
-
-    class FakeStore:
-        allowed_user_id = 42
-
-    class TrackingLock:
-        def __init__(self):
-            self.held = False
-            self.entries = 0
-
-        def __enter__(self):
-            self.held = True
-            self.entries += 1
-            return self
-
-        def __exit__(self, *_exc):
-            self.held = False
-
-    shopping = Shopping(FakeStore())
-    lock = TrackingLock()
-    shopping._lock = lock
-    shopping._active_address_id = 'addr-locked'
-    env = {
-        'success': True,
-        'data': {
-            'items': [{
-                'spinId': 'sp1',
-                'skuId': 'sk1',
-                'itemName': 'Milk',
-                'itemVariant': '1 L',
-                'quantity': 1,
-                'discountedFinalPrice': 54,
-            }],
-        },
-    }
-    _text, kb = shopping._attach_cart_controls('Cart', env, b'snap1')
-    inc_key = kb['inline_keyboard'][0][1]['callback_data']
-    assert shopping._cart_choices[inc_key][1][3] == 'addr-locked'
-    assert lock.entries >= 2

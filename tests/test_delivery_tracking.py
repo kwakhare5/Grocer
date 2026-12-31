@@ -1,15 +1,12 @@
 import io
 import json
 
-import pytest
-
 import app.instamart_client as client_module
 from app.conversation import (
     GROQ_URL,
     Interpretation,
     parse_interpretation,
 )
-from app.instamart_client import InstamartClient
 from tests.cart_fakes import (
     json_response,
     make_cart_client,
@@ -80,12 +77,6 @@ def test_parse_order_track_validation():
     assert parse_interpretation(json.dumps({
         'intent': 'order_track', 'query': 'ORD-1', 'quantity': None, 'prompt': None, 'items': None,
     })) == Interpretation('provider_error')
-
-
-def test_track_order_stays_outside_read_only_allowlist():
-    client = InstamartClient('tok')
-    with pytest.raises(ValueError):
-        client.raw_call('track_order', {'orderId': '1', 'lat': 1, 'lng': 2})
 
 
 def test_track_single_active_order_returns_verified_status(local_test_dsn, monkeypatch):

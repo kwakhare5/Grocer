@@ -50,9 +50,21 @@ def _make_fake_swiggy(monkeypatch, *, tools=None, on_call=None):
 def test_read_only_client_rejects_account_and_cart_writes(monkeypatch):
     calls = _make_fake_swiggy(monkeypatch)
     client = InstamartClient('synthetic-token')
-    for name in ('update_cart', 'clear_cart', 'create_address', 'checkout', 'delete_address'):
+    for name in (
+        'update_cart',
+        'clear_cart',
+        'add_gift_pack_to_cart',
+        'create_address',
+        'delete_address',
+        'report_error',
+        'track_order',
+        'checkout',
+        'confirm_order',
+    ):
         with pytest.raises(ValueError):
             client.call(name, {})
+        with pytest.raises(ValueError):
+            client.raw_call(name, {})
     assert calls == []
 
 

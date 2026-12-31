@@ -1,7 +1,5 @@
 """Durable update claims; callers must commit a send marker before sending."""
 
-import psycopg
-
 from app.db import AsyncPurger, SharedConnection
 
 DEFAULT_RETENTION_HOURS = 24
@@ -35,19 +33,6 @@ class TelegramInbox:
         self._purger.mark_ran()
         return deleted
 
-    def _maybe_purge(self):
-        import time
-
-        now = time.monotonic()
-        with self._purger._lock:
-            if self._purger._last_run is not None and (now - self._purger._last_run) < PURGE_INTERVAL_SECONDS:
-                return
-            self._purger._last_run = now
-        try:
-            self.purge_expired()
-        except (psycopg.Error, OSError):
-            return
-
     def maybe_purge_async(self):
         return self._purger.trigger()
 
@@ -59,25 +44,11 @@ class TelegramInbox:
         ).fetchone())
         return row is not None
 
-    def claim(self, update_id):
-        self._validate(update_id)
-        row = self._db.run(lambda conn: conn.execute(
-            "INSERT INTO grocer_telegram_inbox (update_id, state) VALUES (%s, 'claimed') "
-            'ON CONFLICT DO NOTHING RETURNING update_id', (update_id,),
-        ).fetchone())
-        self._maybe_purge()
-        return row is not None
-
-    def _transition(self, update_id, old, new):
-        self._validate(update_id)
-        row = self._db.run(lambda conn: conn.execute(
-            'UPDATE grocer_telegram_inbox SET state = %s WHERE update_id = %s AND state = %s RETURNING update_id',
-            (new, update_id, old),
-        ).fetchone())
-        return row is not None
-
-    def begin_send(self, update_id):
-        return self._transition(update_id, 'claimed', 'sending')
-
     def mark_sent(self, update_id):
-        return self._transition(update_id, 'sending', 'sent')
+        self._validate(update_id)
+        row = self._db.run(lambda conn: conn.execute(
+            "UPDATE grocer_telegram_inbox SET state = 'sent' "
+            "WHERE update_id = %s AND state = 'sending' RETURNING update_id",
+            (update_id,),
+        ).fetchone())
+        return row is not None

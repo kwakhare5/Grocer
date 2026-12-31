@@ -55,16 +55,6 @@ def test_uncertain_send_is_not_retried_after_restart(local_test_dsn):
     assert len(attempts) == 1
 
 
-def test_crash_after_claim_does_not_process_on_restart(local_test_dsn):
-    user = randbits(52) + 1
-    update = update_for(user)
-    assert TelegramInbox(local_test_dsn).claim(update['update_id'])
-    sent = []
-    client = client_for(local_test_dsn, sent.append, user)
-    assert client.post('/telegram/webhook', headers={'X-Telegram-Bot-Api-Secret-Token': 'secret'}, json=update).status_code == 200
-    assert sent == []
-
-
 @pytest.mark.parametrize('expired', [False, True])
 def test_address_callback_acknowledged_concurrently_and_result_sent(local_test_dsn, monkeypatch, capsys, expired):
     import io
@@ -298,16 +288,6 @@ def test_disconnect_duplicate_sends_one_prompt(local_test_dsn):
     assert sent[0]['text'] == 'Disconnect your Swiggy account?'
 
 
-def test_synthetic_http_latency_sample(local_test_dsn):
-    from time import perf_counter
-    user = randbits(52) + 1
-    client = client_for(local_test_dsn, lambda action: None, user)
-    start = perf_counter()
-    response = client.post('/telegram/webhook', headers={'X-Telegram-Bot-Api-Secret-Token': 'secret'}, json=update_for(user))
-    print(f'Synthetic local HTTP request: {(perf_counter() - start) * 1000:.1f} ms')
-    assert response.status_code == 200
-
-
 def test_complete_synthetic_hosted_journey(local_test_dsn, monkeypatch):
     import io
     import json
@@ -395,12 +375,6 @@ def test_webhook_uses_claim_for_send_and_triggers_async_purge_after_send(local_t
     real_inbox_purge = inbox.maybe_purge_async
     real_checkout_purge = checkout_attempts.maybe_purge_async
 
-    def forbid_claim(update_id):
-        raise AssertionError('webhook must use claim_for_send, not claim')
-
-    def forbid_begin_send(update_id):
-        raise AssertionError('webhook must use claim_for_send, not begin_send')
-
     def spy_claim_for_send(update_id):
         events.append('claim_for_send')
         return real_claim_for_send(update_id)
@@ -425,8 +399,6 @@ def test_webhook_uses_claim_for_send_and_triggers_async_purge_after_send(local_t
             threads.append(t)
         return t
 
-    monkeypatch.setattr(inbox, 'claim', forbid_claim)
-    monkeypatch.setattr(inbox, 'begin_send', forbid_begin_send)
     monkeypatch.setattr(inbox, 'claim_for_send', spy_claim_for_send)
     monkeypatch.setattr(inbox, 'mark_sent', spy_mark_sent)
     monkeypatch.setattr(inbox, 'maybe_purge_async', spy_inbox_purge)

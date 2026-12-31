@@ -71,12 +71,6 @@ def test_cart_write_allowlist_stays_isolated_from_read_only(monkeypatch):
     monkeypatch.setattr(client_module, '_LAST_CALL', 0.0)
     client = InstamartClient('tok-sep')
 
-    for name in ('update_cart', 'clear_cart', 'add_gift_pack_to_cart', 'checkout'):
-        with pytest.raises(ValueError):
-            client.call(name, {})
-        with pytest.raises(ValueError):
-            client.raw_call(name, {})
-
     for forbidden in ('add_gift_pack_to_cart', 'checkout', 'search_products', 'get_cart'):
         with pytest.raises(ValueError):
             client.call_cart_write(forbidden, {})

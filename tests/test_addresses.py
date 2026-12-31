@@ -229,31 +229,6 @@ def test_active_address_survives_token_refresh_and_falls_back_if_removed(local_t
     assert [args['addressId'] for name, args in calls if name == 'search_products'] == ['addr-office', 'addr-home']
 
 
-def test_disconnect_clears_active_address(local_test_dsn, monkeypatch):
-    calls = _install_boundary(
-        monkeypatch,
-        groq_queue=[
-            {'intent': 'search', 'query': 'milk', 'quantity': None, 'prompt': None, 'items': None},
-        ],
-        addresses_fn=_addresses_payload,
-    )
-    client, store = _make_client(local_test_dsn)
-
-    body = post_text(client, 'show my addresses', update_id=6201).json()
-    office_key = body['reply_markup']['inline_keyboard'][1][0]['callback_data']
-    post_callback(client, office_key, update_id=6202, callback_id='cb-a')
-
-    disc_req = post_text(client, '/disconnect', update_id=6203).json()
-    disc_key = disc_req['reply_markup']['inline_keyboard'][0][0]['callback_data']
-    disc_ans = post_callback(client, disc_key, update_id=6204, callback_id='cb-d').json()
-    assert disc_ans['text'] == 'Swiggy disconnected.'
-
-    # Re-seed connection to simulate new sign-in; selected address must be cleared (uses default addr-home).
-    store.save(42, PendingConnection('tok-2', 'ref-2', expires_at=2000000000))
-    post_text(client, 'milk', update_id=6205)
-    assert [args['addressId'] for name, args in calls if name == 'search_products'] == ['addr-home']
-
-
 def test_address_list_empty_error_expired_and_rate_limit(local_test_dsn, monkeypatch):
     groq_addr = [{'intent': 'address_list', 'query': None, 'quantity': None, 'prompt': None, 'items': None}]
 

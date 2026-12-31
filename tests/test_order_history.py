@@ -3,15 +3,12 @@ import io
 import json
 from urllib.error import HTTPError
 
-import pytest
-
 import app.instamart_client as client_module
 from app.conversation import (
     GROQ_URL,
     Interpretation,
     parse_interpretation,
 )
-from app.instamart_client import InstamartClient
 from tests.cart_fakes import json_response, make_cart_client, post_text, swiggy_result
 
 
@@ -68,13 +65,6 @@ def test_parse_order_history_validation():
     assert parse_interpretation(json.dumps({
         'intent': 'order_history', 'query': 'milk', 'quantity': None, 'prompt': None, 'items': None,
     })) == Interpretation('provider_error')
-
-
-def test_read_only_client_allowlists_get_orders_and_blocks_writes():
-    client = InstamartClient('tok')
-    for blocked in ('create_address', 'delete_address', 'report_error', 'update_cart', 'clear_cart', 'checkout', 'confirm_order'):
-        with pytest.raises(ValueError):
-            client.raw_call(blocked, {})
 
 
 def test_order_history_formats_latest_three_and_hides_personal_fields(local_test_dsn, monkeypatch):

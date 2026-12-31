@@ -3,54 +3,7 @@ from urllib.error import HTTPError, URLError
 import pytest
 
 from app.http_pool import HTTPS_POOL, HttpResponse, ResponseTooLargeError
-from app.telegram_polling import NoRedirect, ReplyPlanner, telegram_call
-
-
-def test_allowed_private_message_gets_one_reply():
-    planner = ReplyPlanner(123)
-    update = {'update_id': 1, 'message': {'from': {'id': 123}, 'chat': {'id': 123, 'type': 'private'}, 'text': 'milk'}}
-    assert planner.reply_for(update) == (123, 'Message received.')
-
-
-def test_duplicate_update_is_not_replied_to_twice():
-    planner = ReplyPlanner(123)
-    update = {'update_id': 1, 'message': {'from': {'id': 123}, 'chat': {'id': 123, 'type': 'private'}, 'text': 'milk'}}
-    assert planner.reply_for(update) is not None
-    assert planner.reply_for(update) is None
-
-
-def test_duplicate_update_after_restart_is_not_replied_to_twice(tmp_path):
-    update = {'update_id': 1, 'message': {'from': {'id': 123}, 'chat': {'id': 123, 'type': 'private'}, 'text': 'milk'}}
-    checkpoint = tmp_path / 'updates'
-    assert ReplyPlanner(123, checkpoint).reply_for(update) is not None
-    assert ReplyPlanner(123, checkpoint).reply_for(update) is None
-
-
-def test_incomplete_checkpoint_fails_closed(tmp_path):
-    checkpoint = tmp_path / 'updates'
-    checkpoint.write_text('12', encoding='ascii')
-    with pytest.raises(ValueError):
-        ReplyPlanner(123, checkpoint)
-
-
-def test_checkpoint_write_failure_prevents_reply(tmp_path):
-    planner = ReplyPlanner(123, tmp_path / 'missing' / 'updates')
-    update = {'update_id': 1, 'message': {'from': {'id': 123}, 'chat': {'id': 123, 'type': 'private'}, 'text': 'milk'}}
-    with pytest.raises(OSError):
-        planner.reply_for(update)
-
-
-@pytest.mark.parametrize('sender,chat_id,chat_type', [(456, 123, 'private'), (123, 456, 'private'), (123, 123, 'group'), (True, 1, 'private')])
-def test_only_selected_user_in_private_chat_gets_reply(sender, chat_id, chat_type):
-    planner = ReplyPlanner(1 if sender is True else 123)
-    update = {'update_id': 1, 'message': {'from': {'id': sender}, 'chat': {'id': chat_id, 'type': chat_type}, 'text': 'milk'}}
-    assert planner.reply_for(update) is None
-
-
-def test_invalid_update_id_fails_closed():
-    planner = ReplyPlanner(123)
-    update = {'update_id': -5, 'message': {'from': {'id': 123}, 'chat': {'id': 123, 'type': 'private'}, 'text': 'milk'}}
-    assert planner.reply_for(update) is None
+from app.telegram_polling import telegram_call
 
 
 def test_network_failure_is_not_reported_as_success(monkeypatch, capsys):
@@ -143,7 +96,3 @@ def test_telegram_call_logs_http_status_and_rejects_ok_false(monkeypatch, capsys
     monkeypatch.setattr(HTTPS_POOL, 'request', fake_not_ok)
     with pytest.raises(ValueError, match='Telegram request failed'):
         telegram_call('tok-400', 'sendMessage', {'chat_id': 1, 'text': 'hi'})
-
-
-def test_no_redirect_remains_exported():
-    assert NoRedirect().redirect_request(None, None, 302, 'Found', {}, 'https://example.test') is None

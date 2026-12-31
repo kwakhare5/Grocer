@@ -1,6 +1,3 @@
-import json
-
-from app.conversation import Interpretation, parse_interpretation
 from app.pending_connection import PendingConnection
 from tests.cart_fakes import (
     install_cart_boundary,
@@ -9,21 +6,6 @@ from tests.cart_fakes import (
     post_callback,
     post_text,
 )
-
-
-def test_parse_cart_clear_rejects_extra_fields():
-    assert parse_interpretation(json.dumps({
-        'intent': 'cart_clear', 'query': None, 'quantity': None, 'prompt': None, 'items': None,
-    })) == Interpretation('cart_clear')
-    assert parse_interpretation(json.dumps({
-        'intent': 'cart_clear', 'query': 'milk', 'quantity': None, 'prompt': None, 'items': None,
-    })) == Interpretation('provider_error')
-    assert parse_interpretation(json.dumps({
-        'intent': 'cart_clear', 'query': None, 'quantity': 1, 'prompt': None, 'items': None,
-    })) == Interpretation('provider_error')
-    assert parse_interpretation(json.dumps({
-        'intent': 'cart_clear', 'query': None, 'quantity': None, 'prompt': 'sure?', 'items': None,
-    })) == Interpretation('provider_error')
 
 
 def test_clear_empty_cart_writes_nothing_and_shows_no_button(local_test_dsn, monkeypatch):

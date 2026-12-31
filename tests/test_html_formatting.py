@@ -22,6 +22,16 @@ def test_format_telegram_html_escapes_special_chars_and_bolds_headers():
         'Item Total: ₹99\n'
         '<b>To Pay: ₹99</b>'
     )
+    assert format_telegram_html("Choose delivery address:\n(Doesn't change your Swiggy default.)").startswith(
+        '📍 <b>Choose delivery address:</b>'
+    )
+    assert format_telegram_html('Recent orders (2):\n1. DELIVERED').startswith('📦 <b>Recent orders (2):</b>')
+    review_html = format_telegram_html(
+        'Checkout review:\n- Milk × 1 — ₹50\n\nTo Pay: ₹50\n\nDelivery address: Home\nPayment: Chosen at real checkout'
+    )
+    assert '🧾 <b>Checkout review:</b>' in review_html
+    assert '<b>To Pay: ₹50</b>' in review_html
+    assert '─────────────\nDelivery address: Home' in review_html
 
 
 def test_send_message_uses_html_mode_and_callback_popup_does_not(local_test_dsn, monkeypatch):

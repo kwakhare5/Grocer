@@ -5,9 +5,8 @@ import re
 import time
 from dataclasses import dataclass
 from urllib.error import HTTPError, URLError
-from urllib.request import ProxyHandler, Request, build_opener
 
-from app.telegram_polling import NoRedirect
+from app.http_pool import HTTPS_POOL, ResponseTooLargeError
 
 GROQ_URL = 'https://api.groq.com/openai/v1/chat/completions'
 GROQ_MODEL = 'openai/gpt-oss-120b'
@@ -333,13 +332,16 @@ def match_shortcut(text):
 
 
 class GroqInterpreter:
-    def __init__(self, api_key, *, timeout=REQUEST_TIMEOUT_SECONDS):
+    def __init__(self, api_key, *, timeout=REQUEST_TIMEOUT_SECONDS, max_tokens=None):
         if (not isinstance(api_key, str) or not api_key.strip()
                 or not api_key.isascii() or not api_key.isprintable()
                 or api_key != api_key.strip()):
             raise ValueError('Invalid Groq API key')
+        if max_tokens is not None and (type(max_tokens) is not int or max_tokens <= 0):
+            raise ValueError('max_tokens must be a positive integer')
         self._api_key = api_key
         self._timeout = timeout
+        self._max_tokens = max_tokens
 
     def interpret(self, text):
         if not isinstance(text, str):
@@ -363,22 +365,26 @@ class GroqInterpreter:
                 {'role': 'user', 'content': cleaned},
             ],
         }
+        if self._max_tokens is not None:
+            payload['max_tokens'] = self._max_tokens
         headers = {
             'Content-Type': 'application/json',
             'Authorization': 'Bearer ' + self._api_key,
             'User-Agent': 'grocer/1.0 (urllib)',
         }
-        request = Request(
-            GROQ_URL,
-            data=json.dumps(payload).encode('utf-8'),
-            headers=headers,
-            method='POST',
-        )
         t0 = time.perf_counter()
         try:
-            with build_opener(ProxyHandler({}), NoRedirect()).open(request, timeout=self._timeout) as response:
-                body = response.read(MAX_RESPONSE_BYTES + 1)
-        except (HTTPError, URLError, TimeoutError, OSError):
+            response = HTTPS_POOL.request(
+                GROQ_URL,
+                method='POST',
+                body=json.dumps(payload).encode('utf-8'),
+                headers=headers,
+                timeout=self._timeout,
+                max_bytes=MAX_RESPONSE_BYTES,
+                idempotent=True,
+            )
+            body = response.read(MAX_RESPONSE_BYTES + 1)
+        except (HTTPError, URLError, TimeoutError, OSError, ResponseTooLargeError):
             print(f'event=timing stage=groq ok=False intent=provider_error ms={(time.perf_counter() - t0) * 1000.0:.1f}', flush=True)
             return Interpretation('provider_error')
         if len(body) > MAX_RESPONSE_BYTES:

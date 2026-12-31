@@ -111,11 +111,9 @@ def _install_fake_swiggy(monkeypatch, *, checkout_handler, status_handler=None, 
             raise AssertionError(f'Unexpected method: {method}')
         return io.BytesIO(json.dumps({'jsonrpc': '2.0', 'id': payload['id'], 'result': result}).encode('utf-8'))
 
-    class FakeOpener:
-        def open(self, request, timeout=15):
-            return fake_open(self, request, timeout)
+    from tests.http_fakes import patch_https_pool
 
-    monkeypatch.setattr(client_module, 'build_opener', lambda *_args, **_kwargs: FakeOpener())
+    patch_https_pool(monkeypatch, fake_open)
     monkeypatch.setattr(client_module, '_LAST_CALL', 0.0)
     monkeypatch.setattr(client_module.time, 'sleep', lambda _d: None)
     return calls, lock_seen_before_checkout

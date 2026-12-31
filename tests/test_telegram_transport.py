@@ -95,7 +95,9 @@ def test_address_callback_acknowledged_concurrently_and_result_sent(local_test_d
                 {'displayName': 'Milk', 'inStock': True, 'isAvail': True, 'variations': [
                     {'quantityDescription': '500 ml', 'price': {'offerPrice': 28}, 'isInStockAndAvailable': True}]}]}}}
         return io.BytesIO(json.dumps({'jsonrpc': '2.0', 'id': payload['id'], 'result': result}).encode())
-    monkeypatch.setattr('urllib.request.OpenerDirector.open', open_synthetic)
+    from tests.http_fakes import patch_https_pool
+
+    patch_https_pool(monkeypatch, open_synthetic)
     monkeypatch.setattr(provider, '_LAST_CALL', 0.0)
     user = randbits(52) + 1
     sent = []
@@ -163,7 +165,9 @@ def test_slow_ack_does_not_block_send_message(local_test_dsn, monkeypatch, capsy
                     {'quantityDescription': '500 ml', 'price': {'offerPrice': 28}, 'isInStockAndAvailable': True}]}]}}}
         return io.BytesIO(json.dumps({'jsonrpc': '2.0', 'id': payload['id'], 'result': result}).encode())
 
-    monkeypatch.setattr('urllib.request.OpenerDirector.open', open_synthetic)
+    from tests.http_fakes import patch_https_pool
+
+    patch_https_pool(monkeypatch, open_synthetic)
     monkeypatch.setattr(provider, '_LAST_CALL', 0.0)
     user = randbits(52) + 1
     sent = []
@@ -229,7 +233,9 @@ def test_ack_timeout_does_not_fail_or_delay_send_message(local_test_dsn, monkeyp
                     {'quantityDescription': '500 ml', 'price': {'offerPrice': 28}, 'isInStockAndAvailable': True}]}]}}}
         return io.BytesIO(json.dumps({'jsonrpc': '2.0', 'id': payload['id'], 'result': result}).encode())
 
-    monkeypatch.setattr('urllib.request.OpenerDirector.open', open_synthetic)
+    from tests.http_fakes import patch_https_pool
+
+    patch_https_pool(monkeypatch, open_synthetic)
     monkeypatch.setattr(provider, '_LAST_CALL', 0.0)
     user = randbits(52) + 1
     sent = []
@@ -337,7 +343,9 @@ def test_complete_synthetic_hosted_journey(local_test_dsn, monkeypatch):
                 {'displayName': 'Milk', 'inStock': True, 'isAvail': True, 'variations': [
                     {'quantityDescription': '500 ml', 'price': {'offerPrice': 28}, 'isInStockAndAvailable': True}]}]}}}
         return io.BytesIO(json.dumps({'jsonrpc': '2.0', 'id': payload['id'], 'result': result}).encode())
-    monkeypatch.setattr('urllib.request.OpenerDirector.open', open_synthetic)
+    from tests.http_fakes import patch_https_pool
+
+    patch_https_pool(monkeypatch, open_synthetic)
     monkeypatch.setattr(provider, '_LAST_CALL', 0.0)
     user = randbits(52) + 1
     sent = []

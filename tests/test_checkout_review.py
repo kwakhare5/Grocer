@@ -118,11 +118,9 @@ def _install_fake_swiggy(monkeypatch, state):
             raise AssertionError(f'Unexpected method: {method}')
         return io.BytesIO(json.dumps({'jsonrpc': '2.0', 'id': payload['id'], 'result': result}).encode('utf-8'))
 
-    class FakeOpener:
-        def open(self, request, timeout=15):
-            return fake_open(self, request, timeout)
+    from tests.http_fakes import patch_https_pool
 
-    monkeypatch.setattr(client_module, 'build_opener', lambda *_args, **_kwargs: FakeOpener())
+    patch_https_pool(monkeypatch, fake_open)
     monkeypatch.setattr(client_module, '_LAST_CALL', 0.0)
     monkeypatch.setattr(client_module.time, 'sleep', lambda _d: None)
     return calls
@@ -259,3 +257,41 @@ def test_checkout_review_blocked_by_active_uncertain_order_and_text_yes(local_te
     yes_reply = _send_text(clarify_client, clarify_user, 'yes')
     assert 'reply_markup' not in yes_reply
     assert calls == []
+
+
+def test_checkout_review_fetches_addresses_and_cart_concurrently(local_test_dsn, monkeypatch):
+    import email.message
+    import threading
+
+    from app.http_pool import HTTPS_POOL, HttpResponse
+
+    client, user_id, _store, _attempts = _setup_webhook(local_test_dsn, interpreter=_FixedInterpreter('checkout_request'))
+    barrier = threading.Barrier(2, timeout=2.0)
+
+    def fake_request(url, *, method='POST', body=None, headers=None, timeout=15, max_bytes=1048576, idempotent=False):
+        payload = json.loads(body)
+        rpc_method = payload['method']
+        if rpc_method == 'notifications/initialized':
+            return HttpResponse(status=202, headers=email.message.Message(), body=b'')
+        if rpc_method == 'initialize':
+            result = {'protocolVersion': '2025-03-26'}
+        elif rpc_method == 'tools/list':
+            result = {'tools': [{'name': n} for n in ('get_addresses', 'get_cart')]}
+        else:
+            name = payload['params']['name']
+            if name in ('get_addresses', 'get_cart'):
+                barrier.wait()
+            result = _addr_payload() if name == 'get_addresses' else _cart_payload()
+        return HttpResponse(
+            status=200,
+            headers=email.message.Message(),
+            body=json.dumps({'jsonrpc': '2.0', 'id': payload['id'], 'result': result}).encode('utf-8'),
+        )
+
+    monkeypatch.setattr(HTTPS_POOL, 'request', fake_request)
+    monkeypatch.setattr(client_module, '_LAST_CALL', 0.0)
+    monkeypatch.setattr(client_module.time, 'sleep', lambda _d: None)
+
+    review = _send_text(client, user_id, 'checkout')
+    assert 'Checkout review:' in review['text']
+    assert '₹249' in review['text']

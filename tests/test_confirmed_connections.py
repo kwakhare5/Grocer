@@ -276,7 +276,9 @@ def test_uncertain_refresh_is_not_retried_and_requires_sign_in(store, monkeypatc
         attempts.append(True)
         raise URLError('offline')
 
-    monkeypatch.setattr('urllib.request.OpenerDirector.open', offline)
+    from tests.http_fakes import patch_https_pool
+
+    patch_https_pool(monkeypatch, offline)
     client = TestClient(create_app('synthetic-secret', PendingConnections(123), store))
     headers = {'X-Telegram-Bot-Api-Secret-Token': 'synthetic-secret'}
     update = {'update_id': 104, 'message': {'from': {'id': 123}, 'chat': {'id': 123, 'type': 'private'}, 'text': 'milk'}}

@@ -36,7 +36,9 @@ def test_duplicate_state_does_not_consume_the_valid_attempt(monkeypatch):
     def offline(*_args, **_kwargs):
         raise URLError('offline')
 
-    monkeypatch.setattr('urllib.request.OpenerDirector.open', offline)
+    from tests.http_fakes import patch_https_pool
+
+    patch_https_pool(monkeypatch, offline)
     app = create_local_app('synthetic-client', 'http://localhost:8765/oauth/callback', PendingConnections(123), 'ExampleBot')
     browser = TestClient(app, follow_redirects=False)
     started = browser.get('/connect/start')
@@ -50,7 +52,9 @@ def test_provider_network_failure_does_not_create_connection(monkeypatch):
     def offline(*_args, **_kwargs):
         raise URLError('offline')
 
-    monkeypatch.setattr('urllib.request.OpenerDirector.open', offline)
+    from tests.http_fakes import patch_https_pool
+
+    patch_https_pool(monkeypatch, offline)
     app = create_local_app('synthetic-client', 'http://localhost:8765/oauth/callback', PendingConnections(123), 'ExampleBot')
     browser = TestClient(app, follow_redirects=False)
     started = browser.get('/connect/start')
@@ -103,3 +107,37 @@ def test_hosted_synthetic_flow_is_gated_and_browser_bound():
     assert 'https://t.me/ExampleBot?start=' in result.text
     assert 'synthetic-access' not in result.text
     assert browser.get('/oauth/callback', params={'state': state, 'code': 'test'}).status_code == 400
+
+
+def test_exchange_and_refresh_disable_retries_and_reject_oversized_response(monkeypatch):
+    import email.message
+
+    from app.http_pool import HTTPS_POOL, HttpResponse, ResponseTooLargeError
+    from app.local_signin import exchange_code, refresh_token
+
+    seen = []
+
+    def fake_request(url, *, method='POST', body=None, headers=None, timeout=15, max_bytes=1048576, idempotent=False):
+        seen.append((url, method, timeout, max_bytes, idempotent))
+        return HttpResponse(
+            status=200,
+            headers=email.message.Message(),
+            body=b'{"access_token":"a","refresh_token":"r","token_type":"Bearer","expires_in":3600}',
+        )
+
+    monkeypatch.setattr(HTTPS_POOL, 'request', fake_request)
+    exchange_code('cid', 'https://example.test/cb', 'code-1', 'ver-1')
+    refresh_token('ref-1')
+    assert seen == [
+        ('https://mcp.swiggy.com/auth/token', 'POST', 8, 65536, False),
+        ('https://mcp.swiggy.com/auth/token', 'POST', 8, 65536, False),
+    ]
+
+    def too_large(*_args, **_kwargs):
+        raise ResponseTooLargeError('too big')
+
+    monkeypatch.setattr(HTTPS_POOL, 'request', too_large)
+    with pytest.raises(ValueError, match='Token response too large'):
+        exchange_code('cid', 'https://example.test/cb', 'code-1', 'ver-1')
+    with pytest.raises(ValueError, match='Token response too large'):
+        refresh_token('ref-1')

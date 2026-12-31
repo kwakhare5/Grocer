@@ -57,7 +57,9 @@ def test_production_webhook_uses_interpreter_and_does_not_fall_back_to_swiggy(lo
             raise HTTPError(GROQ_URL, 503, 'down', {}, None)
         raise AssertionError('Swiggy must not be called when Groq fails')
 
-    monkeypatch.setattr('urllib.request.OpenerDirector.open', fake_open)
+    from tests.http_fakes import patch_https_pool
+
+    patch_https_pool(monkeypatch, fake_open)
     client = TestClient(create_production_app(settings(local_test_dsn), outbound=sent.append))
     update = {'update_id': randbits(62), 'message': {'from': {'id': 123},
               'chat': {'id': 123, 'type': 'private'}, 'text': 'milk'}}

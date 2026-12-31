@@ -11,6 +11,7 @@ from app.confirmed_connections import ConfirmedConnections
 from app.conversation import GROQ_URL, GroqInterpreter
 from app.pending_connection import PendingConnection, PendingConnections
 from app.telegram_webhook import create_app
+from tests.http_fakes import patch_https_pool
 
 
 def json_response(payload):
@@ -144,7 +145,7 @@ def install_cart_boundary(
                 return swiggy_result({'structuredContent': {'success': True, 'data': {}}}, payload['id'])
         raise AssertionError(f'Unexpected request: {request.full_url}')
 
-    monkeypatch.setattr('urllib.request.OpenerDirector.open', fake_open)
+    patch_https_pool(monkeypatch, fake_open)
     monkeypatch.setattr(client_module, '_LAST_CALL', 0.0)
     monkeypatch.setattr(client_module.time, 'sleep', lambda _d: None)
     return calls

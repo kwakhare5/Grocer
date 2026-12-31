@@ -5,8 +5,6 @@ import re
 import time
 from urllib.error import URLError
 from urllib.parse import urlsplit
-from urllib.request import ProxyHandler, build_opener
-from urllib.request import Request as URLRequest
 
 from fastapi import Request
 from fastapi.responses import (
@@ -15,31 +13,47 @@ from fastapi.responses import (
     RedirectResponse,
 )
 
+from app.http_pool import HTTPS_POOL, ResponseTooLargeError
 from app.pending_connection import PendingConnection
 from app.sign_in_attempts import SignInAttempts
-from app.telegram_polling import NoRedirect
 from app.website import HEADERS, create_website
 
 
 def exchange_code(client_id, redirect_uri, code, verifier):
     body = json.dumps({'grant_type': 'authorization_code', 'client_id': client_id,
                        'redirect_uri': redirect_uri, 'code': code, 'code_verifier': verifier}).encode('utf-8')
-    request = URLRequest('https://mcp.swiggy.com/auth/token', data=body,
-                         headers={'Content-Type': 'application/json', 'Accept': 'application/json'})
-    with build_opener(ProxyHandler({}), NoRedirect()).open(request, timeout=8) as response:
-        raw = response.read(65537)
-    return parse_token_response(raw, now=int(time.time()))
+    try:
+        response = HTTPS_POOL.request(
+            'https://mcp.swiggy.com/auth/token',
+            method='POST',
+            body=body,
+            headers={'Content-Type': 'application/json', 'Accept': 'application/json'},
+            timeout=8,
+            max_bytes=65536,
+            idempotent=False,
+        )
+    except ResponseTooLargeError:
+        raise ValueError('Token response too large') from None
+    return parse_token_response(response.body, now=int(time.time()))
 
 
 def refresh_token(refresh):
     if not isinstance(refresh, str) or not refresh or len(refresh) > 16384:
         raise ValueError('Invalid refresh token')
     body = json.dumps({'grant_type': 'refresh_token', 'refresh_token': refresh}).encode('utf-8')
-    request = URLRequest('https://mcp.swiggy.com/auth/token', data=body,
-                         headers={'Content-Type': 'application/json', 'Accept': 'application/json'})
-    with build_opener(ProxyHandler({}), NoRedirect()).open(request, timeout=8) as response:
-        raw = response.read(65537)
-    return parse_token_response(raw, now=int(time.time()))
+    try:
+        response = HTTPS_POOL.request(
+            'https://mcp.swiggy.com/auth/token',
+            method='POST',
+            body=body,
+            headers={'Content-Type': 'application/json', 'Accept': 'application/json'},
+            timeout=8,
+            max_bytes=65536,
+            idempotent=False,
+        )
+    except ResponseTooLargeError:
+        raise ValueError('Token response too large') from None
+    return parse_token_response(response.body, now=int(time.time()))
 
 
 def parse_token_response(raw, now):

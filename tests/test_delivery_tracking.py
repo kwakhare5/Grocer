@@ -65,7 +65,9 @@ def _install_tracking_boundary(monkeypatch, *, active_orders, recent_orders=None
                 return swiggy_result(status_payload or {'structuredContent': {'deliveryStatus': 'ON_THE_WAY', 'etaMinutes': 11}}, payload['id'])
         raise AssertionError(f'Unexpected request: {request.full_url}')
 
-    monkeypatch.setattr('urllib.request.OpenerDirector.open', fake_open)
+    from tests.http_fakes import patch_https_pool
+
+    patch_https_pool(monkeypatch, fake_open)
     monkeypatch.setattr(client_module, '_LAST_CALL', 0.0)
     monkeypatch.setattr(client_module.time, 'sleep', lambda _d: None)
     return calls

@@ -65,7 +65,9 @@ def test_cart_write_allowlist_stays_isolated_from_read_only(monkeypatch):
             ]}, payload['id'])
         raise AssertionError('Should not call tools/call')
 
-    monkeypatch.setattr('urllib.request.OpenerDirector.open', fake_open)
+    from tests.http_fakes import patch_https_pool
+
+    patch_https_pool(monkeypatch, fake_open)
     monkeypatch.setattr(client_module, '_LAST_CALL', 0.0)
     client = InstamartClient('tok-sep')
 
@@ -99,7 +101,9 @@ def test_cart_write_does_not_retry_on_rate_limit(monkeypatch):
         headers['Retry-After'] = '5'
         raise HTTPError(request.full_url, 429, 'Too Many Requests', headers, None)
 
-    monkeypatch.setattr('urllib.request.OpenerDirector.open', fake_open)
+    from tests.http_fakes import patch_https_pool
+
+    patch_https_pool(monkeypatch, fake_open)
     monkeypatch.setattr(client_module, '_LAST_CALL', 0.0)
     monkeypatch.setattr(client_module.time, 'sleep', lambda _d: None)
 

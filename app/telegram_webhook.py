@@ -120,11 +120,9 @@ def create_app(secret, pending=None, store=None, *, local_polling=False, hosted_
         t_start = time.perf_counter()
         ack_state = {}
         try:
-            claimed = await asyncio.to_thread(inbox.claim, update_id)
+            claimed = await asyncio.to_thread(inbox.claim_for_send, update_id)
             if not claimed:
                 return {'ok': True}
-            if not await asyncio.to_thread(inbox.begin_send, update_id):
-                raise RuntimeError('Could not mark sending')
             t_proc = time.perf_counter()
             reply = await process_update(update, ack_state=ack_state)
             proc_ms = (time.perf_counter() - t_proc) * 1000.0
@@ -165,6 +163,9 @@ def create_app(secret, pending=None, store=None, *, local_polling=False, hosted_
                 flush=True,
             )
             raise HTTPException(status_code=503, detail='Update could not be completed') from None
+        inbox.maybe_purge_async()
+        if checkout_attempts is not None:
+            checkout_attempts.maybe_purge_async()
         return {'ok': True}
 
     async def process_update(update, *, ack_state=None):

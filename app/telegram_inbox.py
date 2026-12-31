@@ -19,6 +19,7 @@ class TelegramInbox:
         self._db = SharedConnection(dsn)
         self._purge_lock = threading.Lock()
         self._last_purge = None
+        self._purge_running = False
 
     @staticmethod
     def _validate(update_id):
@@ -46,6 +47,36 @@ class TelegramInbox:
             self.purge_expired()
         except (psycopg.Error, OSError):
             return
+
+    def _run_purge_safe(self):
+        try:
+            self.purge_expired()
+        except (psycopg.Error, OSError):
+            return
+        finally:
+            with self._purge_lock:
+                self._purge_running = False
+
+    def maybe_purge_async(self):
+        now = time.monotonic()
+        with self._purge_lock:
+            if self._purge_running:
+                return None
+            if self._last_purge is not None and (now - self._last_purge) < PURGE_INTERVAL_SECONDS:
+                return None
+            self._last_purge = now
+            self._purge_running = True
+        thread = threading.Thread(target=self._run_purge_safe, daemon=True)
+        thread.start()
+        return thread
+
+    def claim_for_send(self, update_id):
+        self._validate(update_id)
+        row = self._db.run(lambda conn: conn.execute(
+            "INSERT INTO grocer_telegram_inbox (update_id, state) VALUES (%s, 'sending') "
+            'ON CONFLICT DO NOTHING RETURNING update_id', (update_id,),
+        ).fetchone())
+        return row is not None
 
     def claim(self, update_id):
         self._validate(update_id)

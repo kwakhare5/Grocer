@@ -72,3 +72,28 @@ def test_legacy_address_callback_without_inbox_returns_toast_only(local_test_dsn
     body = resp.json()
     assert body['method'] == 'answerCallbackQuery'
     assert body['show_alert'] is True
+
+
+@pytest.mark.parametrize('callback_data', ['cx_d_expired', 'nav_unknown'])
+def test_instant_cancel_and_unknown_nav_skip_parallel_empty_ack(local_test_dsn, callback_data):
+    from app.telegram_inbox import TelegramInbox
+
+    user = 87654328
+    sent = []
+    store = ConfirmedConnections(local_test_dsn, Fernet.generate_key(), user)
+    inbox = TelegramInbox(local_test_dsn)
+    client = TestClient(create_app('secret', PendingConnections(user), store, inbox=inbox, outbound=sent.append))
+    callback = {
+        'update_id': randbits(62),
+        'callback_query': {
+            'id': 'toast-qid',
+            'from': {'id': user},
+            'message': {'chat': {'id': user, 'type': 'private'}},
+            'data': callback_data,
+        },
+    }
+    resp = client.post('/telegram/webhook', headers={'X-Telegram-Bot-Api-Secret-Token': 'secret'}, json=callback)
+    assert resp.status_code == 200
+    assert len(sent) == 1
+    assert sent[0]['method'] == 'answerCallbackQuery'
+    assert sent[0]['show_alert'] is True

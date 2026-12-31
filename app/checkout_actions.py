@@ -126,7 +126,7 @@ def _format_review_card(cart_env, bill, address_label, payment_label, cap_paise,
 def _collect_future(future):
     try:
         return future.result(), None
-    except (ChoiceExpired, ReconnectRequired, SwiggyRateLimitError, CheckoutBlockedError, *_READ_ERRORS) as exc:
+    except (ChoiceExpired, ReconnectRequired, SwiggyRateLimitError, *_READ_ERRORS) as exc:
         return None, exc
 
 

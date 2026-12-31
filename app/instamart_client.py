@@ -221,18 +221,22 @@ class InstamartClient:
             _SESSION_CACHE = (self._token_hash, self._protocol, self._tools)
             return True
 
-    def raw_call(self, name, arguments, *, before_dispatch=None):
-        if name not in _READ_ONLY_TOOLS or not isinstance(arguments, dict):
-            raise ValueError('Only read-only product, address, cart, and order tools are supported')
+    def _prepare_call(self, name, *, unavailable_msg, before_dispatch=None, check_after_handshake=False):
         did_handshake = self._ensure_session(before_dispatch=before_dispatch)
         if name not in self._tools:
-            raise SwiggyToolError('Swiggy tool is unavailable')
+            raise SwiggyToolError(unavailable_msg)
+        delay = 0.0
         if not did_handshake:
             delay = _reserve_pace_slot()
             if delay > 0:
                 time.sleep(delay)
-        if before_dispatch is not None:
+        if before_dispatch is not None and (check_after_handshake or not did_handshake or delay > 0):
             before_dispatch()
+
+    def raw_call(self, name, arguments, *, before_dispatch=None):
+        if name not in _READ_ONLY_TOOLS or not isinstance(arguments, dict):
+            raise ValueError('Only read-only product, address, cart, and order tools are supported')
+        self._prepare_call(name, unavailable_msg='Swiggy tool is unavailable', before_dispatch=before_dispatch)
         return self._request('tools/call', {'name': name, 'arguments': arguments}, 3, idempotent=True)
 
     def call(self, name, arguments, *, before_dispatch=None):
@@ -241,15 +245,12 @@ class InstamartClient:
     def call_cart_write(self, name, arguments, *, before_dispatch=None, on_dispatch=None):
         if name not in _CART_WRITE_TOOLS or not isinstance(arguments, dict):
             raise ValueError('Only cart write tools are supported')
-        did_handshake = self._ensure_session(before_dispatch=before_dispatch)
-        if name not in self._tools:
-            raise SwiggyToolError('Swiggy cart write tool is unavailable')
-        if not did_handshake:
-            delay = _reserve_pace_slot()
-            if delay > 0:
-                time.sleep(delay)
-        if before_dispatch is not None:
-            before_dispatch()
+        self._prepare_call(
+            name,
+            unavailable_msg='Swiggy cart write tool is unavailable',
+            before_dispatch=before_dispatch,
+            check_after_handshake=True,
+        )
         if on_dispatch is not None:
             on_dispatch()
         result = self._request('tools/call', {'name': name, 'arguments': arguments}, 3, idempotent=False)
@@ -282,15 +283,11 @@ class InstamartClient:
             raise ValueError('finalize=true is not permitted during read-only payment status checks')
         safe_args = {key: value for key, value in arguments.items() if key != 'finalize'}
         safe_args['finalize'] = False
-        did_handshake = self._ensure_session(before_dispatch=before_dispatch)
-        if 'check_payment_status' not in self._tools:
-            raise SwiggyToolError('Swiggy payment status tool is unavailable')
-        if not did_handshake:
-            delay = _reserve_pace_slot()
-            if delay > 0:
-                time.sleep(delay)
-        if before_dispatch is not None:
-            before_dispatch()
+        self._prepare_call(
+            'check_payment_status',
+            unavailable_msg='Swiggy payment status tool is unavailable',
+            before_dispatch=before_dispatch,
+        )
         return self._request('tools/call', {'name': 'check_payment_status', 'arguments': safe_args}, 3, idempotent=False)
 
     def call_checkout_write(
@@ -303,15 +300,12 @@ class InstamartClient:
             raise ValueError('Only checkout and confirm_order tools are permitted here')
         if name == 'checkout' and arguments.get('confirmDuplicate') is True:
             raise ValueError('confirmDuplicate=true is not permitted')
-        did_handshake = self._ensure_session(before_dispatch=before_dispatch)
-        if name not in self._tools:
-            raise SwiggyToolError('Swiggy checkout tool is unavailable')
-        if not did_handshake:
-            delay = _reserve_pace_slot()
-            if delay > 0:
-                time.sleep(delay)
-        if before_dispatch is not None:
-            before_dispatch()
+        self._prepare_call(
+            name,
+            unavailable_msg='Swiggy checkout tool is unavailable',
+            before_dispatch=before_dispatch,
+            check_after_handshake=True,
+        )
         if on_dispatch is not None:
             on_dispatch()
         return self._request('tools/call', {'name': name, 'arguments': arguments}, 3, idempotent=False)

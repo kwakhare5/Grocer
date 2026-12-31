@@ -230,9 +230,17 @@ def create_app(secret, pending=None, store=None, *, local_polling=False, hosted_
 
         raw_data = callback.get('data')
         action_prefixes = ('ca_', 'cr_', 'cc_', 'sa_', 'to_', 'ro_', 'co_', 'cx_', 'nav_', 'sr_', 'ct_')
-        cart_callback = isinstance(raw_data, str) and raw_data.startswith(action_prefixes)
-        address_callback = (inbox is not None and isinstance(raw_data, str)
-                            and (raw_data.startswith('a_') or cart_callback))
+        ack_action_prefixes = ('ca_', 'cr_', 'cc_', 'sa_', 'to_', 'ro_', 'co_', 'sr_', 'ct_')
+        valid_nav_actions = ('nav_cart', 'nav_addresses', 'nav_orders')
+        address_callback = (
+            inbox is not None
+            and isinstance(raw_data, str)
+            and (
+                raw_data.startswith('a_')
+                or raw_data.startswith(ack_action_prefixes)
+                or raw_data in valid_nav_actions
+            )
+        )
         local_ack = ack_state if ack_state is not None else {}
 
         async def run_ack():

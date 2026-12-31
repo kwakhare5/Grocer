@@ -2,7 +2,6 @@
 
 import secrets
 import time
-from concurrent.futures import ThreadPoolExecutor
 
 from app.conversation import MAX_MULTI_ITEMS, MAX_QUANTITY
 from app.instamart_client import SwiggyRateLimitError
@@ -129,24 +128,12 @@ class CartActionsMixin:
         if err is not None:
             return err, None
 
-        def _search_one(item):
-            query, qty = item
-            try:
-                result = self._call('search_products', {'query': query, 'addressId': address_id}, expected_snapshot=snapshot)
-                return query, qty, product_candidates(result, limit=3, query=query), None
-            except (ChoiceExpired, ReconnectRequired, SwiggyRateLimitError, *_CART_READ_ERRORS) as exc:
-                return query, qty, None, exc
-
-        if len(normalized_items) == 1:
-            search_outcomes = [_search_one(normalized_items[0])]
-        else:
-            with ThreadPoolExecutor(max_workers=len(normalized_items)) as pool:
-                search_outcomes = list(pool.map(_search_one, normalized_items))
-
-        for exc_type in (ChoiceExpired, ReconnectRequired, SwiggyRateLimitError):
-            for _query, _qty, _candidates, exc in search_outcomes:
-                if isinstance(exc, exc_type):
-                    return _session_error(exc, 'Nothing was added'), None
+        try:
+            search_outcomes = self._parallel_search_products(
+                normalized_items, address_id, snapshot, limit=3, read_errors=_CART_READ_ERRORS,
+            )
+        except (ChoiceExpired, ReconnectRequired, SwiggyRateLimitError) as exc:
+            return _session_error(exc, 'Nothing was added'), None
 
         ready_by_spin = {}
         ambiguous = []

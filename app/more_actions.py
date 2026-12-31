@@ -2,7 +2,6 @@
 
 import secrets
 import time
-from concurrent.futures import ThreadPoolExecutor
 
 import psycopg
 
@@ -16,7 +15,6 @@ from app.instamart_results import (
     format_orders,
     merge_cart_add_items,
     order_id,
-    product_candidates,
     select_address,
 )
 from app.shopping_session import (
@@ -258,30 +256,17 @@ class MoreActionsMixin:
         if not addr_id:
             return 'Please choose an address first (say "show my addresses") before previewing a reorder.', None
 
-        def _search_one(item):
-            query, raw_qty = item
-            qty = min(raw_qty, MAX_QUANTITY)
-            try:
-                result = self._call('search_products', {'query': query, 'addressId': addr_id}, expected_snapshot=snapshot)
-                return query, qty, product_candidates(result, limit=3, query=query), None
-            except (ChoiceExpired, ReconnectRequired, SwiggyRateLimitError, *_READ_ERRORS) as exc:
-                return query, qty, None, exc
-
-        if len(items) == 1:
-            search_outcomes = [_search_one(items[0])]
-        else:
-            with ThreadPoolExecutor(max_workers=len(items)) as pool:
-                search_outcomes = list(pool.map(_search_one, items))
-
-        for _query, _qty, _candidates, exc in search_outcomes:
-            if isinstance(exc, ChoiceExpired):
-                return 'Connection changed. Please try again.', None
-        for _query, _qty, _candidates, exc in search_outcomes:
-            if isinstance(exc, ReconnectRequired):
-                return 'Please sign in to Swiggy again.', None
-        for _query, _qty, _candidates, exc in search_outcomes:
-            if isinstance(exc, SwiggyRateLimitError):
-                return rate_limit_message(exc), None
+        clamped_items = [(query, min(raw_qty, MAX_QUANTITY)) for query, raw_qty in items]
+        try:
+            search_outcomes = self._parallel_search_products(
+                clamped_items, addr_id, snapshot, limit=3, read_errors=_READ_ERRORS,
+            )
+        except ChoiceExpired:
+            return 'Connection changed. Please try again.', None
+        except ReconnectRequired:
+            return 'Please sign in to Swiggy again.', None
+        except SwiggyRateLimitError as exc:
+            return rate_limit_message(exc), None
 
         ready = []
         skipped_lines = []

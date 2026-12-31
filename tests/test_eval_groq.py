@@ -114,6 +114,8 @@ def test_live_mode_separates_shortcut_and_groq_metrics_and_saves_json(tmp_path, 
     report = json.loads(raw_json)
     assert report['dry_run'] is False
     assert report['max_tokens'] == 300
+    assert report['corpus_duplicates'] == 0
+    assert report['corpus_pii'] == 0
     assert report['matched'] == 2
     assert report['total'] == 4
     assert report['write_leaks'] == 1

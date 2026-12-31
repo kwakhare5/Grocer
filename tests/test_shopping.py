@@ -155,6 +155,7 @@ def test_search_rejects_connection_changed_during_provider_call(local_test_dsn, 
     assert result == 'Connection changed. Please search again.'
     if stage == 'wait':
         assert calls.count('initialize') == 1
+        assert calls.count('search_products') == 0
 
 
 @pytest.mark.parametrize('retry_after,expected', [

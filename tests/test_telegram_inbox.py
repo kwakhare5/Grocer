@@ -140,7 +140,8 @@ def test_maybe_purge_async_daemon_interval_overlap_and_errors(local_test_dsn, mo
     release = threading.Event()
     overlapping_inbox = TelegramInbox(local_test_dsn)
 
-    def slow_purge(older_than_hours=24):
+    def slow_purge(older_than_hours=24, *, isolated=False):
+        assert isolated is True
         entered.set()
         release.wait(timeout=5)
         return 0
@@ -160,7 +161,7 @@ def test_maybe_purge_async_daemon_interval_overlap_and_errors(local_test_dsn, mo
     try:
         failing_inbox = TelegramInbox(local_test_dsn)
 
-        def boom(older_than_hours=24):
+        def boom(older_than_hours=24, *, isolated=False):
             raise psycopg.OperationalError('transient async purge failure')
 
         monkeypatch.setattr(failing_inbox, 'purge_expired', boom)
@@ -171,4 +172,26 @@ def test_maybe_purge_async_daemon_interval_overlap_and_errors(local_test_dsn, mo
     finally:
         monkeypatch.setattr(threading, 'excepthook', orig_hook)
     assert thread_errors == []
+
+
+def test_maybe_purge_async_rolls_back_on_thread_start_failure(local_test_dsn, monkeypatch):
+    import threading
+
+    inbox = TelegramInbox(local_test_dsn)
+    orig_thread = threading.Thread
+
+    class FailStartThread:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def start(self):
+            raise RuntimeError('cannot start thread')
+
+    monkeypatch.setattr(threading, 'Thread', FailStartThread)
+    assert inbox.maybe_purge_async() is None
+    monkeypatch.setattr(threading, 'Thread', orig_thread)
+    t = inbox.maybe_purge_async()
+    assert t is not None and t.daemon is True
+    t.join(timeout=5)
+    assert not t.is_alive()
 

@@ -473,6 +473,8 @@ def main(argv=None):
         'limit': args.limit,
         'total': total,
         'privacy_ok': privacy_ok,
+        'corpus_duplicates': len(corpus_dupes),
+        'corpus_pii': len(corpus_pii),
         'matched': matched,
         'accuracy_pct': round(accuracy, 1),
         'write_leaks': write_leaks,

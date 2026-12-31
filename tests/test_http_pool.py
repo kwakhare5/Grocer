@@ -11,7 +11,6 @@ from app.http_pool import (
     HttpResponse,
     HttpsPool,
     ResponseTooLargeError,
-    default_pool,
 )
 
 
@@ -440,7 +439,7 @@ def test_ignores_system_proxy_env_vars_and_default_pool_singleton(monkeypatch):
 
     assert resp.body == b'direct'
     assert seen == [('api.example.com', 443, 4, True)]
-    assert default_pool() is HTTPS_POOL
+    assert isinstance(HTTPS_POOL, HttpsPool)
 
 
 def test_slow_connection_factory_does_not_block_pool_checkout():

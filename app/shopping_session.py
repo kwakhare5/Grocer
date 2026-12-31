@@ -1,6 +1,7 @@
 """Connection snapshot, token refresh, and safe Swiggy tool dispatch."""
 
 import time
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from urllib.error import HTTPError, URLError
 
@@ -8,7 +9,7 @@ import psycopg
 from cryptography.fernet import InvalidToken
 
 from app.instamart_client import InstamartClient, SwiggyAuthError, SwiggyRateLimitError
-from app.instamart_results import SwiggyToolError, format_cart
+from app.instamart_results import SwiggyToolError, format_cart, product_candidates
 from app.local_signin import refresh_token
 
 READ_ERRORS = (
@@ -94,7 +95,7 @@ class ShoppingSessionMixin:
                 raise ChoiceExpired()
 
         try:
-            result = InstamartClient(connection.access_token).call(name, args)
+            result = InstamartClient(connection.access_token).call(name, args, before_dispatch=check_current)
             check_current()
             return (snapshot, result) if with_snapshot else result
         except HTTPError as exc:
@@ -103,9 +104,33 @@ class ShoppingSessionMixin:
         except SwiggyAuthError:
             pass
         snapshot, connection = self._refresh(snapshot, strict=expected_snapshot is not None)
-        result = InstamartClient(connection.access_token).call(name, args)
+        result = InstamartClient(connection.access_token).call(name, args, before_dispatch=check_current)
         check_current()
         return (snapshot, result) if with_snapshot else result
+
+    def _parallel_search_products(self, items, address_id, snapshot, *, limit=3, read_errors=READ_ERRORS):
+        def _search_one(item):
+            query, qty = item
+            try:
+                result = self._call(
+                    'search_products',
+                    {'query': query, 'addressId': address_id},
+                    expected_snapshot=snapshot,
+                )
+                return query, qty, product_candidates(result, limit=limit, query=query), None
+            except (ChoiceExpired, ReconnectRequired, SwiggyRateLimitError, *read_errors) as exc:
+                return query, qty, None, exc
+
+        if len(items) == 1:
+            outcomes = [_search_one(items[0])]
+        else:
+            with ThreadPoolExecutor(max_workers=len(items)) as pool:
+                outcomes = list(pool.map(_search_one, items))
+        for exc_type in (ChoiceExpired, ReconnectRequired, SwiggyRateLimitError):
+            for _query, _qty, _candidates, exc in outcomes:
+                if isinstance(exc, exc_type):
+                    raise exc
+        return outcomes
 
     def _write_call(self, name, args, *, expected_snapshot, on_dispatch):
         snapshot, connection = self._connection(expected_snapshot)

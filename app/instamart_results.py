@@ -21,21 +21,23 @@ class CartCandidate:
 
 
 _ERROR_STATUSES = frozenset({
-    'error', 'failed', 'failure', 'unauthorized', 'forbidden',
+    'error', 'fail', 'failed', 'failure', 'unauthorized', 'forbidden',
     'denied', 'invalid', 'rate_limited', 'timeout', 'unavailable',
 })
-_ORDER_ERROR_STATUSES = frozenset({'error', 'failed', 'failure'})
+_ORDER_LIKE_KEYS = frozenset({
+    'orderId', 'order_id', 'deliveryStatus', 'orderStatus', 'eta', 'etaMinutes',
+})
 
 
 def _has_error_status(envelope):
+    if any(k in envelope for k in _ORDER_LIKE_KEYS):
+        return False
     status = envelope.get('status')
-    if isinstance(status, str) and status.strip().lower() in _ERROR_STATUSES:
+    if status is False:
         return True
-    for key in ('deliveryStatus', 'orderStatus'):
-        value = envelope.get(key)
-        if isinstance(value, str) and value.strip().lower() in _ORDER_ERROR_STATUSES:
-            return True
-    return False
+    if type(status) is int and status >= 400:
+        return True
+    return isinstance(status, str) and status.strip().lower() in _ERROR_STATUSES
 
 
 def parse_tool_result(result):
@@ -200,16 +202,23 @@ def product_candidates(envelope, *, limit=3, query=None):
             query_text = raw_query.strip()
     if query_text is not None and len(candidates) > 1:
         query_packs, core_tokens = _parse_query_for_ranking(query_text)
-        core_phrase = ' '.join(core_tokens)
         if query_packs or core_tokens:
             def _score(cand):
                 cand_packs = _extract_packs(f'{cand.name} {cand.pack}')
-                cand_name_norm = ' '.join(_tokens(cand.name))
+                cand_name_tokens = _tokens(cand.name)
                 cand_all_tokens = set(_tokens(f'{cand.name} {cand.pack}'))
                 core_matches = sum(1 for tok in core_tokens if _matches_token(tok, cand_all_tokens))
                 exact_pack = 1 if query_packs and query_packs <= cand_packs else 0
                 partial_pack = len(query_packs & cand_packs) if query_packs else 0
-                phrase_match = 1 if core_phrase and core_phrase in cand_name_norm else 0
+                phrase_len = len(core_tokens)
+                phrase_match = (
+                    1
+                    if phrase_len and any(
+                        cand_name_tokens[i:i + phrase_len] == core_tokens
+                        for i in range(len(cand_name_tokens) - phrase_len + 1)
+                    )
+                    else 0
+                )
                 return (core_matches, exact_pack, partial_pack, phrase_match)
 
             candidates.sort(key=_score, reverse=True)
@@ -314,18 +323,9 @@ def _canonical_unit(raw_num, raw_unit):
 
 
 def _extract_packs(text):
-    packs = set()
     if not isinstance(text, str) or not text:
-        return packs
-    stripped = _PACK_OF_RE.sub(
-        lambda m: (packs.add(('count', round(float(m.group(1)), 3))) or ' ') if float(m.group(1)) > 0 else ' ',
-        text,
-    )
-    for match in _PACK_UNIT_RE.finditer(stripped):
-        canonical = _canonical_unit(match.group(1), match.group(2))
-        if canonical is not None:
-            packs.add(canonical)
-    return packs
+        return set()
+    return _parse_query_for_ranking(text)[0]
 
 
 def _parse_query_for_ranking(query_text):

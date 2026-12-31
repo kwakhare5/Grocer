@@ -19,6 +19,9 @@ def test_swiggy_failure_is_not_treated_as_product_data():
 @pytest.mark.parametrize('payload', [
     {'status': 'error', 'message': 'Something broke'},
     {'status': 'failed'},
+    {'status': 'fail'},
+    {'status': False},
+    {'status': 500},
     {'status': '  FAILURE  ', 'items': []},
     {'status': 'unauthorized'},
     {'status': 'forbidden'},
@@ -27,13 +30,20 @@ def test_swiggy_failure_is_not_treated_as_product_data():
     {'status': 'rate_limited'},
     {'status': 'timeout'},
     {'status': 'unavailable'},
-    {'deliveryStatus': 'error'},
-    {'orderStatus': 'failed'},
-    {'orderStatus': 'failure'},
 ])
 def test_error_shaped_status_envelope_raises_without_success_key(payload):
     with pytest.raises(SwiggyToolError):
         parse_tool_result({'structuredContent': payload})
+
+
+@pytest.mark.parametrize('payload', [
+    {'deliveryStatus': 'failed'},
+    {'orderStatus': 'failed'},
+    {'orderStatus': 'failure'},
+    {'orderId': 'ord-1', 'status': 'failed'},
+])
+def test_order_like_failed_delivery_status_is_preserved(payload):
+    assert parse_tool_result({'structuredContent': payload}) == {'success': True, 'data': payload}
 
 
 def test_is_error_true_always_raises():
@@ -44,6 +54,21 @@ def test_is_error_true_always_raises():
 def test_direct_structured_delivery_status_is_accepted():
     payload = {'status': 'DELIVERED', 'eta': '10 min'}
     assert parse_tool_result({'structuredContent': payload}) == {'success': True, 'data': payload}
+
+
+def test_product_ranking_phrase_match_uses_token_boundaries():
+    envelope = {'success': True, 'data': {'query': 'oat', 'products': [
+        {'displayName': 'Goat Milk', 'inStock': True, 'isAvail': True, 'variations': [
+            {'spinId': 'goat-1', 'skuId': 'k1', 'quantityDescription': '500 ml',
+             'price': {'offerPrice': 90}, 'isInStockAndAvailable': True},
+        ]},
+        {'displayName': 'Rolled Oat Pack', 'inStock': True, 'isAvail': True, 'variations': [
+            {'spinId': 'oat-1', 'skuId': 'k2', 'quantityDescription': '500 g',
+             'price': {'offerPrice': 120}, 'isInStockAndAvailable': True},
+        ]},
+    ]}}
+    ranked = product_candidates(envelope, limit=2)
+    assert [c.spin_id for c in ranked] == ['oat-1', 'goat-1']
 
 
 def test_success_true_overrides_error_shaped_status_field():

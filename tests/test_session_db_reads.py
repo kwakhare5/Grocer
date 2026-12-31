@@ -103,13 +103,13 @@ def test_search_cold_and_warm_cache_reduce_db_reads(local_test_dsn, monkeypatch)
 
     text, _kb = shopping.search('milk')
     assert text == 'Amul Taaza — 1 L — ₹68'
-    assert store.snapshot_calls == 3
+    assert store.snapshot_calls == 5
     assert store.load_snapshot_calls == 2
 
     store.reset_counts()
     text, _kb = shopping.search('milk')
     assert text == 'Amul Taaza — 1 L — ₹68'
-    assert store.snapshot_calls == 2
+    assert store.snapshot_calls == 3
     assert store.load_snapshot_calls == 1
 
     # Disconnected search fails on the first snapshot check without a second lookup.
@@ -137,7 +137,7 @@ def test_single_read_call_drops_mid_read_snapshot_checks(local_test_dsn, monkeyp
     monkeypatch.setattr(client_module.time, 'sleep', lambda _d: None)
 
     assert 'empty' in shopping.cart().lower()
-    assert store.snapshot_calls == 2
+    assert store.snapshot_calls == 3
     assert store.load_snapshot_calls == 1
 
 

@@ -252,7 +252,3 @@ class HttpsPool:
 
 
 HTTPS_POOL = HttpsPool()
-
-
-def default_pool():
-    return HTTPS_POOL

@@ -2,13 +2,9 @@
 
 import re
 import secrets
-import threading
-import time
 from dataclasses import dataclass
 
-import psycopg
-
-from app.db import SharedConnection
+from app.db import AsyncPurger, SharedConnection
 
 DEFAULT_RETENTION_HOURS = 24
 PURGE_INTERVAL_SECONDS = 3600
@@ -64,9 +60,10 @@ class CheckoutAttempts:
             raise ValueError('Database connection is required')
         self._dsn = dsn
         self._db = SharedConnection(dsn)
-        self._purge_lock = threading.Lock()
-        self._last_purge = None
-        self._purge_running = False
+        self._purger = AsyncPurger(
+            lambda: self.purge_expired_terminal(isolated=True),
+            interval_seconds=PURGE_INTERVAL_SECONDS,
+        )
 
     def get_active(self, user_id):
         _validate_user(user_id)
@@ -137,38 +134,19 @@ class CheckoutAttempts:
         ).fetchone())
         return row is not None
 
-    def purge_expired_terminal(self, older_than_hours=DEFAULT_RETENTION_HOURS):
+    def purge_expired_terminal(self, older_than_hours=DEFAULT_RETENTION_HOURS, *, isolated=False):
         """Purge only terminal (confirmed/failed) rows older than retention; never purge active locks."""
         if isinstance(older_than_hours, bool) or type(older_than_hours) is not int or older_than_hours <= 0:
             raise ValueError('Retention window must be a positive whole number of hours')
-        deleted = self._db.run(lambda conn: conn.execute(
+        runner = self._db.run_isolated if isolated else self._db.run
+        deleted = runner(lambda conn: conn.execute(
             'DELETE FROM grocer_checkout_attempts '
             "WHERE status IN ('confirmed', 'failed') "
             'AND updated_at < now() - make_interval(hours => %s)',
             (older_than_hours,),
         ).rowcount)
-        with self._purge_lock:
-            self._last_purge = time.monotonic()
+        self._purger.mark_ran()
         return deleted
 
-    def _run_purge_safe(self):
-        try:
-            self.purge_expired_terminal()
-        except (psycopg.Error, OSError):
-            return
-        finally:
-            with self._purge_lock:
-                self._purge_running = False
-
     def maybe_purge_async(self):
-        now = time.monotonic()
-        with self._purge_lock:
-            if self._purge_running:
-                return None
-            if self._last_purge is not None and (now - self._last_purge) < PURGE_INTERVAL_SECONDS:
-                return None
-            self._last_purge = now
-            self._purge_running = True
-        thread = threading.Thread(target=self._run_purge_safe, daemon=True)
-        thread.start()
-        return thread
+        return self._purger.trigger()

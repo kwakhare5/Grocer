@@ -172,7 +172,7 @@ def test_acquire_does_not_purge_and_maybe_purge_async_is_safe(attempts_schema, m
     try:
         failing_store = CheckoutAttempts(attempts_schema)
 
-        def boom(older_than_hours=24):
+        def boom(older_than_hours=24, *, isolated=False):
             raise psycopg.OperationalError('transient checkout purge failure')
 
         monkeypatch.setattr(failing_store, 'purge_expired_terminal', boom)
@@ -183,3 +183,25 @@ def test_acquire_does_not_purge_and_maybe_purge_async_is_safe(attempts_schema, m
     finally:
         monkeypatch.setattr(threading, 'excepthook', orig_hook)
     assert thread_errors == []
+
+
+def test_checkout_maybe_purge_async_rolls_back_on_thread_start_failure(attempts_schema, monkeypatch):
+    import threading
+
+    store = CheckoutAttempts(attempts_schema)
+    orig_thread = threading.Thread
+
+    class FailStartThread:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def start(self):
+            raise RuntimeError('cannot start thread')
+
+    monkeypatch.setattr(threading, 'Thread', FailStartThread)
+    assert store.maybe_purge_async() is None
+    monkeypatch.setattr(threading, 'Thread', orig_thread)
+    t = store.maybe_purge_async()
+    assert t is not None and t.daemon is True
+    t.join(timeout=5)
+    assert not t.is_alive()

@@ -95,16 +95,23 @@ class Shopping(ShoppingSessionMixin, CartActionsMixin, MoreActionsMixin, Checkou
         self._refresh_lock = threading.Lock()
 
     def _get_addresses(self, *, expected_snapshot=None, with_snapshot=False, force=False):
+        prefetched = None
         if not force:
             current_snapshot = expected_snapshot
             if current_snapshot is None:
                 current_snapshot = self._store.snapshot(self._store.allowed_user_id)
+                if current_snapshot is None:
+                    raise ReconnectRequired()
+                prefetched = current_snapshot
             with self._lock:
                 cached = self._address_cache
             if (cached is not None and current_snapshot is not None
                     and time.monotonic() < cached[0] and cached[1] == current_snapshot):
                 return (cached[1], cached[2]) if with_snapshot else cached[2]
-        snapshot, addresses = self._call('get_addresses', {}, expected_snapshot=expected_snapshot, with_snapshot=True)
+        extra = {'prefetched_snapshot': prefetched} if prefetched is not None else {}
+        snapshot, addresses = self._call(
+            'get_addresses', {}, expected_snapshot=expected_snapshot, with_snapshot=True, **extra,
+        )
         with self._lock:
             self._address_cache = (time.monotonic() + ADDRESS_CACHE_SECONDS, snapshot, addresses)
         return (snapshot, addresses) if with_snapshot else addresses
@@ -222,7 +229,7 @@ class Shopping(ShoppingSessionMixin, CartActionsMixin, MoreActionsMixin, Checkou
                 return 'Add a delivery address in Swiggy first.', None
             selected = self._resolve_address(addresses)
             if selected:
-                return self._find_with_buttons(query, selected, snapshot)
+                return self._find_with_buttons(query, selected, snapshot, prefetched_snapshot=snapshot)
             with self._lock:
                 if self._timer is not None:
                     self._timer.cancel()
@@ -435,8 +442,14 @@ class Shopping(ShoppingSessionMixin, CartActionsMixin, MoreActionsMixin, Checkou
             return 'Could not prepare options right now. Please search again.', None
         return '\n'.join(lines), {'inline_keyboard': buttons}
 
-    def _find_with_buttons(self, query, address_id, snapshot):
-        result = self._call('search_products', {'query': query, 'addressId': address_id}, expected_snapshot=snapshot)
+    def _find_with_buttons(self, query, address_id, snapshot, *, prefetched_snapshot=None):
+        extra = {'prefetched_snapshot': prefetched_snapshot} if prefetched_snapshot is not None else {}
+        result = self._call(
+            'search_products',
+            {'query': query, 'addressId': address_id},
+            expected_snapshot=snapshot,
+            **extra,
+        )
         candidates = product_candidates(result, limit=4, query=query)
         if not candidates:
             fallback = select_product(result)

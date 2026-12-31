@@ -39,9 +39,14 @@ def rate_limit_message(exc):
 
 
 class ShoppingSessionMixin:
-    def _connection(self, expected_snapshot=None):
+    def _connection(self, expected_snapshot=None, *, prefetched_snapshot=None):
         user = self._store.allowed_user_id
-        snapshot = self._store.snapshot(user)
+        if prefetched_snapshot is not None:
+            if expected_snapshot is not None and prefetched_snapshot != expected_snapshot:
+                raise ChoiceExpired()
+            snapshot = prefetched_snapshot
+        else:
+            snapshot = self._store.snapshot(user)
         if snapshot is None:
             raise ReconnectRequired()
         if expected_snapshot is not None and snapshot != expected_snapshot:
@@ -81,15 +86,15 @@ class ShoppingSessionMixin:
             except (URLError, OSError, TimeoutError, psycopg.Error, ValueError):
                 raise ReconnectRequired() from None
 
-    def _call(self, name, args, *, expected_snapshot=None, with_snapshot=False):
-        snapshot, connection = self._connection(expected_snapshot)
+    def _call(self, name, args, *, expected_snapshot=None, with_snapshot=False, prefetched_snapshot=None):
+        snapshot, connection = self._connection(expected_snapshot, prefetched_snapshot=prefetched_snapshot)
 
         def check_current():
             if self._store.snapshot(self._store.allowed_user_id) != snapshot:
                 raise ChoiceExpired()
 
         try:
-            result = InstamartClient(connection.access_token).call(name, args, before_dispatch=check_current)
+            result = InstamartClient(connection.access_token).call(name, args)
             check_current()
             return (snapshot, result) if with_snapshot else result
         except HTTPError as exc:
@@ -98,7 +103,7 @@ class ShoppingSessionMixin:
         except SwiggyAuthError:
             pass
         snapshot, connection = self._refresh(snapshot, strict=expected_snapshot is not None)
-        result = InstamartClient(connection.access_token).call(name, args, before_dispatch=check_current)
+        result = InstamartClient(connection.access_token).call(name, args)
         check_current()
         return (snapshot, result) if with_snapshot else result
 

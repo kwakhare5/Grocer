@@ -11,6 +11,7 @@ from cryptography.fernet import InvalidToken
 from app.cart_actions import CartActionsMixin
 from app.checkout_actions import CheckoutActionsMixin
 from app.checkout_rules import DEFAULT_BUDGET_CAP_PAISE
+from app.conversation import match_shortcut
 from app.instamart_client import SwiggyRateLimitError, clear_session_cache
 from app.instamart_results import (
     SwiggyToolError,
@@ -154,10 +155,16 @@ class Shopping(ShoppingSessionMixin, CartActionsMixin, MoreActionsMixin, Checkou
 
     def search(self, text):
         raw = text.strip()
-        if not raw or len(raw) > 200 or raw.startswith('/'):
+        if not raw or len(raw) > 200:
             return 'Please send a product name.', None
-        if self._interpreter is not None:
+        outcome = None
+        if raw.startswith('/'):
+            outcome = match_shortcut(raw)
+            if outcome is None:
+                return 'Please send a product name.', None
+        elif self._interpreter is not None:
             outcome = self._interpreter.interpret(raw)
+        if outcome is not None:
             if outcome.kind == 'cart_lookup':
                 return self.cart_view()
             if outcome.kind == 'cart_add':

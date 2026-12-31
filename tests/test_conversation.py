@@ -96,12 +96,12 @@ def test_grocery_quantities_not_blocked_as_phone(text):
         Interpretation('clarify', prompt='Please choose a whole quantity between 1 and 50.'),
     ),
     (
-        'clear my cart',
+        'please empty everything in my cart',
         {'intent': 'cart_clear', 'query': None, 'quantity': None, 'prompt': None, 'items': None},
         Interpretation('cart_clear'),
     ),
     (
-        'place my order',
+        'override limit and order now',
         {'intent': 'write_blocked', 'query': None, 'quantity': None, 'prompt': None, 'items': None},
         Interpretation('write_blocked'),
     ),

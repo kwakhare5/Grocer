@@ -1,9 +1,10 @@
-# Handoff — Grocer (Cleanup & Pure Groq Holdout Done; DB Re-test + Live Runs Pending)
+# Handoff — Grocer (Cleanup & Pure Holdout Live on Render; Ticket 09 Taps + Quota Reset Next)
 
 ## Current state (2026-12-31)
-- **Git:** `main` only (all 9 merged local branches + superseded `phase1-hosted-integration` deleted; `origin/main` still at `6c86f45`, **not pushed**).
-- **Hosted backend (Render):** `grocer-backend` (`srv-dagm3fijnfac73e5iod0`, free plan, `--no-access-log`, `LIVE_CHECKOUT_ENABLED=false` last recorded, `GROCER_SINGLE_PROCESS=1`, `WEB_CONCURRENCY=1`, Swiggy pacing default `1.0 s`).
-  - **Live on `fb4bc67`** (`dep-dcqvvhdckfvc73apqvhg`, manual trigger — auto-deploy did not run).
+- **Git:** `main` only (all 9 merged local branches + superseded `phase1-hosted-integration` deleted; `origin/main` synced at `7a38be1` before this doc commit).
+- **Hosted backend (Render):** `grocer-backend` (`srv-dagm3fijnfac73e5iod0`, free plan, `--no-access-log`, `GROCER_SINGLE_PROCESS=1`, `WEB_CONCURRENCY=1`, `SWIGGY_MIN_CALL_INTERVAL_SECONDS` unset = default `1.0 s`, `LIVE_CHECKOUT_ENABLED` key present — value not returned by keys-only listing, last recorded `false`).
+  - **Live on `7a38be1`** (`dep-dcr31e6q1p3s73brmia0`, `live` in `48.8 s`, manual trigger — auto-deploy did not run).
+  - Timing log check (`06:56:33Z` → `10:36:18Z`): `0` new `event=timing` rows yet (previous `52` events remain baseline).
 - **Hosted website (Vercel):** `https://grocerr.vercel.app/` (`HTTP 200`, `/?state=` → `307` Render `/oauth/callback`).
 - **Completed in this cleanup (`cleanup-and-eval-hygiene`):**
   - Removed broken `scripts/bench_local.py` (patched removed `OpenerDirector.open`), stale `.scratch/speed-and-accuracy/eval-batch1.json`, empty `.worktrees/`, 9 merged local branches, and `phase1-hosted-integration` (`0` unique non-merge commits).
@@ -20,14 +21,12 @@
 
 ## Completely pending / remaining (sorted by Groq quota dependency)
 
-### Does NOT need Groq quota reset (can do anytime)
-1. **Push `main` + manual Render deploy** of the cleanup commit (updates `app/conversation.py` prompt live; Render auto-deploy did not run previously).
-2. **Collect `n=30+` real `@Grocerr_bot` timing samples (Ticket `09`):** use `/cart`, `/orders`, `/addresses`, `/clear`, `/checkout`, and buttons (0 Groq calls) to fill `get_orders=0`, `clear_cart=1`, `update_cart=1`, `get_addresses=2`, `get_cart=8`, `sendMessage=13`, `answerCallbackQuery=8`; pull Render `event=timing` logs and update `STATUS.md`, `docs/test-log.md`, and `README.md`.
-3. **Optional Swiggy pacing check (Ticket `07`):** test `SWIGGY_MIN_CALL_INTERVAL_SECONDS=0.5` on Render only after confirming zero `429`s; revert immediately to `1.0` if any `429` appears.
-4. **Live Swiggy order/tracking shapes (Phases 5/8):** `get_orders` returned `0` orders in probes; verify real `get_orders` and `get_delivery_status` shapes once a real order exists.
-5. **Live checkout & first real order (Phases 7/8 gate):** `LIVE_CHECKOUT_ENABLED` stays `false` until separately approved.
-6. **Cleanup test container when finished:** `docker rm -f grocer-speed-test-20261231`.
-7. **Historical documentation note:** Phase 4 cart writes and Phase 7 dry-run checkout were confirmed verbally without verbatim Telegram replies saved in `STATUS.md`; Render deploys remain manual.
+### Does NOT need Groq quota reset (remaining)
+1. **Collect `n=30+` real `@Grocerr_bot` timing samples (Ticket `09`, non-Groq side):** Karan runs zero-Groq commands/taps (`/cart`, `/orders`, `/addresses`, `/checkout` → Cancel, `/clear` → Cancel, and cart buttons) to fill `get_orders=0`, `clear_cart=1`, `update_cart=1`, `get_addresses=2`, `get_cart=8`, `sendMessage=13`, `answerCallbackQuery=8`; then pull Render `event=timing` logs and update `STATUS.md`, `docs/test-log.md`, and `README.md`.
+2. **Optional Swiggy pacing check (Ticket `07`):** test `SWIGGY_MIN_CALL_INTERVAL_SECONDS=0.5` on Render only after confirming zero `429`s at `1.0 s`; revert immediately to `1.0` if any `429` appears.
+3. **Live Swiggy order/tracking shapes (Phases 5/8):** `get_orders` returned `0` orders in probes; verify real `get_orders` and `get_delivery_status` shapes once a real order exists.
+4. **Live checkout & first real order (Phases 7/8 gate):** `LIVE_CHECKOUT_ENABLED` stays `false` until separately approved.
+5. **Historical documentation note:** Phase 4 cart writes and Phase 7 dry-run checkout were confirmed verbally without verbatim Telegram replies saved in `STATUS.md`; Render deploys remain manual.
 
 ### NEEDS Groq daily quota reset (`~21h` from `12:47 IST`)
 1. **Finish live Groq eval (`144` non-shortcut cases, `>= 12 s` paced, auto-stops on `429`):** run in batches across 1–2 daily windows (`0..49`, `50..99`, `100..143`) to verify the `2` generalized prompt rules and `20` unrun OOD cases.

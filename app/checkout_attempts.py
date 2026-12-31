@@ -66,6 +66,7 @@ class CheckoutAttempts:
         self._db = SharedConnection(dsn)
         self._purge_lock = threading.Lock()
         self._last_purge = None
+        self._purge_running = False
 
     def get_active(self, user_id):
         _validate_user(user_id)
@@ -99,7 +100,6 @@ class CheckoutAttempts:
             'status, swiggy_order_id, paas_id',
             (attempt_id, user_id, cart_fingerprint, amount_paise),
         ).fetchone())
-        self._maybe_purge()
         return _row_to_attempt(row)
 
     def record_refs(self, attempt_id, *, swiggy_order_id=None, paas_id=None):
@@ -151,13 +151,24 @@ class CheckoutAttempts:
             self._last_purge = time.monotonic()
         return deleted
 
-    def _maybe_purge(self):
-        now = time.monotonic()
-        with self._purge_lock:
-            if self._last_purge is not None and (now - self._last_purge) < PURGE_INTERVAL_SECONDS:
-                return
-            self._last_purge = now
+    def _run_purge_safe(self):
         try:
             self.purge_expired_terminal()
         except (psycopg.Error, OSError):
             return
+        finally:
+            with self._purge_lock:
+                self._purge_running = False
+
+    def maybe_purge_async(self):
+        now = time.monotonic()
+        with self._purge_lock:
+            if self._purge_running:
+                return None
+            if self._last_purge is not None and (now - self._last_purge) < PURGE_INTERVAL_SECONDS:
+                return None
+            self._last_purge = now
+            self._purge_running = True
+        thread = threading.Thread(target=self._run_purge_safe, daemon=True)
+        thread.start()
+        return thread

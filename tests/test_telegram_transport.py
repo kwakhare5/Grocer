@@ -370,3 +370,90 @@ def test_complete_synthetic_hosted_journey(local_test_dsn, monkeypatch):
     assert {a['method'] for a in last_two} == {'answerCallbackQuery', 'sendMessage'}
     msg = next(a for a in last_two if a['method'] == 'sendMessage')
     assert 'Milk' in msg['text'] and '28' in msg['text']
+
+
+def test_webhook_uses_claim_for_send_and_triggers_async_purge_after_send(local_test_dsn, monkeypatch):
+    import psycopg
+
+    from app.checkout_attempts import CheckoutAttempts
+
+    user = randbits(52) + 1
+    events = []
+    inbox = TelegramInbox(local_test_dsn)
+    checkout_attempts = CheckoutAttempts(local_test_dsn)
+
+    real_claim_for_send = inbox.claim_for_send
+    real_mark_sent = inbox.mark_sent
+    real_inbox_purge = inbox.maybe_purge_async
+    real_checkout_purge = checkout_attempts.maybe_purge_async
+
+    def forbid_claim(update_id):
+        raise AssertionError('webhook must use claim_for_send, not claim')
+
+    def forbid_begin_send(update_id):
+        raise AssertionError('webhook must use claim_for_send, not begin_send')
+
+    def spy_claim_for_send(update_id):
+        events.append('claim_for_send')
+        return real_claim_for_send(update_id)
+
+    def spy_mark_sent(update_id):
+        events.append('mark_sent')
+        return real_mark_sent(update_id)
+
+    threads = []
+
+    def spy_inbox_purge():
+        events.append('inbox_maybe_purge_async')
+        t = real_inbox_purge()
+        if t is not None:
+            threads.append(t)
+        return t
+
+    def spy_checkout_purge():
+        events.append('checkout_maybe_purge_async')
+        t = real_checkout_purge()
+        if t is not None:
+            threads.append(t)
+        return t
+
+    monkeypatch.setattr(inbox, 'claim', forbid_claim)
+    monkeypatch.setattr(inbox, 'begin_send', forbid_begin_send)
+    monkeypatch.setattr(inbox, 'claim_for_send', spy_claim_for_send)
+    monkeypatch.setattr(inbox, 'mark_sent', spy_mark_sent)
+    monkeypatch.setattr(inbox, 'maybe_purge_async', spy_inbox_purge)
+    monkeypatch.setattr(checkout_attempts, 'maybe_purge_async', spy_checkout_purge)
+
+    store = ConfirmedConnections(local_test_dsn, Fernet.generate_key(), user)
+    store.save(user, PendingConnection('synthetic', None, expires_at=2000000000))
+    client = TestClient(create_app(
+        'secret',
+        PendingConnections(user),
+        store,
+        inbox=inbox,
+        outbound=lambda action: events.append(action['method']),
+        checkout_attempts=checkout_attempts,
+    ))
+    update = update_for(user)
+    response = client.post(
+        '/telegram/webhook',
+        headers={'X-Telegram-Bot-Api-Secret-Token': 'secret'},
+        json=update,
+    )
+    assert response.status_code == 200
+    for t in threads:
+        t.join(timeout=5)
+        assert not t.is_alive()
+    assert events == [
+        'claim_for_send',
+        'sendMessage',
+        'mark_sent',
+        'inbox_maybe_purge_async',
+        'checkout_maybe_purge_async',
+    ]
+    with psycopg.connect(local_test_dsn) as conn:
+        state = conn.execute(
+            'SELECT state FROM grocer_telegram_inbox WHERE update_id = %s',
+            (update['update_id'],),
+        ).fetchone()[0]
+    assert state == 'sent'

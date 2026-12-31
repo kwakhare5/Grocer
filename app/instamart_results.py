@@ -20,10 +20,30 @@ class CartCandidate:
     max_quantity: int | None = None
 
 
+_ERROR_STATUSES = frozenset({
+    'error', 'failed', 'failure', 'unauthorized', 'forbidden',
+    'denied', 'invalid', 'rate_limited', 'timeout', 'unavailable',
+})
+_ORDER_ERROR_STATUSES = frozenset({'error', 'failed', 'failure'})
+
+
+def _has_error_status(envelope):
+    status = envelope.get('status')
+    if isinstance(status, str) and status.strip().lower() in _ERROR_STATUSES:
+        return True
+    for key in ('deliveryStatus', 'orderStatus'):
+        value = envelope.get(key)
+        if isinstance(value, str) and value.strip().lower() in _ORDER_ERROR_STATUSES:
+            return True
+    return False
+
+
 def parse_tool_result(result):
     if not isinstance(result, dict) or result.get('isError') is True:
         raise SwiggyToolError('Swiggy tool failed')
     envelope = result.get('structuredContent')
+    if isinstance(envelope, dict) and envelope.get('success') is not True and _has_error_status(envelope):
+        raise SwiggyToolError('Swiggy tool failed')
     if (isinstance(envelope, dict) and 'success' not in envelope and 'error' not in envelope
             and (isinstance(envelope.get('addresses'), list)
                  or isinstance(envelope.get('products'), list)
@@ -125,7 +145,7 @@ def select_product(envelope):
     return None
 
 
-def product_candidates(envelope, *, limit=3):
+def product_candidates(envelope, *, limit=3, query=None):
     data = envelope.get('data') if isinstance(envelope, dict) and envelope.get('success') is True else None
     products = data.get('products') if isinstance(data, dict) else None
     if not isinstance(products, list):
@@ -173,9 +193,27 @@ def product_candidates(envelope, *, limit=3):
                 price=amount,
                 max_quantity=max_quantity,
             ))
-            if len(candidates) >= limit:
-                return candidates
-    return candidates
+    query_text = query.strip() if isinstance(query, str) and query.strip() else None
+    if query_text is None:
+        raw_query = data.get('query')
+        if isinstance(raw_query, str) and raw_query.strip():
+            query_text = raw_query.strip()
+    if query_text is not None and len(candidates) > 1:
+        query_packs, core_tokens = _parse_query_for_ranking(query_text)
+        core_phrase = ' '.join(core_tokens)
+        if query_packs or core_tokens:
+            def _score(cand):
+                cand_packs = _extract_packs(f'{cand.name} {cand.pack}')
+                cand_name_norm = ' '.join(_tokens(cand.name))
+                cand_all_tokens = set(_tokens(f'{cand.name} {cand.pack}'))
+                core_matches = sum(1 for tok in core_tokens if _matches_token(tok, cand_all_tokens))
+                exact_pack = 1 if query_packs and query_packs <= cand_packs else 0
+                partial_pack = len(query_packs & cand_packs) if query_packs else 0
+                phrase_match = 1 if core_phrase and core_phrase in cand_name_norm else 0
+                return (core_matches, exact_pack, partial_pack, phrase_match)
+
+            candidates.sort(key=_score, reverse=True)
+    return candidates[:limit]
 
 
 def cart_write_items(envelope):
@@ -251,8 +289,88 @@ def merge_cart_add_items(existing, ready_by_spin):
     return payload_items, added_lines, skipped_lines, bool(checked)
 
 
+_PACK_OF_RE = re.compile(r'\bpacks?\s+of\s+(\d+)\b', re.IGNORECASE)
+_PACK_UNIT_RE = re.compile(
+    r'\b(\d+(?:\.\d+)?)\s*'
+    r'(kilograms?|kgs?|kg|grams?|gms?|gm|g|litres?|liters?|ltrs?|ltr|l|ml|pieces?|pcs?|pc|packs?|pk|units?|count|ct)\b',
+    re.IGNORECASE,
+)
+
+
+def _canonical_unit(raw_num, raw_unit):
+    value = float(raw_num)
+    if not math.isfinite(value) or value <= 0:
+        return None
+    unit = raw_unit.lower()
+    if unit in ('l', 'ltr', 'ltrs', 'litre', 'litres', 'liter', 'liters'):
+        return ('ml', round(value * 1000, 3))
+    if unit == 'ml':
+        return ('ml', round(value, 3))
+    if unit in ('kg', 'kgs', 'kilogram', 'kilograms'):
+        return ('g', round(value * 1000, 3))
+    if unit in ('g', 'gm', 'gms', 'gram', 'grams'):
+        return ('g', round(value, 3))
+    return ('count', round(value, 3))
+
+
+def _extract_packs(text):
+    packs = set()
+    if not isinstance(text, str) or not text:
+        return packs
+    stripped = _PACK_OF_RE.sub(
+        lambda m: (packs.add(('count', round(float(m.group(1)), 3))) or ' ') if float(m.group(1)) > 0 else ' ',
+        text,
+    )
+    for match in _PACK_UNIT_RE.finditer(stripped):
+        canonical = _canonical_unit(match.group(1), match.group(2))
+        if canonical is not None:
+            packs.add(canonical)
+    return packs
+
+
+def _parse_query_for_ranking(query_text):
+    packs = set()
+
+    def _collect_pack_of(match):
+        value = float(match.group(1))
+        if value > 0:
+            packs.add(('count', round(value, 3)))
+        return ' '
+
+    def _collect_unit(match):
+        canonical = _canonical_unit(match.group(1), match.group(2))
+        if canonical is not None:
+            packs.add(canonical)
+        return ' '
+
+    without_pack_of = _PACK_OF_RE.sub(_collect_pack_of, query_text)
+    without_units = _PACK_UNIT_RE.sub(_collect_unit, without_pack_of)
+    return packs, _tokens(without_units)
+
+
 def _tokens(text):
     return re.findall(r'[a-z0-9]+', text.lower())
+
+
+def _plural_forms(tok):
+    if not tok.isalpha() or len(tok) < 3:
+        return ()
+    forms = [tok + 's', tok + 'es']
+    if tok.endswith('y'):
+        forms.append(tok[:-1] + 'ies')
+    return tuple(forms)
+
+
+def _matches_token(query_tok, item_tokens):
+    if query_tok in item_tokens:
+        return True
+    for form in _plural_forms(query_tok):
+        if form in item_tokens:
+            return True
+    for item_tok in item_tokens:
+        if query_tok in _plural_forms(item_tok):
+            return True
+    return False
 
 
 def match_cart_items(items, query):
@@ -265,7 +383,7 @@ def match_cart_items(items, query):
     for item in items:
         label = f"{item.get('itemName', '')} {item.get('itemVariant', '')}".lower()
         item_tokens = set(_tokens(label))
-        if all(tok in item_tokens or tok in label for tok in query_tokens):
+        if all(_matches_token(tok, item_tokens) for tok in query_tokens):
             matches.append(item)
     return matches
 

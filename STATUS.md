@@ -662,3 +662,27 @@ The real local journey reached a Telegram product reply with a name, pack size a
   - Read-only Render timing log check (`06:56:33Z` -> `10:36:18Z`): `0` new `event=timing` rows yet.
 - Groq quota check (`openai/gpt-oss-120b`, 1-token probe, ~12:47 IST): `HTTP 200`, `x-ratelimit-remaining-requests: 12`, `x-ratelimit-limit-requests: 100`, `x-ratelimit-reset-requests: 21h7m12s`.
 - Remaining: zero-Groq `@Grocerr_bot` commands/taps for Ticket `09` (`get_orders`, `get_cart`, `get_addresses`, `clear_cart`, `update_cart`, `sendMessage`, `answerCallbackQuery`), then live `144`-case Groq eval (`>= 12 s` paced) after quota reset, optional `0.5 s` Swiggy pacing check, real order/tracking shapes, and separate approval before enabling live checkout.
+
+## 2026-12-31 (live `@Grocerr_bot` run on `7a38be1` — combined `n=34` webhooks)
+
+- Fresh Render `event=timing` window (`2026-12-31T10:44:25Z` -> `10:46:02Z`, `hasMore: false`, `71` events, `20/20` webhooks `ok=True`, `0` errors, `ack_errs=[]`):
+  - `Webhook message`: `n=13 min=461.6 p50=1053.3 p95=2446.2 max=2724.6 ms`
+  - `Webhook callback`: `n=7 min=453.7 p50=1069.5 p95=3089.4 max=3089.4 ms` (`webhook_ack_ms p50=446.9 ms`)
+  - `Telegram sendMessage`: `n=20 min=395.2 p50=474.6 p95=749.2 max=1205.0 ms`; `answerCallbackQuery`: `n=7 p50=446.1 max=482.8 ms`
+  - `Neon DB inbox (db_in+db_out)`: `n=20 min=11.1 p50=12.1 p95=20.3 max=20.9 ms` (`db_in p50=5.8`, `db_out p50=6.0`)
+  - `Swiggy get_cart`: `n=8 min=267.0 p50=327.6 p95=610.8 max=610.8 ms`; `get_addresses`: `n=1 ms=285.2`; `get_orders`: `n=1 ms=367.6`; `search_products`: `n=2 min=770.9 p50=813.5 max=856.2 ms`; `clear_cart`: `n=1 ms=153.3`; `update_cart`: `n=1 ms=692.2`; `initialize`: `n=1 ms=237.1`; `tools/list`: `n=1 ms=287.5`
+  - `Groq (Render live)`: `n=8 min=389.8 p50=472.2 p95=587.1 max=587.1 ms`
+- Combined post-keep-alive total (`d1c4acd` + `7a38be1`, `123` timing events, **`34/34` webhooks `ok=True`**, `0` errors, `ack_errs=[]`; `100%` of Swiggy calls `ok=True`, `0` `429`s):
+  - `Webhook message`: `n=19 p50=977.9 p95=2724.6 max=3881.2 ms` (baseline `9714471`: `p50=2316.3 ms`)
+  - `Webhook callback`: `n=15 p50=894.9 p95=2865.1 max=3089.4 ms` (baseline: `p50=2444.8 ms`; `webhook_ack_ms n=14 p50=368.9 ms`)
+  - `Telegram sendMessage`: `n=33 p50=468.1 p95=749.2 max=1205.0 ms` (baseline: `p50=901.0 ms`); `answerCallbackQuery`: `n=15 p50=365.0 max=482.8 ms`
+  - `Neon DB inbox (db_in+db_out)`: `n=34 p50=12.4 p95=19.6 max=20.9 ms` (baseline: `p50=20.7 ms`)
+  - `Swiggy get_cart`: `n=16 p50=327.6 p95=578.3 max=610.8 ms` (baseline: `p50=704.7 ms`)
+  - `Swiggy get_addresses`: `n=3 p50=264.0 max=285.2 ms` (baseline: `p50=323.4 ms`)
+  - `Swiggy get_orders`: `n=1 ms=367.6` (baseline: `p50=487.2 ms`)
+  - `Swiggy search_products`: `n=3 p50=856.2 max=1058.3 ms` (baseline: `p50=1071.4 ms`)
+  - `Swiggy clear_cart`: `n=2 p50=257.0 max=360.7 ms` (baseline: `p50=406.4 ms`)
+  - `Swiggy update_cart`: `n=2 p50=696.0 max=699.7 ms` (baseline: `p50=469.6 ms`, still small `n=2`)
+  - `Swiggy cold handshake (initialize / tools/list)`: `n=2` each, `p50=231.6 / 329.2 ms` (baseline: `586.6 / 669.3 ms`)
+  - `Groq (Render live)`: `n=10 p50=408.5 p95=587.1 max=587.1 ms` (baseline: `p50=546.0 ms`)
+- Note: `8` live Groq calls ran in this test, so today's remaining Groq quota was not re-probed (down from `12/100`). Ticket `09` now has `n=30+` for webhooks (`34`), Neon DB (`34`), and `sendMessage` (`33`); individual Swiggy tools (`get_orders=1`, `clear_cart=2`, `update_cart=2`, `get_addresses=3`, `search_products=3`, `get_cart=16`) and `groq` (`10`) still have smaller samples.

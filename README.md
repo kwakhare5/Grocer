@@ -59,22 +59,23 @@ flowchart TD
 
 ## Speed and test results
 
-All live rows below were measured directly on `2026-12-31` from non-PII Render timing logs (`LIVE_CHECKOUT_ENABLED=false`). Column **After (`d1c4acd`)** is our first small-sample rollout run (`14/14` webhooks `ok`, `0` errors) using keep-alive HTTPS connections, parallel button ack, single-write inbox claims, and reduced DB reads:
+All live rows below were measured directly on `2026-12-31` from non-PII Render timing logs (`LIVE_CHECKOUT_ENABLED=false`). Column **After (`d1c4acd` + `7a38be1`)** combines both post-rollout runs (`34/34` webhooks `ok`, `0` errors, `0` `429`s) with keep-alive HTTPS connections, parallel button ack, single-write inbox claims, and reduced DB reads:
 
-| Real production stage (Render → providers) | Baseline `p50` (`9714471`, `n=30`) | After `p50` (`d1c4acd`, `n=14`) | Calls (`ok`) |
+| Real production stage (Render → providers) | Baseline `p50` (`9714471`, `n=30`) | After `p50` (`d1c4acd` + `7a38be1`, `n=34`) | Calls (`ok`) |
 | --- | ---: | ---: | --- |
-| **End-to-end webhook (button taps)** | `2,444.8 ms` | **`864.3 ms`** | `8/8` (`max=2,865 ms`) |
-| **End-to-end webhook (messages)** | `2,316.3 ms` | **`901.3 ms`** | `6/6` (`max=3,881 ms`) |
-| Telegram `sendMessage` | `901.0 ms` | **`381.9 ms`** | `13/13` (`max=832 ms`) |
-| Telegram `answerCallbackQuery` (parallel, `3 s` cap) | `~900 ms` serial* | **`347.5 ms`** | `8/8` (`errs=[]`) |
-| Neon PostgreSQL inbox (`db_in` + `db_out`) | `20.7 ms` | **`~12.2 ms`** | `14/14` (`6.0–6.4 ms`/side) |
-| Swiggy `get_addresses` | `323.4 ms` | **`196.1 ms`** | `2/2` (`min=128.1 ms`) |
-| Swiggy `get_cart` | `704.7 ms` | **`375.3 ms`** | `8/8` (`min=260.9 ms`) |
-| Swiggy cold handshake (`initialize` / `tools/list`) | `586.6 / 669.3 ms` | **`226.0 / 370.9 ms`** | `1/1` each |
-| Swiggy `clear_cart` | `406.4 ms` | `360.7 ms` | `1/1` |
-| Swiggy `update_cart` | `469.6 ms` | `699.7 ms` | `1/1` (small sample) |
-| Swiggy `search_products` | `1,071.4 ms` | `1,058.3 ms` | `1/1` (Swiggy-side) |
-| Groq `openai/gpt-oss-120b` (live on Render) | `546.0 ms` | **`381.9 ms`** | `2/2` (small sample) |
+| **End-to-end webhook (button taps)** | `2,444.8 ms` | **`894.9 ms`** | `15/15` (`max=3,089 ms`) |
+| **End-to-end webhook (messages)** | `2,316.3 ms` | **`977.9 ms`** | `19/19` (`max=3,881 ms`) |
+| Telegram `sendMessage` | `901.0 ms` | **`468.1 ms`** | `33/33` (`max=1,205 ms`) |
+| Telegram `answerCallbackQuery` (parallel, `3 s` cap) | `~900 ms` serial* | **`365.0 ms`** | `15/15` (`errs=[]`) |
+| Neon PostgreSQL inbox (`db_in` + `db_out`) | `20.7 ms` | **`12.4 ms`** | `34/34` (`max=20.9 ms`) |
+| Swiggy `get_cart` | `704.7 ms` | **`327.6 ms`** | `16/16` (`max=610.8 ms`) |
+| Swiggy `get_addresses` | `323.4 ms` | **`264.0 ms`** | `3/3` (`min=128.1 ms`) |
+| Swiggy `get_orders` | `487.2 ms` | **`367.6 ms`** | `1/1` |
+| Swiggy `clear_cart` | `406.4 ms` | **`257.0 ms`** | `2/2` (`min=153.3 ms`) |
+| Swiggy `update_cart` | `469.6 ms` | `696.0 ms` | `2/2` (small sample) |
+| Swiggy `search_products` | `1,071.4 ms` | **`856.2 ms`** | `3/3` (`min=770.9 ms`) |
+| Swiggy cold handshake (`initialize` / `tools/list`) | `586.6 / 669.3 ms` | **`231.6 / 329.2 ms`** | `2/2` each |
+| Groq `openai/gpt-oss-120b` (live on Render) | `546.0 ms` | **`408.5 ms`** | `10/10` (`max=587.1 ms`) |
 
 *\*Baseline had 1 `13.3 s` callback-ack wait; `0` errors in both runs.*
 

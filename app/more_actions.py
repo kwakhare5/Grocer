@@ -15,7 +15,6 @@ from app.instamart_results import (
     format_orders,
     merge_cart_add_items,
     order_id,
-    product_candidates,
     select_address,
 )
 from app.shopping_session import (
@@ -257,23 +256,27 @@ class MoreActionsMixin:
         if not addr_id:
             return 'Please choose an address first (say "show my addresses") before previewing a reorder.', None
 
+        clamped_items = [(query, min(raw_qty, MAX_QUANTITY)) for query, raw_qty in items]
+        try:
+            search_outcomes = self._parallel_search_products(
+                clamped_items, addr_id, snapshot, limit=3, read_errors=_READ_ERRORS,
+            )
+        except ChoiceExpired:
+            return 'Connection changed. Please try again.', None
+        except ReconnectRequired:
+            return 'Please sign in to Swiggy again.', None
+        except SwiggyRateLimitError as exc:
+            return rate_limit_message(exc), None
+
         ready = []
         skipped_lines = []
         ready_lines = []
-        for query, raw_qty in items:
-            qty = min(raw_qty, MAX_QUANTITY)
-            try:
-                result = self._call('search_products', {'query': query, 'addressId': addr_id}, expected_snapshot=snapshot)
-                candidates = product_candidates(result, limit=3)
-            except ChoiceExpired:
-                return 'Connection changed. Please try again.', None
-            except ReconnectRequired:
-                return 'Please sign in to Swiggy again.', None
-            except SwiggyRateLimitError as exc:
-                return rate_limit_message(exc), None
-            except _READ_ERRORS:
-                skipped_lines.append(f'- Could not check "{query}".')
-                continue
+        for query, qty, candidates, exc in search_outcomes:
+            if exc is not None:
+                if isinstance(exc, _READ_ERRORS):
+                    skipped_lines.append(f'- Could not check "{query}".')
+                    continue
+                raise exc
             if not candidates:
                 skipped_lines.append(f'- Unavailable: "{query}".')
                 continue

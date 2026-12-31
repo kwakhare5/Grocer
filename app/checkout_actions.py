@@ -2,6 +2,7 @@
 
 import secrets
 import time
+from concurrent.futures import ThreadPoolExecutor
 from urllib.error import HTTPError, URLError
 
 import psycopg
@@ -122,6 +123,27 @@ def _format_review_card(cart_env, bill, address_label, payment_label, cap_paise,
     return '\n'.join(lines)
 
 
+def _collect_future(future):
+    try:
+        return future.result(), None
+    except (ChoiceExpired, ReconnectRequired, SwiggyRateLimitError, *_READ_ERRORS) as exc:
+        return None, exc
+
+
+def _parallel_pair(first_fn, second_fn):
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        first_future = pool.submit(first_fn)
+        second_future = pool.submit(second_fn)
+        first_val, first_exc = _collect_future(first_future)
+        second_val, second_exc = _collect_future(second_future)
+    for exc_type in (ChoiceExpired, ReconnectRequired, SwiggyRateLimitError):
+        if isinstance(first_exc, exc_type):
+            raise first_exc
+        if isinstance(second_exc, exc_type):
+            raise second_exc
+    return first_val, first_exc, second_val, second_exc
+
+
 class CheckoutActionsMixin:
     def _check_active_checkout_lock(self):
         attempts = self._checkout_attempts
@@ -140,7 +162,13 @@ class CheckoutActionsMixin:
         if lock_msg is not None:
             return lock_msg, None
         try:
-            snapshot, addresses = self._get_addresses(with_snapshot=True, force=True)
+            addr_val, addr_exc, cart_val, cart_exc = _parallel_pair(
+                lambda: self._get_addresses(with_snapshot=True, force=True),
+                lambda: self._call('get_cart', {}, with_snapshot=True),
+            )
+            if addr_exc is not None:
+                raise addr_exc
+            addr_snap, addresses = addr_val
             choices = address_choices(addresses)
             if not choices:
                 return 'Add a delivery address in Swiggy first.', None
@@ -150,9 +178,14 @@ class CheckoutActionsMixin:
                     'Choose a delivery address first — say "show my addresses" and pick one, '
                     'then try checkout again.'
                 ), None
+            if cart_exc is not None:
+                raise cart_exc
+            cart_snap, cart_env = cart_val
+            if addr_snap != cart_snap:
+                raise ChoiceExpired()
+            snapshot = addr_snap
             label_by_id = dict(choices)
             address_label = label_by_id[selected_id]
-            cart_env = self._call('get_cart', {}, expected_snapshot=snapshot)
             bill = verify_checkout_bill(cart_env)
         except ChoiceExpired:
             return 'Connection changed. Please try checkout again.', None
@@ -204,12 +237,18 @@ class CheckoutActionsMixin:
             return lock_msg
         # Lock 2b: immediately re-read live addresses and cart and check fingerprint drift.
         try:
-            addresses = self._get_addresses(expected_snapshot=snapshot, force=True)
-            choices = address_choices(addresses)
+            addr_val, addr_exc, cart_val, cart_exc = _parallel_pair(
+                lambda: self._get_addresses(expected_snapshot=snapshot, force=True),
+                lambda: self._call('get_cart', {}, expected_snapshot=snapshot),
+            )
+            if addr_exc is not None:
+                raise addr_exc
+            choices = address_choices(addr_val)
             if address_id not in {choice[0] for choice in choices}:
                 return _DRIFT_MESSAGE
-            cart_env = self._call('get_cart', {}, expected_snapshot=snapshot)
-            bill = verify_checkout_bill(cart_env)
+            if cart_exc is not None:
+                raise cart_exc
+            bill = verify_checkout_bill(cart_val)
         except ChoiceExpired:
             return 'Connection changed. No order was placed — please request a fresh checkout review.'
         except ReconnectRequired:

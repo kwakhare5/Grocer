@@ -16,6 +16,7 @@ from app.instamart_client import (
     parse_retry_after,
     parse_rpc_response,
 )
+from tests.http_fakes import patch_https_pool
 
 
 def _make_fake_swiggy(monkeypatch, *, tools=None, on_call=None):
@@ -40,7 +41,7 @@ def _make_fake_swiggy(monkeypatch, *, tools=None, on_call=None):
             result = {'structuredContent': {'success': True, 'data': {'products': []}}}
         return io.BytesIO(json.dumps({'jsonrpc': '2.0', 'id': payload['id'], 'result': result}).encode())
 
-    monkeypatch.setattr('urllib.request.OpenerDirector.open', fake_open)
+    patch_https_pool(monkeypatch, fake_open)
     monkeypatch.setattr(client_module, '_LAST_CALL', 0.0)
     monkeypatch.setattr(client_module.time, 'sleep', lambda _d: None)
     return calls
@@ -135,7 +136,7 @@ def test_session_cache_cleared_on_auth_error(monkeypatch):
             result = on_call(request, payload)
         return io.BytesIO(json.dumps({'jsonrpc': '2.0', 'id': payload['id'], 'result': result}).encode())
 
-    monkeypatch.setattr('urllib.request.OpenerDirector.open', fake_open)
+    patch_https_pool(monkeypatch, fake_open)
     monkeypatch.setattr(client_module, '_LAST_CALL', 0.0)
     monkeypatch.setattr(client_module.time, 'sleep', lambda _d: None)
 
@@ -159,7 +160,7 @@ def test_http_429_raises_rate_limit_without_retrying_or_sleeping(monkeypatch):
         headers['Retry-After'] = '12'
         raise HTTPError(request.full_url, 429, 'Too Many Requests', headers, None)
 
-    monkeypatch.setattr('urllib.request.OpenerDirector.open', fake_open)
+    patch_https_pool(monkeypatch, fake_open)
     monkeypatch.setattr(client_module, '_LAST_CALL', 0.0)
     monkeypatch.setattr(client_module.time, 'sleep', lambda d: sleeps.append(d))
 
@@ -193,3 +194,148 @@ def test_parse_retry_after_handles_seconds_dates_bounds_and_invalid():
     assert parse_retry_after(past_date, now=now) is None
     assert parse_retry_after('not-a-date', now=now) is None
     assert parse_retry_after(None, now=now) is None
+
+
+def test_idempotency_flags_for_reads_writes_and_handshake(monkeypatch):
+    from app.http_pool import HTTPS_POOL, HttpResponse
+
+    seen = []
+
+    def fake_request(url, *, method='POST', body=None, headers=None, timeout=15, max_bytes=1048576, idempotent=False):
+        payload = json.loads(body)
+        rpc_method = payload['method']
+        op = payload['params']['name'] if rpc_method == 'tools/call' else rpc_method
+        seen.append((op, idempotent, timeout, max_bytes))
+        if rpc_method == 'notifications/initialized':
+            return HttpResponse(status=202, headers=email.message.Message(), body=b'')
+        if rpc_method == 'initialize':
+            result = {'protocolVersion': '2025-03-26'}
+        elif rpc_method == 'tools/list':
+            result = {'tools': [
+                {'name': n} for n in (
+                    'get_cart', 'update_cart', 'clear_cart', 'check_payment_status', 'checkout', 'confirm_order',
+                )
+            ]}
+        else:
+            result = {'structuredContent': {'success': True, 'data': {'items': []}}}
+        return HttpResponse(
+            status=200,
+            headers=email.message.Message(),
+            body=json.dumps({'jsonrpc': '2.0', 'id': payload['id'], 'result': result}).encode(),
+        )
+
+    monkeypatch.setattr(HTTPS_POOL, 'request', fake_request)
+    monkeypatch.setattr(client_module, '_LAST_CALL', 0.0)
+    monkeypatch.setattr(client_module.time, 'sleep', lambda _d: None)
+
+    client = InstamartClient('tok-idem')
+    client.call('get_cart', {})
+    client.call_cart_write('update_cart', {'items': []})
+    client.call_cart_write('clear_cart', {})
+    client.call_payment_status({'paasId': 'p1'})
+    client.call_checkout_write('checkout', {'addressId': 'a1'}, live_checkout_enabled=True)
+    client.call_checkout_write('confirm_order', {'orderId': 'o1'}, live_checkout_enabled=True)
+
+    assert seen == [
+        ('initialize', True, 15, 1048576),
+        ('notifications/initialized', False, 15, 1048576),
+        ('tools/list', True, 15, 1048576),
+        ('get_cart', True, 15, 1048576),
+        ('update_cart', False, 15, 1048576),
+        ('clear_cart', False, 15, 1048576),
+        ('check_payment_status', False, 15, 1048576),
+        ('checkout', False, 15, 1048576),
+        ('confirm_order', False, 15, 1048576),
+    ]
+
+
+def test_response_too_large_maps_to_swiggy_tool_error(monkeypatch):
+    from app.http_pool import HTTPS_POOL, ResponseTooLargeError
+    from app.instamart_results import SwiggyToolError
+
+    def too_large(*_args, **_kwargs):
+        raise ResponseTooLargeError('too big')
+
+    monkeypatch.setattr(HTTPS_POOL, 'request', too_large)
+    monkeypatch.setattr(client_module, '_LAST_CALL', 0.0)
+    monkeypatch.setattr(client_module.time, 'sleep', lambda _d: None)
+
+    with pytest.raises(SwiggyToolError, match='Swiggy response too large'):
+        InstamartClient('tok-big').call('get_cart', {})
+
+
+def test_concurrent_cold_calls_handshake_once_and_warm_calls_run_in_parallel(monkeypatch):
+    import threading
+    from concurrent.futures import ThreadPoolExecutor
+
+    from app.http_pool import HTTPS_POOL, HttpResponse
+
+    lock = threading.Lock()
+    methods = []
+    warm_barrier = threading.Barrier(2, timeout=2.0)
+
+    def fake_request(url, *, method='POST', body=None, headers=None, timeout=15, max_bytes=1048576, idempotent=False):
+        payload = json.loads(body)
+        rpc_method = payload['method']
+        with lock:
+            methods.append(rpc_method)
+        if rpc_method == 'notifications/initialized':
+            return HttpResponse(status=202, headers=email.message.Message(), body=b'')
+        if rpc_method == 'initialize':
+            result = {'protocolVersion': '2025-03-26'}
+        elif rpc_method == 'tools/list':
+            result = {'tools': [{'name': 'search_products'}, {'name': 'get_cart'}]}
+        else:
+            # Both concurrent warm calls must reach HTTP I/O at the same time.
+            if payload['params']['arguments'].get('parallel') is True:
+                warm_barrier.wait()
+            result = {'structuredContent': {'success': True, 'data': {'products': []}}}
+        return HttpResponse(
+            status=200,
+            headers=email.message.Message(),
+            body=json.dumps({'jsonrpc': '2.0', 'id': payload['id'], 'result': result}).encode(),
+        )
+
+    monkeypatch.setattr(HTTPS_POOL, 'request', fake_request)
+    monkeypatch.setattr(client_module, '_LAST_CALL', 0.0)
+    monkeypatch.setattr(client_module.time, 'sleep', lambda _d: None)
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        f1 = pool.submit(InstamartClient('tok-par').call, 'search_products', {'query': 'a'})
+        f2 = pool.submit(InstamartClient('tok-par').call, 'search_products', {'query': 'b'})
+        f1.result()
+        f2.result()
+
+    assert methods.count('initialize') == 1
+    assert methods.count('notifications/initialized') == 1
+    assert methods.count('tools/list') == 1
+    assert methods.count('tools/call') == 2
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        f1 = pool.submit(InstamartClient('tok-par').call, 'search_products', {'query': 'a', 'parallel': True})
+        f2 = pool.submit(InstamartClient('tok-par').call, 'search_products', {'query': 'b', 'parallel': True})
+        f1.result()
+        f2.result()
+
+    assert methods.count('initialize') == 1
+
+
+@pytest.mark.parametrize('raw,expected', [
+    (None, 1.0),
+    ('', 1.0),
+    ('0.5', 0.5),
+    ('0.2', 0.2),
+    ('5.0', 5.0),
+    ('0.19', 1.0),
+    ('5.1', 1.0),
+    ('nan', 1.0),
+    ('inf', 1.0),
+    ('-1', 1.0),
+    ('fast', 1.0),
+])
+def test_call_interval_seconds_validates_and_clamps_to_default(monkeypatch, raw, expected):
+    if raw is None:
+        monkeypatch.delenv('SWIGGY_MIN_CALL_INTERVAL_SECONDS', raising=False)
+    else:
+        monkeypatch.setenv('SWIGGY_MIN_CALL_INTERVAL_SECONDS', raw)
+    assert client_module.call_interval_seconds() == expected

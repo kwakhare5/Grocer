@@ -128,18 +128,22 @@ class CartActionsMixin:
         if err is not None:
             return err, None
 
+        try:
+            search_outcomes = self._parallel_search_products(
+                normalized_items, address_id, snapshot, limit=3, read_errors=_CART_READ_ERRORS,
+            )
+        except (ChoiceExpired, ReconnectRequired, SwiggyRateLimitError) as exc:
+            return _session_error(exc, 'Nothing was added'), None
+
         ready_by_spin = {}
         ambiguous = []
         skipped_lines = []
-        for query, qty in normalized_items:
-            try:
-                result = self._call('search_products', {'query': query, 'addressId': address_id}, expected_snapshot=snapshot)
-                candidates = product_candidates(result, limit=3)
-            except (ChoiceExpired, ReconnectRequired, SwiggyRateLimitError) as exc:
-                return _session_error(exc, 'Nothing was added'), None
-            except _CART_READ_ERRORS:
-                skipped_lines.append(f'- Could not search for "{query}".')
-                continue
+        for query, qty, candidates, exc in search_outcomes:
+            if exc is not None:
+                if isinstance(exc, _CART_READ_ERRORS):
+                    skipped_lines.append(f'- Could not search for "{query}".')
+                    continue
+                raise exc
             if not candidates:
                 skipped_lines.append(f'- No available match for "{query}".')
                 continue
@@ -206,7 +210,7 @@ class CartActionsMixin:
     def _resolve_and_add(self, query, qty, address_id, snapshot):
         try:
             result = self._call('search_products', {'query': query, 'addressId': address_id}, expected_snapshot=snapshot)
-            candidates = product_candidates(result, limit=3)
+            candidates = product_candidates(result, limit=3, query=query)
         except (ChoiceExpired, ReconnectRequired, SwiggyRateLimitError) as exc:
             return _session_error(exc, 'Nothing was added'), None
         except _CART_READ_ERRORS:

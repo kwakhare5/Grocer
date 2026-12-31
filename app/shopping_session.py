@@ -1,6 +1,7 @@
 """Connection snapshot, token refresh, and safe Swiggy tool dispatch."""
 
 import time
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from urllib.error import HTTPError, URLError
 
@@ -8,7 +9,7 @@ import psycopg
 from cryptography.fernet import InvalidToken
 
 from app.instamart_client import InstamartClient, SwiggyAuthError, SwiggyRateLimitError
-from app.instamart_results import SwiggyToolError, format_cart
+from app.instamart_results import SwiggyToolError, format_cart, product_candidates
 from app.local_signin import refresh_token
 
 READ_ERRORS = (
@@ -39,9 +40,14 @@ def rate_limit_message(exc):
 
 
 class ShoppingSessionMixin:
-    def _connection(self, expected_snapshot=None):
+    def _connection(self, expected_snapshot=None, *, prefetched_snapshot=None):
         user = self._store.allowed_user_id
-        snapshot = self._store.snapshot(user)
+        if prefetched_snapshot is not None:
+            if expected_snapshot is not None and prefetched_snapshot != expected_snapshot:
+                raise ChoiceExpired()
+            snapshot = prefetched_snapshot
+        else:
+            snapshot = self._store.snapshot(user)
         if snapshot is None:
             raise ReconnectRequired()
         if expected_snapshot is not None and snapshot != expected_snapshot:
@@ -81,8 +87,8 @@ class ShoppingSessionMixin:
             except (URLError, OSError, TimeoutError, psycopg.Error, ValueError):
                 raise ReconnectRequired() from None
 
-    def _call(self, name, args, *, expected_snapshot=None, with_snapshot=False):
-        snapshot, connection = self._connection(expected_snapshot)
+    def _call(self, name, args, *, expected_snapshot=None, with_snapshot=False, prefetched_snapshot=None):
+        snapshot, connection = self._connection(expected_snapshot, prefetched_snapshot=prefetched_snapshot)
 
         def check_current():
             if self._store.snapshot(self._store.allowed_user_id) != snapshot:
@@ -101,6 +107,30 @@ class ShoppingSessionMixin:
         result = InstamartClient(connection.access_token).call(name, args, before_dispatch=check_current)
         check_current()
         return (snapshot, result) if with_snapshot else result
+
+    def _parallel_search_products(self, items, address_id, snapshot, *, limit=3, read_errors=READ_ERRORS):
+        def _search_one(item):
+            query, qty = item
+            try:
+                result = self._call(
+                    'search_products',
+                    {'query': query, 'addressId': address_id},
+                    expected_snapshot=snapshot,
+                )
+                return query, qty, product_candidates(result, limit=limit, query=query), None
+            except (ChoiceExpired, ReconnectRequired, SwiggyRateLimitError, *read_errors) as exc:
+                return query, qty, None, exc
+
+        if len(items) == 1:
+            outcomes = [_search_one(items[0])]
+        else:
+            with ThreadPoolExecutor(max_workers=len(items)) as pool:
+                outcomes = list(pool.map(_search_one, items))
+        for exc_type in (ChoiceExpired, ReconnectRequired, SwiggyRateLimitError):
+            for _query, _qty, _candidates, exc in outcomes:
+                if isinstance(exc, exc_type):
+                    raise exc
+        return outcomes
 
     def _write_call(self, name, args, *, expected_snapshot, on_dispatch):
         snapshot, connection = self._connection(expected_snapshot)

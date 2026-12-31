@@ -3,6 +3,7 @@
 import asyncio
 import hmac
 import html
+import http.client
 import inspect
 import re
 import threading
@@ -117,14 +118,13 @@ def create_app(secret, pending=None, store=None, *, local_polling=False, hosted_
             return {'ok': True}
         kind = 'callback' if valid_callback else 'message'
         t_start = time.perf_counter()
+        ack_state = {}
         try:
-            claimed = await asyncio.to_thread(inbox.claim, update_id)
+            claimed = await asyncio.to_thread(inbox.claim_for_send, update_id)
             if not claimed:
                 return {'ok': True}
-            if not await asyncio.to_thread(inbox.begin_send, update_id):
-                raise RuntimeError('Could not mark sending')
             t_proc = time.perf_counter()
-            reply = await process_update(update)
+            reply = await process_update(update, ack_state=ack_state)
             proc_ms = (time.perf_counter() - t_proc) * 1000.0
             db_in_ms = (t_proc - t_start) * 1000.0
             send_ms = 0.0
@@ -132,26 +132,43 @@ def create_app(secret, pending=None, store=None, *, local_polling=False, hosted_
                 t_send = time.perf_counter()
                 await send(reply)
                 send_ms = (time.perf_counter() - t_send) * 1000.0
+            ack_task = ack_state.get('task')
+            if ack_task is not None:
+                await ack_task
             t_mark = time.perf_counter()
             if not await asyncio.to_thread(inbox.mark_sent, update_id):
                 raise RuntimeError('Could not mark sent')
             db_out_ms = (time.perf_counter() - t_mark) * 1000.0
             total_ms = (time.perf_counter() - t_start) * 1000.0
+            ack_suffix = ''
+            if ack_task is not None:
+                ack_ms = ack_state.get('ms', 0.0)
+                ack_ok = ack_state.get('ok', False)
+                ack_err = ack_state.get('err')
+                ack_suffix = f' ack_ms={ack_ms:.1f} ack_ok={ack_ok}'
+                if not ack_ok and ack_err:
+                    ack_suffix += f' ack_err={ack_err}'
             print(
                 f'event=timing stage=webhook kind={kind} ok=True '
                 f'db_in_ms={db_in_ms:.1f} proc_ms={proc_ms:.1f} '
-                f'send_ms={send_ms:.1f} db_out_ms={db_out_ms:.1f} total_ms={total_ms:.1f}',
+                f'send_ms={send_ms:.1f} db_out_ms={db_out_ms:.1f} total_ms={total_ms:.1f}{ack_suffix}',
                 flush=True,
             )
         except (psycopg.Error, OSError, RuntimeError, ValueError):
+            ack_task = ack_state.get('task')
+            if ack_task is not None and not ack_task.done():
+                ack_task.cancel()
             print(
                 f'event=timing stage=webhook kind={kind} ok=False total_ms={(time.perf_counter() - t_start) * 1000.0:.1f}',
                 flush=True,
             )
             raise HTTPException(status_code=503, detail='Update could not be completed') from None
+        inbox.maybe_purge_async()
+        if checkout_attempts is not None:
+            checkout_attempts.maybe_purge_async()
         return {'ok': True}
 
-    async def process_update(update):
+    async def process_update(update, *, ack_state=None):
         if pending.is_allowed_message(update) and update['message']['text'] == '/disconnect':
             if not disconnect_enabled:
                 return {'method': 'sendMessage', 'chat_id': pending.allowed_user_id,
@@ -213,15 +230,41 @@ def create_app(secret, pending=None, store=None, *, local_polling=False, hosted_
 
         raw_data = callback.get('data')
         action_prefixes = ('ca_', 'cr_', 'cc_', 'sa_', 'to_', 'ro_', 'co_', 'cx_', 'nav_', 'sr_', 'ct_')
-        cart_callback = isinstance(raw_data, str) and raw_data.startswith(action_prefixes)
-        address_callback = (inbox is not None and isinstance(raw_data, str)
-                            and (raw_data.startswith('a_') or cart_callback))
-        if address_callback and inbox is not None:
+        ack_action_prefixes = ('ca_', 'cr_', 'cc_', 'sa_', 'to_', 'ro_', 'co_', 'sr_', 'ct_')
+        valid_nav_actions = ('nav_cart', 'nav_addresses', 'nav_orders')
+        address_callback = (
+            inbox is not None
+            and isinstance(raw_data, str)
+            and (
+                raw_data.startswith('a_')
+                or raw_data.startswith(ack_action_prefixes)
+                or raw_data in valid_nav_actions
+            )
+        )
+        local_ack = ack_state if ack_state is not None else {}
+
+        async def run_ack():
+            t_ack = time.perf_counter()
             try:
-                await send({'method': 'answerCallbackQuery', 'callback_query_id': query_id})
+                await asyncio.wait_for(
+                    send({'method': 'answerCallbackQuery', 'callback_query_id': query_id}),
+                    timeout=3.0,
+                )
+                local_ack['ok'] = True
+            except TimeoutError:
+                local_ack['ok'] = False
+                local_ack['err'] = 'timeout'
             except HTTPError as exc:
-                if exc.code != 400:
-                    raise
+                local_ack['ok'] = False
+                local_ack['err'] = str(exc.code)
+            except (http.client.HTTPException, OSError, RuntimeError, ValueError) as exc:
+                local_ack['ok'] = False
+                local_ack['err'] = type(exc).__name__
+            finally:
+                local_ack['ms'] = (time.perf_counter() - t_ack) * 1000.0
+
+        if address_callback and inbox is not None:
+            local_ack['task'] = asyncio.create_task(run_ack())
 
         def complete_confirmation():
             callback_data = callback.get('data')

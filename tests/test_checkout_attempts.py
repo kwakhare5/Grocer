@@ -119,3 +119,89 @@ def test_validation_and_schema_contain_no_pii_columns(attempts_schema):
         'created_at',
         'updated_at',
     }
+
+
+def _insert_old_confirmed(dsn, user_id, fingerprint):
+    store = CheckoutAttempts(dsn)
+    attempt = store.acquire(user_id, fingerprint, 10000)
+    assert attempt is not None
+    assert store.mark_status(attempt.attempt_id, 'confirmed') is True
+    with psycopg.connect(dsn) as conn:
+        conn.execute(
+            "UPDATE grocer_checkout_attempts SET updated_at = now() - interval '25 hours' "
+            'WHERE attempt_id = %s',
+            (attempt.attempt_id,),
+        )
+        conn.commit()
+    return attempt.attempt_id
+
+
+def _attempt_exists(dsn, attempt_id):
+    with psycopg.connect(dsn) as conn:
+        return conn.execute(
+            'SELECT 1 FROM grocer_checkout_attempts WHERE attempt_id = %s',
+            (attempt_id,),
+        ).fetchone() is not None
+
+
+def test_acquire_does_not_purge_and_maybe_purge_async_is_safe(attempts_schema, monkeypatch):
+    import threading
+
+    first_old = _insert_old_confirmed(attempts_schema, randbits(31) + 1, _FP_A)
+    store = CheckoutAttempts(attempts_schema)
+
+    active = store.acquire(randbits(31) + 1, _FP_B, 15000)
+    assert active is not None
+    assert _attempt_exists(attempts_schema, first_old)
+    assert store.mark_status(active.attempt_id, 'failed') is True
+
+    thread = store.maybe_purge_async()
+    assert thread is not None
+    assert thread.daemon is True
+    thread.join(timeout=5)
+    assert not thread.is_alive()
+    assert not _attempt_exists(attempts_schema, first_old)
+
+    second_old = _insert_old_confirmed(attempts_schema, randbits(31) + 1, _FP_A)
+    assert store.maybe_purge_async() is None
+    assert _attempt_exists(attempts_schema, second_old)
+
+    thread_errors = []
+    orig_hook = threading.excepthook
+    monkeypatch.setattr(threading, 'excepthook', thread_errors.append)
+    try:
+        failing_store = CheckoutAttempts(attempts_schema)
+
+        def boom(older_than_hours=24, *, isolated=False):
+            raise psycopg.OperationalError('transient checkout purge failure')
+
+        monkeypatch.setattr(failing_store, 'purge_expired_terminal', boom)
+        t_fail = failing_store.maybe_purge_async()
+        assert t_fail is not None and t_fail.daemon is True
+        t_fail.join(timeout=5)
+        assert not t_fail.is_alive()
+    finally:
+        monkeypatch.setattr(threading, 'excepthook', orig_hook)
+    assert thread_errors == []
+
+
+def test_checkout_maybe_purge_async_rolls_back_on_thread_start_failure(attempts_schema, monkeypatch):
+    import threading
+
+    store = CheckoutAttempts(attempts_schema)
+    orig_thread = threading.Thread
+
+    class FailStartThread:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def start(self):
+            raise RuntimeError('cannot start thread')
+
+    monkeypatch.setattr(threading, 'Thread', FailStartThread)
+    assert store.maybe_purge_async() is None
+    monkeypatch.setattr(threading, 'Thread', orig_thread)
+    t = store.maybe_purge_async()
+    assert t is not None and t.daemon is True
+    t.join(timeout=5)
+    assert not t.is_alive()

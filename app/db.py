@@ -1,8 +1,51 @@
-"""Thread-safe single reusable psycopg connection (zero extra dependencies)."""
+"""Thread-safe single reusable psycopg connection and async purge helper."""
 
 import threading
+import time
 
 import psycopg
+
+
+class AsyncPurger:
+    def __init__(self, target, *, interval_seconds=3600):
+        self._target = target
+        self._interval = interval_seconds
+        self._lock = threading.Lock()
+        self._last_run = None
+        self._running = False
+
+    def mark_ran(self):
+        with self._lock:
+            self._last_run = time.monotonic()
+
+    def _run_safe(self):
+        try:
+            self._target()
+        except (psycopg.Error, OSError):
+            return
+        finally:
+            with self._lock:
+                self._running = False
+
+    def trigger(self):
+        now = time.monotonic()
+        with self._lock:
+            if self._running:
+                return None
+            if self._last_run is not None and (now - self._last_run) < self._interval:
+                return None
+            prev_last_run = self._last_run
+            self._last_run = now
+            self._running = True
+        try:
+            thread = threading.Thread(target=self._run_safe, daemon=True)
+            thread.start()
+        except (RuntimeError, OSError):
+            with self._lock:
+                self._running = False
+                self._last_run = prev_last_run
+            return None
+        return thread
 
 
 class SharedConnection:
@@ -54,3 +97,14 @@ class SharedConnection:
                         except psycopg.Error:
                             self._drop()
                     raise
+
+    def run_isolated(self, fn):
+        """Run a background statement on a short-lived connection without holding the shared lock."""
+        with psycopg.connect(
+            self._dsn,
+            connect_timeout=3,
+            options='-c statement_timeout=5000',
+        ) as conn:
+            result = fn(conn)
+            conn.commit()
+            return result

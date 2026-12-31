@@ -41,7 +41,9 @@ def test_send_message_uses_html_mode_and_callback_popup_does_not(local_test_dsn,
             'billBreakdown': {'lineItems': [{'label': 'Item Total', 'value': '₹99'}], 'toPay': {'label': 'To Pay', 'value': '₹99'}},
         }}, payload['id'])
 
-    monkeypatch.setattr('urllib.request.OpenerDirector.open', fake_open)
+    from tests.http_fakes import patch_https_pool
+
+    patch_https_pool(monkeypatch, fake_open)
     monkeypatch.setattr(client_module, '_LAST_CALL', 0.0)
     monkeypatch.setattr(client_module.time, 'sleep', lambda _d: None)
 

@@ -39,7 +39,9 @@ def test_old_address_choice_rejected_after_reconnect(local_test_dsn, monkeypatch
                 'addresses': [{'id': 'a', 'addressLine': 'First'}, {'id': 'b', 'addressLine': 'Second'}],
                 'pagination': {'total': 2, 'hasMore': False}, 'resolution': {}}}}
         return io.BytesIO(json.dumps({'jsonrpc': '2.0', 'id': payload['id'], 'result': result}).encode())
-    monkeypatch.setattr('urllib.request.OpenerDirector.open', synthetic_open)
+    from tests.http_fakes import patch_https_pool
+
+    patch_https_pool(monkeypatch, synthetic_open)
     monkeypatch.setattr('app.instamart_client._LAST_CALL', 0.0)
     store = ConfirmedConnections(local_test_dsn, Fernet.generate_key(), 87654321)
     store.save(87654321, PendingConnection('old', None, expires_at=2000000000))
@@ -91,7 +93,9 @@ def test_address_choice_refreshes_after_401(local_test_dsn, monkeypatch, reconne
         else:
             result = {'structuredContent': {'success': True, 'data': {'products': []}}}
         return io.BytesIO(json.dumps({'jsonrpc': '2.0', 'id': payload['id'], 'result': result}).encode())
-    monkeypatch.setattr('urllib.request.OpenerDirector.open', synthetic_open)
+    from tests.http_fakes import patch_https_pool
+
+    patch_https_pool(monkeypatch, synthetic_open)
     monkeypatch.setattr(client_module, '_LAST_CALL', 0.0)
     store = ConfirmedConnections(local_test_dsn, Fernet.generate_key(), 87654322)
     store.save(87654322, PendingConnection('old', 'refresh', expires_at=2000000000))
@@ -142,13 +146,16 @@ def test_search_rejects_connection_changed_during_provider_call(local_test_dsn, 
         return io.BytesIO(json.dumps({'jsonrpc': '2.0', 'id': payload['id'], 'result': result}).encode())
     def synthetic_sleep(_delay):
         store.save(87654323, PendingConnection('new', None, expires_at=2000000000))
-    monkeypatch.setattr('urllib.request.OpenerDirector.open', synthetic_open)
+    from tests.http_fakes import patch_https_pool
+
+    patch_https_pool(monkeypatch, synthetic_open)
     monkeypatch.setattr(client, '_LAST_CALL', 0.0)
     monkeypatch.setattr(client.time, 'sleep', synthetic_sleep if stage == 'wait' else lambda _: None)
     result, _ = Shopping(store).search('milk')
     assert result == 'Connection changed. Please search again.'
     if stage == 'wait':
         assert calls.count('initialize') == 1
+        assert calls.count('search_products') == 0
 
 
 @pytest.mark.parametrize('retry_after,expected', [
@@ -175,7 +182,9 @@ def test_search_reports_rate_limit_honestly_without_retrying(local_test_dsn, mon
             headers['Retry-After'] = retry_after
         raise HTTPError(request.full_url, 429, 'Too Many Requests', headers, None)
 
-    monkeypatch.setattr('urllib.request.OpenerDirector.open', fake_open)
+    from tests.http_fakes import patch_https_pool
+
+    patch_https_pool(monkeypatch, fake_open)
     monkeypatch.setattr(client_module, '_LAST_CALL', 0.0)
     monkeypatch.setattr(client_module.time, 'sleep', lambda _d: None)
     store = ConfirmedConnections(local_test_dsn, Fernet.generate_key(), 87654324)

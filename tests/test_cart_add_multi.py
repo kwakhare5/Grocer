@@ -89,7 +89,9 @@ def _install_multi_boundary(
                 return swiggy_result({'structuredContent': {'success': True, 'data': {}}}, payload['id'])
         raise AssertionError(f'Unexpected request: {request.full_url}')
 
-    monkeypatch.setattr('urllib.request.OpenerDirector.open', fake_open)
+    from tests.http_fakes import patch_https_pool
+
+    patch_https_pool(monkeypatch, fake_open)
     monkeypatch.setattr(client_module, '_LAST_CALL', 0.0)
     monkeypatch.setattr(client_module.time, 'sleep', lambda _d: None)
     return calls
@@ -377,3 +379,79 @@ def test_multi_add_failed_post_write_reread_reports_uncertain_without_buttons(lo
     assert 'could not re-read your cart' in body['text'].lower()
     assert 'reply_markup' not in body
     assert len([name for name, _ in calls if name == 'update_cart']) == 1
+
+
+def test_multi_add_runs_searches_concurrently_and_propagates_rate_limit(local_test_dsn, monkeypatch):
+    import email.message
+    import threading
+    from urllib.error import HTTPError
+
+    from app.http_pool import HTTPS_POOL, HttpResponse
+
+    barrier = threading.Barrier(2, timeout=2.0)
+    groq_obj = {
+        'intent': 'cart_add',
+        'query': None,
+        'quantity': None,
+        'prompt': None,
+        'items': [{'query': 'milk', 'quantity': 1}, {'query': 'bread', 'quantity': 1}],
+    }
+    mode = ['parallel']
+
+    def fake_request(url, *, method='POST', body=None, headers=None, timeout=15, max_bytes=1048576, idempotent=False):
+        if url == GROQ_URL:
+            return HttpResponse(
+                status=200,
+                headers=email.message.Message(),
+                body=json.dumps({'choices': [{'message': {'content': json.dumps(groq_obj)}}]}).encode('utf-8'),
+            )
+        payload = json.loads(body)
+        rpc_method = payload['method']
+        if rpc_method == 'notifications/initialized':
+            return HttpResponse(status=202, headers=email.message.Message(), body=b'')
+        if rpc_method == 'initialize':
+            result = {'protocolVersion': '2025-03-26'}
+        elif rpc_method == 'tools/list':
+            result = {'tools': [{'name': n} for n in ('get_addresses', 'search_products', 'get_cart', 'update_cart')]}
+        else:
+            name = payload['params']['name']
+            args = payload['params']['arguments']
+            if name == 'get_addresses':
+                result = {'structuredContent': {
+                    'addresses': [{'id': 'addr-1', 'addressLine': 'Home'}],
+                    'pagination': {'total': 1, 'hasMore': False},
+                    'resolution': {'defaultAddressId': 'addr-1'},
+                }}
+            elif name == 'get_cart':
+                result = {'structuredContent': {'items': []}}
+            elif name == 'search_products':
+                if mode[0] == 'rate_limit' and args['query'] == 'bread':
+                    hdrs = email.message.Message()
+                    hdrs['Retry-After'] = '9'
+                    raise HTTPError(url, 429, 'Too Many Requests', hdrs, None)
+                if mode[0] == 'parallel':
+                    barrier.wait()
+                q = args['query']
+                prod = _make_product(f'spin-{q}', f'sku-{q}', q.title(), '1 pc', 40)
+                result = {'structuredContent': {'products': [prod], 'similarProducts': []}}
+            elif name == 'update_cart':
+                result = {'structuredContent': {'success': True, 'data': {}}}
+            else:
+                raise AssertionError(name)
+        return HttpResponse(
+            status=200,
+            headers=email.message.Message(),
+            body=json.dumps({'jsonrpc': '2.0', 'id': payload['id'], 'result': result}).encode('utf-8'),
+        )
+
+    monkeypatch.setattr(HTTPS_POOL, 'request', fake_request)
+    monkeypatch.setattr(client_module, '_LAST_CALL', 0.0)
+    monkeypatch.setattr(client_module.time, 'sleep', lambda _d: None)
+
+    client, _ = _make_client(local_test_dsn)
+    ok_body = post_text(client, 'add milk and bread', update_id=4101).json()
+    assert 'Milk' in ok_body['text'] and 'Bread' in ok_body['text']
+
+    mode[0] = 'rate_limit'
+    rl_body = post_text(client, 'add milk and bread', update_id=4102).json()
+    assert rl_body['text'] == 'Swiggy is busy right now. Please wait about 9 seconds and try again.'

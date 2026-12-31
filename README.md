@@ -10,7 +10,7 @@
   <a href="https://grocerr.vercel.app"><img src="https://img.shields.io/badge/Website-grocerr.vercel.app-000?style=flat-square" alt="Website"></a>
   <a href="https://t.me/Grocerr_bot"><img src="https://img.shields.io/badge/Telegram-@Grocerr__bot-26A5E4?style=flat-square&logo=telegram&logoColor=white" alt="Telegram Bot"></a>
   <img src="https://img.shields.io/badge/Live%20ordering-turned%20off-orange?style=flat-square" alt="Live ordering turned off">
-  <img src="https://img.shields.io/badge/Tests-472%20passed-brightgreen?style=flat-square" alt="Tests">
+  <img src="https://img.shields.io/badge/Tests-449%20passed-brightgreen?style=flat-square" alt="Tests">
 </p>
 
 ## How it works
@@ -83,7 +83,7 @@ All live rows below were measured directly on `2026-12-31` from non-PII Render t
 | Groq holdout eval (`scripts/eval_groq.py`, 36 cases, baseline) | `36/36 (100.0%)` | `write_leaks=0`, `privacy_ok=True`; `n=32` Groq `p50=539.6 ms` (`p95=831.3 ms`); Batch 1 (`0..59`) of expanded `144`-case suite caught 2 real issues before a local network drop on `046–060` |
 | Website (`https://grocerr.vercel.app`, 5 hits each) | `HTTP 200` / `307` | `/` warm `p50=344.9 ms`, `/?state=` redirect `184.0 ms`, CSS/JS `167.3–239.6 ms`; browser layout verified |
 | Swiggy public OAuth metadata (5 hits) | `HTTP 200` | Warm `p50=307.6 ms` (token exchange `497.9 ms` on `2026-12-30`) |
-| Local test suite (`pytest` and `ruff`) | `472 passed in 29.31s` | Disposable local PostgreSQL; `ruff`: `All checks passed!` |
+| Local test suite (`pytest` and `ruff`) | `449 passed in 37.46s` | Disposable local PostgreSQL; `ruff`: `All checks passed!` (after safe dead-code/duplicate-test trim) |
 
 Full run-by-run log: [docs/test-log.md](docs/test-log.md). Live ordering stays turned off (`LIVE_CHECKOUT_ENABLED=false`).
 

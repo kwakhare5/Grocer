@@ -637,4 +637,11 @@ The real local journey reached a Telegram product reply with a name, pack size a
   - `GROQ: matched=42/54 (77.8%) min_ms=1.1 p50_ms=482.7 p95_ms=766.7 max_ms=11048.4`
   - Cases `001–045` (before local network outage on `046–060`): `42/43` real Groq intents (`97.7%`), `0` write leaks.
   - Real bugs caught: `011` (`'onoin'` -> `not_yet_supported` instead of `search`) and `028` (`'add 6 eggs pack'` -> `cart_add` with `qty=6` instead of `qty=None`). Local network drop caused `046–047` timeouts (`10–11 s`) and `048–060` immediate `1.1–1.5 ms` `provider_error`s.
-- Follow-up local-only fixes (not yet pushed/deployed): upgraded `scripts/eval_groq.py` to `144` unique PII-free cases (appended 20 adversarial/OOD cases + strict `qty`/`item_count`/`must_query` `FIELD_FAIL` checks); tightened `app/conversation.py` prompt for `'onoin'` typo and `'6 eggs pack'` pack-size rule and added non-PII `err=` field to `stage=groq` failure logs.
+- Follow-up fixes, safe cleanup & live redeploy (`0856a42` + `fb4bc67`, pushed to `origin/main`):
+  - Upgraded `scripts/eval_groq.py` to `144` unique PII-free cases (appended 20 adversarial/OOD cases without shifting `0..59`) + strict `qty`/`item_count`/`must_query` `FIELD_FAIL` checks.
+  - Tightened `app/conversation.py` prompt for `'onoin'` typo and `'6 eggs pack'` rule + non-PII `err=` field on `stage=groq` failure logs.
+  - Live Groq prompt-fix check (`2/2`, `12 s` paced): `'onoin'` -> `search` (`query='onion'`, `611.1 ms`); `'add 6 eggs pack'` -> `cart_add` (`query='eggs'`, `qty=None`, `643.4 ms`).
+  - Safe `prune-tests` trim (`fb4bc67`, net `−344` lines): removed dead `NoRedirect`/`ReplyPlanner` (`app/telegram_polling.py`), unused `TelegramInbox.claim`/`begin_send`/`_maybe_purge` (`app/telegram_inbox.py`), old-copy `not in` checks (`tests/test_website.py`), print-only timing test, duplicate test clusters, and `TrackingLock` mock check.
+  - Verification (disposable `postgres:16-alpine`, `127.0.0.1:61884`): `python -m pytest -q` -> `449 passed in 37.46s`; `python -m ruff check app tests scripts` -> `All checks passed!`.
+  - Render deploy `dep-dcqvvhdckfvc73apqvhg` (`fb4bc67`): `live` (`--no-access-log`, `LIVE_CHECKOUT_ENABLED=false`, Swiggy pacing `1.0 s`).
+- Remaining for next session: re-run `046–060` and `060–143` of `scripts/eval_groq.py` on a fresh daily quota window, collect `n=30+` real `@Grocerr_bot` timing samples (Ticket `09`), and optionally test `SWIGGY_MIN_CALL_INTERVAL_SECONDS=0.5`.

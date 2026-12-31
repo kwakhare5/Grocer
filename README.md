@@ -43,21 +43,22 @@ flowchart LR
 
 ## Speed and test results
 
-All live rows below were measured directly on `2026-12-31` (`67` non-PII timing events across `27/27` successful Render webhooks, real Swiggy MCP, real Groq, real Neon PostgreSQL, and real Telegram — zero fakes):
+All live rows below were measured directly on `2026-12-31` (`74` non-PII timing events across `30/30` successful Render webhooks, real Swiggy MCP, real Groq, real Neon PostgreSQL, and real Telegram — zero fakes):
 
 | Real production stage (Render → providers) | Calls (`ok`) | Median (`p50`) | `p95` | Min – Max |
 | --- | --- | ---: | ---: | ---: |
 | Swiggy `get_addresses` | `4/4` | `323.4 ms` | `461.5 ms` | `279.2 – 461.5 ms` |
-| Swiggy `get_orders` | `4/4` | `487.2 ms` | `616.3 ms` | `305.6 – 616.3 ms` |
+| Swiggy `clear_cart` | `1/1` | `406.4 ms` | — | — |
 | Swiggy `update_cart` | `3/3` | `469.6 ms` | `1,157.6 ms` | `348.1 – 1,157.6 ms` |
-| Swiggy `get_cart` | `11/11` | `704.7 ms` | `854.1 ms` | `595.5 – 854.1 ms` |
+| Swiggy `get_orders` | `4/4` | `487.2 ms` | `616.3 ms` | `305.6 – 616.3 ms` |
+| Swiggy `get_cart` | `13/13` | `704.7 ms` | `854.1 ms` | `517.9 – 872.3 ms` |
 | Swiggy `search_products` | `6/6` | `1,071.4 ms` | `1,347.1 ms` | `812.0 – 1,347.1 ms` |
 | Swiggy cold handshake (`initialize` / `tools/list`) | `1/1` each | `586.6 / 669.3 ms` | — | — |
-| Groq `openai/gpt-oss-120b` (live on Render) | `10/10` | `560.9 ms` | `873.4 ms` | `334.0 – 873.4 ms` |
-| Neon PostgreSQL inbox (`claim` + `begin` + `mark_sent`) | `27/27` | `21.4 ms` | `30.6 ms` | `16.4 – 41.2 ms` |
-| Telegram `sendMessage` | `27/27` | `900.2 ms` | `1,048.2 ms` | `771.8 – 1,053.1 ms` |
-| **End-to-end webhook (messages)** | **`15/15`** | **`2,461.9 ms`** | **`4,424.9 ms`** | `998.0 – 4,739.2 ms` |
-| **End-to-end webhook (button taps)** | **`12/12`** | **`2,229.6 ms`** | **`4,735.7 ms`** | `1,713.0 – 13,267.8 ms`* |
+| Groq `openai/gpt-oss-120b` (live on Render) | `11/11` | `546.0 ms` | `873.4 ms` | `334.0 – 873.4 ms` |
+| Neon PostgreSQL inbox (`claim` + `begin` + `mark_sent`) | `30/30` | `20.7 ms` | `41.2 ms` | `16.4 – 47.1 ms` |
+| Telegram `sendMessage` | `30/30` | `901.0 ms` | `1,053.1 ms` | `771.8 – 2,148.3 ms` |
+| **End-to-end webhook (messages)** | **`17/17`** | **`2,316.3 ms`** | **`4,424.9 ms`** | `888.4 – 4,739.2 ms` |
+| **End-to-end webhook (button taps)** | **`13/13`** | **`2,444.8 ms`** | **`4,735.7 ms`** | `1,713.0 – 13,267.8 ms`* |
 
 *\*1 button tap hit a `13.3 s` wait inside Telegram callback acknowledgement; `0` errors.*
 

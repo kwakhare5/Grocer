@@ -361,6 +361,8 @@ class Shopping(ShoppingSessionMixin, CartActionsMixin, MoreActionsMixin, Checkou
         expiry = time.monotonic() + 600
         entries = {}
         rows = []
+        with self._lock:
+            active_address_id = self._active_address_id
         if len(items) <= 3:
             for item in items:
                 if not isinstance(item, dict):
@@ -387,7 +389,7 @@ class Shopping(ShoppingSessionMixin, CartActionsMixin, MoreActionsMixin, Checkou
                 k_inc = 'ct_' + secrets.token_urlsafe(12)
                 k_del = 'ct_' + secrets.token_urlsafe(12)
                 entries[k_dec] = ('cart_dec', expiry, cand.spin_id, snapshot)
-                entries[k_inc] = ('cart_inc', expiry, cand, self._active_address_id, snapshot)
+                entries[k_inc] = ('cart_inc', expiry, cand, active_address_id, snapshot)
                 entries[k_del] = ('cart_del', expiry, cand.spin_id, snapshot)
                 rows.append([
                     {'text': f'−1 {short}', 'callback_data': k_dec},
@@ -428,7 +430,7 @@ class Shopping(ShoppingSessionMixin, CartActionsMixin, MoreActionsMixin, Checkou
 
     def _find_with_buttons(self, query, address_id, snapshot):
         result = self._call('search_products', {'query': query, 'addressId': address_id}, expected_snapshot=snapshot)
-        candidates = product_candidates(result, limit=4)
+        candidates = product_candidates(result, limit=4, query=query)
         if not candidates:
             fallback = select_product(result)
             if fallback is not None:

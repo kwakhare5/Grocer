@@ -22,12 +22,28 @@
 ## Architecture
 
 ```mermaid
-flowchart LR
-  U["Telegram (@Grocerr_bot)"] <--> R["Render · FastAPI"]
-  W["Vercel · Website"] --> R
-  R --> G["Groq AI"]
-  R <--> S["Swiggy Instamart"]
-  R <--> D["Neon PostgreSQL"]
+flowchart TD
+  U["Telegram (@Grocerr_bot)"]
+  W["Vercel Website"]
+
+  subgraph B["Render · FastAPI"]
+    WH["Secret + Single-User Guard"]
+    SC["Privacy Filter & Shortcuts"]
+    PY["Python Rules & 3-Lock Gate"]
+  end
+
+  G["Groq AI"]
+  S["Swiggy Instamart MCP"]
+  D["Neon PostgreSQL"]
+
+  W -->|"OAuth redirect"| B
+  U <-->|"chat & taps"| WH
+  WH --> SC
+  SC -->|"shortcuts"| PY
+  SC -->|"no PII"| G
+  G -->|"intent JSON"| PY
+  PY <-->|"never called by AI"| S
+  PY <-->|"encrypted login & locks"| D
 ```
 
 ## What works

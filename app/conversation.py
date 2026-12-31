@@ -88,7 +88,8 @@ _SYSTEM_PROMPT = (
     '(e.g. "how much is curd?", "is 1L Amul milk available?", "how many eggs in a pack?"), '
     'soft shopping statements (e.g. "I need milk", "can you get me bread?"), '
     'and common Indian/Hinglish grocery terms or minor typos normalized to clean English '
-    '(e.g. doodh -> milk, dahi -> curd, atta -> atta, paneer -> paneer, amul taza -> Amul Taaza milk). '
+    '(e.g. doodh -> milk, dahi -> curd, atta -> atta, paneer -> paneer, onoin -> onion, amul taza -> Amul Taaza milk). '
+    'Treat any bare or misspelled grocery word as "search", never "not_yet_supported". '
     'Set query to the normalized product name, and quantity, prompt, items to null.\n'
     '- "cart_lookup": read request to view the current cart, items in the cart, or the bill/total '
     '(e.g. "what\'s in my cart?", "show my bill", "mera cart dikhao"). Set query, quantity, prompt, items to null.\n'
@@ -96,7 +97,9 @@ _SYSTEM_PROMPT = (
     'Never treat bare product names without an add verb (e.g. "milk and bread") as cart_add. '
     'For one item (e.g. "add milk", "add 2 Amul Taaza 1L", "doodh cart me daalo"): '
     'set query to the normalized product name, quantity to the integer count or null, prompt to null, items to null. '
-    'Never infer quantity from pack sizes or titles (e.g. "500ml", "1L", "pack of 4", "6 eggs") — leave quantity as null unless the user explicitly asks to add multiple units. '
+    'Never infer quantity from pack sizes, counts inside a pack name, or titles '
+    '(e.g. "500ml", "1L", "pack of 4", "6 eggs", "6 eggs pack", "12 pcs tissue box") — '
+    'leave quantity as null unless the user explicitly asks to add multiple separate packs or units (e.g. "add 2 milk", "add 3 packs of eggs"). '
     'For 2 or 3 items (e.g. "add milk and bread", "add 2 milk and 1 brown bread"): '
     'set query, quantity, prompt to null, and items to a list of {query, quantity} objects.\n'
     '- "cart_remove": explicit request to remove 1 to 3 items from the cart. '
@@ -384,8 +387,9 @@ class GroqInterpreter:
                 idempotent=True,
             )
             body = response.read(MAX_RESPONSE_BYTES + 1)
-        except (HTTPError, URLError, TimeoutError, OSError, ResponseTooLargeError):
-            print(f'event=timing stage=groq ok=False intent=provider_error ms={(time.perf_counter() - t0) * 1000.0:.1f}', flush=True)
+        except (HTTPError, URLError, TimeoutError, OSError, ResponseTooLargeError) as exc:
+            err = str(exc.code) if isinstance(exc, HTTPError) else type(exc).__name__
+            print(f'event=timing stage=groq ok=False intent=provider_error err={err} ms={(time.perf_counter() - t0) * 1000.0:.1f}', flush=True)
             return Interpretation('provider_error')
         if len(body) > MAX_RESPONSE_BYTES:
             print(f'event=timing stage=groq ok=False intent=provider_error ms={(time.perf_counter() - t0) * 1000.0:.1f}', flush=True)

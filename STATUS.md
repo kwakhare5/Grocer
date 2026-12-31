@@ -610,3 +610,31 @@ The real local journey reached a Telegram product reply with a name, pack size a
   - `Webhook message`: `n=17 ok=17/17 min=888.4 p50=2316.3 p95=4424.9 max=4739.2 ms`
   - `Webhook callback`: `n=13 ok=13/13 min=1713.0 p50=2444.8 p95=4735.7 max=13267.8 ms` (1 `13.3 s` callback-ack outlier, `0` errors)
 - Not observed in this log window: `/disconnect` + Neon SQL row counts + reconnect (earlier Phase 6 proof recorded `1 -> 0` in Neon), and live order dispatch (`LIVE_CHECKOUT_ENABLED=false` by design).
+
+## 2026-12-31 (later): keep-alive pools, parallel ack, DB cuts & strict eval rollout
+
+- Merged `feat/speed-and-accuracy` to `main` (`d1c4acd`) and pushed to `origin/main` (Tickets `01`–`08` + code-review fixes; zero new dependencies, zero schema changes, `LIVE_CHECKOUT_ENABLED=false`, Swiggy pacing default `1.0 s`).
+- Local verification against disposable `postgres:16-alpine` (`grocer-speed-test-20261231`, `127.0.0.1:61884`):
+  - `python -m pytest -q` -> `472 passed in 29.31s` (`PYTEST_EXIT=0`).
+  - `python -m ruff check app tests scripts` -> `All checks passed!` (`RUFF_EXIT=0`).
+- Hosted deploy verified (`grocer-backend`, `srv-dagm3fijnfac73e5iod0`, manual trigger because auto-deploy did not run):
+  - `dep-dcqvmoflk1mc73akspug` (`d1c4acd`): `live` in `45.8 s` (`--no-access-log`, `Application startup complete`, zero errors).
+- Real `@Grocerr_bot` production run after `d1c4acd` (`52` timing events, `14/14` webhooks `ok=True`, `0` errors; `2026-12-31T06:51:56Z–06:56:32Z`; small sample — Ticket `09` `n=30+` still open):
+  - `Webhook message`: `n=6 min=408.3 p50=901.3 p95=3881.2 max=3881.2 ms` (down from `p50=2316.3 ms`).
+  - `Webhook callback`: `n=8 min=373.3 p50=864.3 p95=2865.1 max=2865.1 ms` (down from `p50=2444.8 ms`).
+  - `Telegram sendMessage`: `n=13 min=373.0 p50=381.9 p95=719.3 max=832.4 ms` (down from `p50=901.0 ms`).
+  - `Telegram answerCallbackQuery` (parallel, `3 s` cap): `n=8 min=346.2 p50=347.5 p95=365.0 max=365.0 ms`, `errs=[]`.
+  - `Neon DB inbox (db_in / db_out)`: `db_in p50=6.0–6.4 ms`, `db_out p50=6.0–6.2 ms` (`~12.2 ms` combined, down from `20.7 ms`).
+  - `Swiggy get_addresses`: `n=2 min=128.1 p50=196.1 max=264.0 ms` (down from `p50=323.4 ms`).
+  - `Swiggy get_cart`: `n=8 min=260.9 p50=375.3 p95=533.9 max=533.9 ms` (down from `p50=704.7 ms`).
+  - `Swiggy clear_cart`: `n=1 ms=360.7`; `Swiggy update_cart`: `n=1 ms=699.7`; `Swiggy search_products`: `n=1 ms=1058.3`.
+  - `Swiggy initialize`: `226.0 ms`; `Swiggy tools/list`: `370.9 ms` (`n=1` each).
+  - `Groq (Render live)`: `n=2 min=362.5 p50=381.9 max=401.2 ms` (down from `p50=546.0 ms`).
+- Live Groq eval Batch 1 (`python -u scripts/eval_groq.py --offset 0 --limit 60 --pacing 12 --save-json .scratch/speed-and-accuracy/eval-batch1.json`, `10m37s`, no secrets printed):
+  - `privacy_check: PASS (got=privacy_blocked corpus_pii=0)`
+  - `SUMMARY: matched=48/60 (80.0%) write_leaks=0 provider_errors=11 privacy_ok=True`
+  - `SHORTCUT: matched=6/6 (100.0%) min_ms=0.0 p50_ms=0.0 max_ms=0.0`
+  - `GROQ: matched=42/54 (77.8%) min_ms=1.1 p50_ms=482.7 p95_ms=766.7 max_ms=11048.4`
+  - Cases `001–045` (before local network outage on `046–060`): `42/43` real Groq intents (`97.7%`), `0` write leaks.
+  - Real bugs caught: `011` (`'onoin'` -> `not_yet_supported` instead of `search`) and `028` (`'add 6 eggs pack'` -> `cart_add` with `qty=6` instead of `qty=None`). Local network drop caused `046–047` timeouts (`10–11 s`) and `048–060` immediate `1.1–1.5 ms` `provider_error`s.
+- Follow-up local-only fixes (not yet pushed/deployed): upgraded `scripts/eval_groq.py` to `144` unique PII-free cases (appended 20 adversarial/OOD cases + strict `qty`/`item_count`/`must_query` `FIELD_FAIL` checks); tightened `app/conversation.py` prompt for `'onoin'` typo and `'6 eggs pack'` pack-size rule and added non-PII `err=` field to `stage=groq` failure logs.

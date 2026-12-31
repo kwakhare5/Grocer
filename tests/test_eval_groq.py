@@ -7,14 +7,15 @@ from scripts import eval_groq
 
 
 def test_holdout_corpus_size_intents_uniqueness_and_privacy():
-    assert len(eval_groq.HOLDOUT_CASES) >= 110
+    assert len(eval_groq.HOLDOUT_CASES) >= 140
     assert eval_groq.find_duplicate_phrases(eval_groq.HOLDOUT_CASES) == []
     assert eval_groq.find_pii_phrases(eval_groq.HOLDOUT_CASES) == []
 
-    intents = {expected for _phrase, expected in eval_groq.HOLDOUT_CASES}
+    intents = {eval_groq.unpack_case(entry)[1] for entry in eval_groq.HOLDOUT_CASES}
     assert intents == set(_ALLOWED_INTENTS)
 
-    for phrase, expected in eval_groq.HOLDOUT_CASES:
+    for entry in eval_groq.HOLDOUT_CASES:
+        phrase, expected, _checks = eval_groq.unpack_case(entry)
         assert isinstance(phrase, str) and phrase.strip() == phrase and phrase
         shortcut = match_shortcut(phrase)
         if shortcut is not None:
@@ -135,3 +136,39 @@ def test_slice_cases_bounds():
         eval_groq.slice_cases(data, offset=-1)
     with pytest.raises(ValueError):
         eval_groq.slice_cases(data, offset=0, limit=0)
+
+
+def test_field_checks_catch_pack_size_qty_and_item_count_bugs(tmp_path, monkeypatch, capsys):
+    cases = [
+        ('add 6 eggs pack', 'cart_add', {'qty': None}),
+        ('add milk and bread', 'cart_add', {'item_count': 2}),
+        ('milk check price', 'search', {'must_query': True}),
+    ]
+    monkeypatch.setattr(eval_groq, 'HOLDOUT_CASES', cases)
+    monkeypatch.setenv('GROQ_API_KEY', 'gsk_synthetic_do_not_leak')
+    monkeypatch.setattr(eval_groq.time, 'sleep', lambda _s: None)
+
+    class FakeInterpreter:
+        def __init__(self, api_key, *, max_tokens=None):
+            pass
+
+        def interpret(self, text):
+            return {
+                'call 9876543210 for milk': Interpretation('privacy_blocked'),
+                'add 6 eggs pack': Interpretation('cart_add', query='eggs', quantity=6),
+                'add milk and bread': Interpretation('cart_add', items=(('milk', None), ('bread', None))),
+                'milk check price': Interpretation('search', query=''),
+            }[text]
+
+    monkeypatch.setattr(eval_groq, 'GroqInterpreter', FakeInterpreter)
+    report_path = tmp_path / 'field_checks.json'
+    rc = eval_groq.main(['--pacing', '12', '--save-json', str(report_path)])
+    assert rc == 1
+    out = capsys.readouterr().out
+    assert '[FIELD_FAIL]' in out
+    assert 'field_fails=2' in out
+    assert 'intent_fails=0' in out
+    report = json.loads(report_path.read_text(encoding='utf-8'))
+    assert report['field_fails'] == 2
+    assert report['intent_fails'] == 0
+    assert report['matched'] == 1

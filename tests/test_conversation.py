@@ -272,7 +272,8 @@ def test_provider_errors_return_distinct_outcome(monkeypatch, capsys, exc):
     monkeypatch.setattr(HTTPS_POOL, 'request', fail_request)
     assert GroqInterpreter('gsk_synthetic').interpret('milk') == Interpretation('provider_error')
     out = capsys.readouterr().out
-    assert 'event=timing stage=groq ok=False intent=provider_error ms=' in out
+    assert 'event=timing stage=groq ok=False intent=provider_error err=' in out
+    assert ' ms=' in out
 
 
 def test_oversized_or_malformed_http_body_fails_safely(monkeypatch):

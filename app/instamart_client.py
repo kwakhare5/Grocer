@@ -123,14 +123,22 @@ class InstamartClient:
                    'Authorization': 'Bearer ' + self._token}
         if self._protocol is not None:
             headers['MCP-Protocol-Version'] = self._protocol
+        op = params.get('name') if method == 'tools/call' and isinstance(params, dict) and isinstance(params.get('name'), str) else method
         request = Request('https://mcp.swiggy.com/im', data=json.dumps(payload).encode('utf-8'), headers=headers)
-        with self._open_or_raise(request) as response:
-            body = response.read(1048577)
+        t0 = time.perf_counter()
         try:
-            return parse_rpc_response(body, request_id)
+            with self._open_or_raise(request) as response:
+                body = response.read(1048577)
+            result = parse_rpc_response(body, request_id)
         except SwiggyAuthError:
             self._invalidate_session()
+            print(f'event=timing stage=swiggy op={op} ok=False err=auth ms={(time.perf_counter() - t0) * 1000.0:.1f}', flush=True)
             raise
+        except Exception as exc:
+            print(f'event=timing stage=swiggy op={op} ok=False err={type(exc).__name__} ms={(time.perf_counter() - t0) * 1000.0:.1f}', flush=True)
+            raise
+        print(f'event=timing stage=swiggy op={op} ok=True ms={(time.perf_counter() - t0) * 1000.0:.1f}', flush=True)
+        return result
 
     def _initialized(self):
         headers = {'Content-Type': 'application/json', 'Accept': 'application/json, text/event-stream',

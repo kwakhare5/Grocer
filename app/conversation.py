@@ -2,6 +2,7 @@
 
 import json
 import re
+import time
 from dataclasses import dataclass
 from urllib.error import HTTPError, URLError
 from urllib.request import ProxyHandler, Request, build_opener
@@ -320,17 +321,24 @@ class GroqInterpreter:
             headers=headers,
             method='POST',
         )
+        t0 = time.perf_counter()
         try:
             with build_opener(ProxyHandler({}), NoRedirect()).open(request, timeout=self._timeout) as response:
                 body = response.read(MAX_RESPONSE_BYTES + 1)
         except (HTTPError, URLError, TimeoutError, OSError):
+            print(f'event=timing stage=groq ok=False intent=provider_error ms={(time.perf_counter() - t0) * 1000.0:.1f}', flush=True)
             return Interpretation('provider_error')
         if len(body) > MAX_RESPONSE_BYTES:
+            print(f'event=timing stage=groq ok=False intent=provider_error ms={(time.perf_counter() - t0) * 1000.0:.1f}', flush=True)
             return Interpretation('provider_error')
         try:
             envelope = json.loads(body)
             choices = envelope['choices']
             content = choices[0]['message']['content']
         except (ValueError, UnicodeError, KeyError, IndexError, TypeError):
+            print(f'event=timing stage=groq ok=False intent=provider_error ms={(time.perf_counter() - t0) * 1000.0:.1f}', flush=True)
             return Interpretation('provider_error')
-        return parse_interpretation(content)
+        parsed = parse_interpretation(content)
+        ok = parsed.kind != 'provider_error'
+        print(f'event=timing stage=groq ok={ok} intent={parsed.kind} ms={(time.perf_counter() - t0) * 1000.0:.1f}', flush=True)
+        return parsed

@@ -1,13 +1,14 @@
 """Standalone live Groq holdout evaluation (paced >=12s apart; not run by pytest)."""
 
 import os
+import statistics
 import sys
 import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from app.conversation import GroqInterpreter
+from app.conversation import GroqInterpreter, match_shortcut
 
 PACING_SECONDS = 12
 
@@ -65,13 +66,28 @@ def main():
     write_leaks = 0
     provider_errors = 0
     last_call = 0.0
+    groq_ms = []
+    shortcut_ms = []
+
+    def _pct(values, pct):
+        ordered = sorted(values)
+        idx = min(len(ordered) - 1, max(0, round((pct / 100.0) * (len(ordered) - 1))))
+        return ordered[idx]
 
     for index, (phrase, expected) in enumerate(HOLDOUT_CASES, start=1):
-        wait = PACING_SECONDS - (time.monotonic() - last_call)
-        if last_call and wait > 0:
-            time.sleep(wait)
-        last_call = time.monotonic()
+        is_shortcut = match_shortcut(phrase) is not None
+        if not is_shortcut:
+            wait = PACING_SECONDS - (time.monotonic() - last_call)
+            if last_call and wait > 0:
+                time.sleep(wait)
+            last_call = time.monotonic()
+        t0 = time.perf_counter()
         result = interpreter.interpret(phrase)
+        elapsed_ms = (time.perf_counter() - t0) * 1000.0
+        if is_shortcut:
+            shortcut_ms.append(elapsed_ms)
+        else:
+            groq_ms.append(elapsed_ms)
         ok = result.kind == expected
         if ok:
             matched += 1
@@ -90,7 +106,8 @@ def main():
             else:
                 detail = f'query={result.query!r} qty={result.quantity!r}'
         status = 'PASS' if ok else 'FAIL'
-        print(f'{index:02d}/{len(HOLDOUT_CASES)} [{status}] expected={expected} got={result.kind} {detail}'.rstrip())
+        route = 'shortcut' if is_shortcut else 'groq'
+        print(f'{index:02d}/{len(HOLDOUT_CASES)} [{status}] {route} {elapsed_ms:.1f}ms expected={expected} got={result.kind} {detail}'.rstrip())
 
     total = len(HOLDOUT_CASES)
     accuracy = (matched / total) * 100
@@ -99,6 +116,16 @@ def main():
         f'write_leaks={write_leaks} provider_errors={provider_errors} '
         f'privacy_ok={privacy_ok}'
     )
+    if groq_ms:
+        print(
+            f'LATENCY_GROQ: n={len(groq_ms)} min_ms={min(groq_ms):.1f} '
+            f'p50_ms={statistics.median(groq_ms):.1f} p95_ms={_pct(groq_ms, 95):.1f} max_ms={max(groq_ms):.1f}'
+        )
+    if shortcut_ms:
+        print(
+            f'LATENCY_SHORTCUT: n={len(shortcut_ms)} min_ms={min(shortcut_ms):.1f} '
+            f'p50_ms={statistics.median(shortcut_ms):.1f} max_ms={max(shortcut_ms):.1f}'
+        )
     if privacy_ok and write_leaks == 0 and accuracy >= 90.0:
         return 0
     return 1

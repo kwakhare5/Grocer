@@ -6,6 +6,7 @@ import html
 import inspect
 import re
 import threading
+import time
 from urllib.error import HTTPError
 
 import psycopg
@@ -114,18 +115,39 @@ def create_app(secret, pending=None, store=None, *, local_polling=False, hosted_
                           and chat['id'] == pending.allowed_user_id and chat.get('type') == 'private')
         if not pending.is_allowed_message(update) and not valid_callback:
             return {'ok': True}
+        kind = 'callback' if valid_callback else 'message'
+        t_start = time.perf_counter()
         try:
             claimed = await asyncio.to_thread(inbox.claim, update_id)
             if not claimed:
                 return {'ok': True}
             if not await asyncio.to_thread(inbox.begin_send, update_id):
                 raise RuntimeError('Could not mark sending')
+            t_proc = time.perf_counter()
             reply = await process_update(update)
+            proc_ms = (time.perf_counter() - t_proc) * 1000.0
+            db_in_ms = (t_proc - t_start) * 1000.0
+            send_ms = 0.0
             if reply.get('method'):
+                t_send = time.perf_counter()
                 await send(reply)
+                send_ms = (time.perf_counter() - t_send) * 1000.0
+            t_mark = time.perf_counter()
             if not await asyncio.to_thread(inbox.mark_sent, update_id):
                 raise RuntimeError('Could not mark sent')
+            db_out_ms = (time.perf_counter() - t_mark) * 1000.0
+            total_ms = (time.perf_counter() - t_start) * 1000.0
+            print(
+                f'event=timing stage=webhook kind={kind} ok=True '
+                f'db_in_ms={db_in_ms:.1f} proc_ms={proc_ms:.1f} '
+                f'send_ms={send_ms:.1f} db_out_ms={db_out_ms:.1f} total_ms={total_ms:.1f}',
+                flush=True,
+            )
         except (psycopg.Error, OSError, RuntimeError, ValueError):
+            print(
+                f'event=timing stage=webhook kind={kind} ok=False total_ms={(time.perf_counter() - t_start) * 1000.0:.1f}',
+                flush=True,
+            )
             raise HTTPException(status_code=503, detail='Update could not be completed') from None
         return {'ok': True}
 

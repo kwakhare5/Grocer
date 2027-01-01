@@ -59,29 +59,29 @@ flowchart TD
 
 ## Speed and test results
 
-All live rows below were measured directly on `2026-12-31` from non-PII Render timing logs (`LIVE_CHECKOUT_ENABLED=false`). Column **After (`d1c4acd` + `7a38be1`)** combines both post-rollout runs (`34/34` webhooks `ok`, `0` errors, `0` `429`s) with keep-alive HTTPS connections, parallel button ack, single-write inbox claims, and reduced DB reads:
+All live rows below were measured directly from non-PII Render timing logs (`LIVE_CHECKOUT_ENABLED=false`). The newest run (`2027-01-01`, commit `76fc86a`) ran with `SWIGGY_MIN_CALL_INTERVAL_SECONDS=0.5` (`26/26` webhooks `ok`, `25/25` Swiggy `ok`, `0` errors, `0` `429`s). Stages not hit in that shortcut-only run keep their `2026-12-31` `1.0 s` post-rollout numbers (`d1c4acd` + `7a38be1`, `34/34` webhooks `ok`, `0` `429`s):
 
-| Real production stage (Render → providers) | Baseline `p50` (`9714471`, `n=30`) | After `p50` (`d1c4acd` + `7a38be1`, `n=34`) | Calls (`ok`) |
+| Real production stage (Render → providers) | Baseline `p50` (`9714471`, `n=30`) | After `p50` (`0.5 s`, `76fc86a`) | Calls (`ok`) |
 | --- | ---: | ---: | --- |
-| **End-to-end webhook (button taps)** | `2,444.8 ms` | **`894.9 ms`** | `15/15` (`max=3,089 ms`) |
-| **End-to-end webhook (messages)** | `2,316.3 ms` | **`977.9 ms`** | `19/19` (`max=3,881 ms`) |
-| Telegram `sendMessage` | `901.0 ms` | **`468.1 ms`** | `33/33` (`max=1,205 ms`) |
-| Telegram `answerCallbackQuery` (parallel, `3 s` cap) | `~900 ms` serial* | **`365.0 ms`** | `15/15` (`errs=[]`) |
-| Neon PostgreSQL inbox (`db_in` + `db_out`) | `20.7 ms` | **`12.4 ms`** | `34/34` (`max=20.9 ms`) |
-| Swiggy `get_cart` | `704.7 ms` | **`327.6 ms`** | `16/16` (`max=610.8 ms`) |
-| Swiggy `get_addresses` | `323.4 ms` | **`264.0 ms`** | `3/3` (`min=128.1 ms`) |
-| Swiggy `get_orders` | `487.2 ms` | **`367.6 ms`** | `1/1` |
-| Swiggy `clear_cart` | `406.4 ms` | **`257.0 ms`** | `2/2` (`min=153.3 ms`) |
-| Swiggy `update_cart` | `469.6 ms` | `696.0 ms` | `2/2` (small sample) |
-| Swiggy `search_products` | `1,071.4 ms` | **`856.2 ms`** | `3/3` (`min=770.9 ms`) |
-| Swiggy cold handshake (`initialize` / `tools/list`) | `586.6 / 669.3 ms` | **`231.6 / 329.2 ms`** | `2/2` each |
-| Groq `openai/gpt-oss-120b` (live on Render) | `546.0 ms` | **`408.5 ms`** | `10/10` (`max=587.1 ms`) |
+| **End-to-end webhook (button taps)** | `2,444.8 ms` | **`809.7 ms`** | `2/2` (`max=979.3 ms`; `1.0 s`: `894.9 ms`, `n=15`) |
+| **End-to-end webhook (messages)** | `2,316.3 ms` | **`584.5 ms`** | `24/24` (`max=1,916.4 ms` cold; `1.0 s`: `977.9 ms`, `n=19`) |
+| Telegram `sendMessage` | `901.0 ms` | **`378.6 ms`** | `26/26` (`max=703.0 ms`) |
+| Telegram `answerCallbackQuery` (parallel, `3 s` cap) | `~900 ms` serial* | **`328.8 ms`** | `2/2` (`ack_ok=True`; `1.0 s`: `365.0 ms`, `n=15`) |
+| Neon PostgreSQL inbox (`db_in` + `db_out`) | `20.7 ms` | **`11.4 ms`** | `26/26` (`max=20.0 ms`) |
+| Swiggy `get_cart` | `704.7 ms` | **`258.3 ms`** | `13/13` (`max=378.5 ms`) |
+| Swiggy `get_addresses` | `323.4 ms` | **`121.1 ms`** | `5/5` (`min=107.2 ms`) |
+| Swiggy `get_orders` | `487.2 ms` | **`259.2 ms`** | `5/5` (`min=126.8 ms`) |
+| Swiggy `clear_cart` *(1.0 s run)* | `406.4 ms` | **`257.0 ms`** | `2/2` (`min=153.3 ms`) |
+| Swiggy `update_cart` *(1.0 s run)* | `469.6 ms` | `696.0 ms` | `2/2` (small sample) |
+| Swiggy `search_products` *(1.0 s run)* | `1,071.4 ms` | **`856.2 ms`** | `3/3` (`min=770.9 ms`) |
+| Swiggy cold handshake (`initialize` / `tools/list`) | `586.6 / 669.3 ms` | **`328.0 / 285.7 ms`** | `1/1` each |
+| Groq `openai/gpt-oss-120b` (live on Render, *1.0 s run*) | `546.0 ms` | **`408.5 ms`** | `10/10` (`max=587.1 ms`) |
 
-*\*Baseline had 1 `13.3 s` callback-ack wait; `0` errors in both runs.*
+*\*Baseline had 1 `13.3 s` callback-ack wait; `0` errors in all runs.*
 
-| Live check (`2026-12-31`) | Result | Notes |
+| Live check (`2026-12-31` – `2027-01-01`) | Result | Notes |
 | --- | --- | --- |
-| Groq holdout eval (`scripts/eval_groq.py`, baseline + pure `144`-case suite) | `36/36 (100.0%)` baseline | `write_leaks=0`, `privacy_ok=True`; `n=32` Groq `p50=539.6 ms` (`p95=831.3 ms`). Suite upgraded to `144` non-shortcut cases (`shortcut=0`, stop-on-`429`, `--dry-run` verified); full live run awaits daily quota reset (`12/100` left) |
+| Groq pure holdout eval (`scripts/eval_groq.py`, `144` non-shortcut cases) | **`92/95 (96.8%)`** (`0..94`) | `intent_fails=2`, `field_fails=1`, `write_leaks=0`, `provider_errors=0`, `0` `429`s; `p50=475.3 ms` (`p95=784.1 ms`). Batch 3 (`95..143`, incl. `20` OOD) awaits next daily quota reset |
 | Website (`https://grocerr.vercel.app`, 5 hits each) | `HTTP 200` / `307` | `/` warm `p50=344.9 ms`, `/?state=` redirect `184.0 ms`, CSS/JS `167.3–239.6 ms`; browser layout verified |
 | Swiggy public OAuth metadata (5 hits) | `HTTP 200` | Warm `p50=307.6 ms` (token exchange `497.9 ms` on `2026-12-30`) |
 | Local test suite (`pytest` and `ruff`) | `457 verified` | Disposable local PostgreSQL (`456 passed` + `13 passed` after fixing HTML-escape assertion in `test_ux_and_buttons.py`); `ruff`: `All checks passed!` (`7a38be1`) |

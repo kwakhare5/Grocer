@@ -1,7 +1,8 @@
 # Handoff — Grocer (`0.5 s` Pacing Live + Pure Eval `0..94` Done; Batch 3 Next After Quota Reset)
 
 ## Current state (2027-01-01)
-- **Git:** `main` and `origin/main` synced at `76fc86a` (before updating `STATUS.md`, `docs/test-log.md`, and this handoff).
+- **Git:** `main` and `origin/main` synced at `765e2b6` (before this `README.md` + handoff update).
+- **Render idle check (`2027-01-01` `06:40:00Z–06:43:07Z`):** `0` new events after free-tier spin-down at `06:39:55Z`. Live ordering skipped (`LIVE_CHECKOUT_ENABLED` stays `false`).
 - **Hosted backend (Render):** `grocer-backend` (`srv-dagm3fijnfac73e5iod0`, free plan, `--no-access-log`, `GROCER_SINGLE_PROCESS=1`, `WEB_CONCURRENCY=1`, **`SWIGGY_MIN_CALL_INTERVAL_SECONDS=0.5`**, `LIVE_CHECKOUT_ENABLED` key present — value not returned by keys-only listing, last recorded `false`).
   - **Live on `76fc86a`** (`dep-dcrkcb3l550s73b0vnsg`, `live` `06:22:36Z` → `06:23:35Z`, triggered by env update).
   - **`0.5 s` pacing live run (`79` timing events, `26/26` webhooks `ok=True`, `25/25` Swiggy `ok=True`, `28/28` Telegram `ok=True`, `0` errors, `0` `429`s):** msg `p50=584.5 ms` (`n=24`), tap `p50=809.7 ms` (`n=2`, `ack p50=329.2 ms`), `sendMessage p50=378.6 ms` (`n=26`), Neon `db_in+db_out p50=11.4 ms` (`n=26`), `get_cart p50=258.3 ms` (`n=13`), `get_addresses p50=121.1 ms` (`n=5`), `get_orders p50=259.2 ms` (`n=5`), handshake `328.0 / 285.7 ms`.

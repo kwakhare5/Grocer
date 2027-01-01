@@ -1,8 +1,8 @@
 # Handoff — Grocer (`0.5 s` Pacing Live + Pure Eval `0..94` Done; Batch 3 Next After Quota Reset)
 
 ## Current state (2027-01-01)
-- **Git:** `main` and `origin/main` synced at `765e2b6` (before this `README.md` + handoff update).
-- **Render idle check (`2027-01-01` `06:40:00Z–06:43:07Z`):** `0` new events after free-tier spin-down at `06:39:55Z`. Live ordering skipped (`LIVE_CHECKOUT_ENABLED` stays `false`).
+- **Git:** `main` ahead of `origin/main` before pushing `3f33871` + this docs update.
+- **Follow-up `0.5 s` Render check (`06:40Z–06:46Z`, `50` timing events, `16/16` webhooks `ok=True`, `11/11` Swiggy `ok=True`, `0` Swiggy `429`s, `0` crashes):** msg `p50=642.8 ms` (`n=15`), tap `997.2 ms` (`ack=329.6 ms`), `sendMessage p50=367.0 ms` (`n=16`), Neon `p50=11.4 ms` (`n=16`), `get_cart p50=302.0 ms` (`n=7`), `get_addresses=123.5 ms`, `search_products=804.0 ms`, handshake `234.5 / 276.0 ms`; Groq `3` `ok` (`253.1–257.0 ms`) then `3` `err=429` (`66.1–79.8 ms`). Live ordering skipped (`LIVE_CHECKOUT_ENABLED` stays `false`).
 - **Hosted backend (Render):** `grocer-backend` (`srv-dagm3fijnfac73e5iod0`, free plan, `--no-access-log`, `GROCER_SINGLE_PROCESS=1`, `WEB_CONCURRENCY=1`, **`SWIGGY_MIN_CALL_INTERVAL_SECONDS=0.5`**, `LIVE_CHECKOUT_ENABLED` key present — value not returned by keys-only listing, last recorded `false`).
   - **Live on `76fc86a`** (`dep-dcrkcb3l550s73b0vnsg`, `live` `06:22:36Z` → `06:23:35Z`, triggered by env update).
   - **`0.5 s` pacing live run (`79` timing events, `26/26` webhooks `ok=True`, `25/25` Swiggy `ok=True`, `28/28` Telegram `ok=True`, `0` errors, `0` `429`s):** msg `p50=584.5 ms` (`n=24`), tap `p50=809.7 ms` (`n=2`, `ack p50=329.2 ms`), `sendMessage p50=378.6 ms` (`n=26`), Neon `db_in+db_out p50=11.4 ms` (`n=26`), `get_cart p50=258.3 ms` (`n=13`), `get_addresses p50=121.1 ms` (`n=5`), `get_orders p50=259.2 ms` (`n=5`), handshake `328.0 / 285.7 ms`.
@@ -14,7 +14,7 @@
   - Batch 2 (`50..94`, `.scratch/cleanup-and-eval-hygiene/eval-50-94.json`): **`44/45` (`97.8%`)**, `intent_fails=1`, `field_fails=0`, `write_leaks=0`, `provider_errors=0`, `p50=370.3 ms`, `p95=724.6 ms`, `max=784.1 ms`.
     - Miss: `090` (`"go ahead and review my cart to order"` → `cart_lookup`, expected `checkout_request`).
   - Combined `0..94`: **`92/95` (`96.8%`)**, `intent_fails=2`, `field_fails=1`, `write_leaks=0`, `provider_errors=0`, `min=225.6 p50=475.3 p95=784.1 max=2701.7 ms`.
-- **Groq quota (`2027-01-01` ~12:08 IST):** `95` of `98` daily requests spent on Batches 1–2 (~`3` left until next reset).
+- **Groq quota (`2027-01-01` ~12:17 IST):** **exhausted (`0/100`)** — `95` used in Batches 1–2, `3` live `@Grocerr_bot` calls succeeded, then `3` got `err=429` cleanly at `06:46Z`. Wait for next daily reset.
 
 ## Remaining items for the next chat
 

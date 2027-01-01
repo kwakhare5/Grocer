@@ -73,7 +73,7 @@ All live rows below were measured directly from non-PII Render timing logs (`LIV
 | Swiggy `get_orders` | `487.2 ms` | **`259.2 ms`** | `5/5` (`min=126.8 ms`) |
 | Swiggy `clear_cart` *(1.0 s run)* | `406.4 ms` | **`257.0 ms`** | `2/2` (`min=153.3 ms`) |
 | Swiggy `update_cart` *(1.0 s run)* | `469.6 ms` | `696.0 ms` | `2/2` (small sample) |
-| Swiggy `search_products` *(1.0 s run)* | `1,071.4 ms` | **`856.2 ms`** | `3/3` (`min=770.9 ms`) |
+| Swiggy `search_products` *(0.5 s follow-up / 1.0 s)* | `1,071.4 ms` | **`804.0 / 856.2 ms`** | `1/1` (`0.5 s`), `3/3` (`1.0 s`) |
 | Swiggy cold handshake (`initialize` / `tools/list`) | `586.6 / 669.3 ms` | **`328.0 / 285.7 ms`** | `1/1` each |
 | Groq `openai/gpt-oss-120b` (live on Render, *1.0 s run*) | `546.0 ms` | **`408.5 ms`** | `10/10` (`max=587.1 ms`) |
 

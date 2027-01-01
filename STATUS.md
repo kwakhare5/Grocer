@@ -54,6 +54,11 @@ Current verified state for the single-user pilot (`LIVE_CHECKOUT_ENABLED=false`)
   - `Swiggy get_addresses`: `n=5 min=107.2 p50=121.1 max=276.0 ms` (baseline `323.4 ms`)
   - `Swiggy get_orders`: `n=5 min=126.8 p50=259.2 max=310.0 ms` (baseline `487.2 ms`)
   - `Swiggy cold handshake (initialize / tools/list)`: `328.0 / 285.7 ms` (baseline `586.6 / 669.3 ms`)
+- **Follow-up `0.5 s` Render check (`06:40Z–06:46Z`, `50` timing events, `16/16` webhooks `ok=True`, `11/11` Swiggy `ok=True`, `0` Swiggy `429`s, `0` crashes):**
+  - `Webhook message`: `n=15 min=374.7 p50=642.8 max=1962.3 ms`; `Webhook callback`: `n=1 ms=997.2` (`ack_ms=329.6 ms`, `ack_ok=True`)
+  - `Telegram sendMessage`: `n=16 min=352.9 p50=367.0 max=677.7 ms`; `Neon DB (db_in+db_out)`: `n=16 p50=11.4 ms`
+  - `Swiggy`: `get_cart n=7 p50=302.0 ms`, `get_addresses=123.5 ms`, `search_products=804.0 ms`, handshake `234.5 / 276.0 ms` (`0` `429`s; no `clear_cart` or `update_cart` in this window)
+  - `Groq (Render live)`: `3` `ok=True` (`253.1–257.0 ms`), then `3` `err=429` (`66.1–79.8 ms`) — daily `100`-request quota exhausted cleanly
 - **Prior `1.0 s` pacing live run (`d1c4acd` + `7a38be1`, `123` events, `34/34` webhooks `ok=True`, `0` errors, `0` `429`s, `ack_errs=[]`):**
   - `Webhook message`: `n=19 p50=977.9 p95=2724.6 max=3881.2 ms`; `Webhook callback`: `n=15 p50=894.9 p95=2865.1 max=3089.4 ms` (`ack p50=365.0 ms`)
   - `Telegram sendMessage`: `n=33 p50=468.1 ms`; `Neon DB`: `n=34 p50=12.4 ms`
@@ -63,7 +68,7 @@ Current verified state for the single-user pilot (`LIVE_CHECKOUT_ENABLED=false`)
 
 ## Open Items
 
-- **Needs next Groq daily quota reset** (`95` of `98` available requests used by Batches 1–2; ~`3` left before reset):
+- **Needs next Groq daily quota reset** (`100/100` spent — `95` in Batches 1–2, `3` live bot calls, then `3` `err=429` at `06:46Z`):
   - Run Batch 3 (`offset 95, limit 49`, `>= 12 s` paced): `python -u scripts/eval_groq.py --offset 95 --limit 49 --pacing 12 --save-json .scratch/cleanup-and-eval-hygiene/eval-95-143.json` (covers the remaining `49` cases including the `20` OOD cases `124..143`).
   - Optional: fix the `3` misses seen so far (`"onoin"`, `"ek dahi cart me daal do"`, `"go ahead and review my cart to order"`) and/or remove the remaining `20` older pre-existing holdout phrases inside `_SYSTEM_PROMPT` once quota can verify `>= 95%` accuracy.
   - Collect more live Groq samples (`groq=10` currently) and `search_products` (`3` currently) for Ticket `09`.

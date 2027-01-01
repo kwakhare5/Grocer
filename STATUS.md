@@ -29,41 +29,48 @@ Current verified state for the single-user pilot (`LIVE_CHECKOUT_ENABLED=false`)
 
 ---
 
-## Newest — Post-Optimization, Cleanup & Live Run (`2026-12-31`, commit `7a38be1`)
+## Newest — Post-Optimization, Cleanup, `0.5 s` Pacing & Partial Pure Eval (`2027-01-01`, commit `76fc86a`)
 
 - **What changed:** Keep-alive HTTPS pools (`app/http_pool.py`), parallel `3 s` `answerCallbackQuery`, single atomic `'sending'` inbox write + background retention purge, reduced redundant DB reads, narrower Swiggy lock + parallel read-only calls, strict `status`/cart-matching/pack-size ranking, `/` commands & safe shortcuts, deleted broken `scripts/bench_local.py` / `eval-batch1.json` / `.worktrees/` / `10` old branches, pure `144`-case non-shortcut Groq holdout with stop-on-`429`, generalized Batch-1 prompt examples, and pruned brittle internal-detail tests. Zero new dependencies (`4` total in `requirements.txt`), zero DB schema changes.
-- **Local verification** (disposable `postgres:16-alpine`, `127.0.0.1:54416`, `grocer_test`; container removed after deploy):
+- **Local verification** (unchanged code since `7a38be1`; disposable `postgres:16-alpine`, `127.0.0.1:54416`, `grocer_test`; container removed after deploy):
   - `python -m ruff check app tests scripts` -> `All checks passed!`
   - `python -u scripts/eval_groq.py --dry-run` -> `privacy_check: PASS (corpus_pii=0)`, `duplicate_check: PASS (duplicates=0)`, `DRY_RUN: corpus_total=144 offset=0 limit=None slice_total=144 shortcut=0 groq_pending=144 shortcut_matched=0/0`
   - `python -m pytest -q` -> `456 passed, 1 failed in 29.33s` (fixed HTML-escaped `&lt;item&gt;` assertion in `tests/test_ux_and_buttons.py` -> `13 passed in 0.80s`; all `457` tests verified)
-- **Hosted deploy (`grocer-backend`, `srv-dagm3fijnfac73e5iod0`, manual trigger — auto-deploy did not run):**
-  - `dep-dcr31e6q1p3s73brmia0` (`7a38be1`): `live` in `48.8 s` (`10:38:48Z` -> `10:39:37Z`, `--no-access-log`, `Application startup complete`, zero errors).
-  - Read-only Render env keys: `SWIGGY_MIN_CALL_INTERVAL_SECONDS` unset (default `1.0 s`); `LIVE_CHECKOUT_ENABLED` key present (value not returned by keys-only listing; last recorded `false`).
-- **Combined live `@Grocerr_bot` timing results (`d1c4acd` + `7a38be1`, `123` events, `34/34` webhooks `ok=True`, `0` errors, `0` `429`s, `ack_errs=[]`):**
-  - `Webhook message`: `n=19 p50=977.9 p95=2724.6 max=3881.2 ms` (baseline `2316.3 ms`)
-  - `Webhook callback`: `n=15 p50=894.9 p95=2865.1 max=3089.4 ms` (baseline `2444.8 ms`; `webhook_ack_ms n=14 p50=368.9 ms`)
-  - `Telegram sendMessage`: `n=33 p50=468.1 p95=749.2 max=1205.0 ms` (baseline `901.0 ms`); `answerCallbackQuery`: `n=15 p50=365.0 max=482.8 ms`
-  - `Neon DB inbox (db_in+db_out)`: `n=34 p50=12.4 p95=19.6 max=20.9 ms` (baseline `20.7 ms`)
-  - `Swiggy get_cart`: `n=16 p50=327.6 p95=578.3 max=610.8 ms` (baseline `704.7 ms`)
-  - `Swiggy get_addresses`: `n=3 p50=264.0 max=285.2 ms` (baseline `323.4 ms`)
-  - `Swiggy get_orders`: `n=1 ms=367.6` (baseline `487.2 ms`)
-  - `Swiggy search_products`: `n=3 p50=856.2 max=1058.3 ms` (baseline `1071.4 ms`)
-  - `Swiggy clear_cart`: `n=2 p50=257.0 max=360.7 ms` (baseline `406.4 ms`)
-  - `Swiggy update_cart`: `n=2 p50=696.0 max=699.7 ms` (baseline `469.6 ms`, small sample — inside baseline `348–1158 ms` range)
-  - `Swiggy cold handshake (initialize / tools/list)`: `n=2` each, `p50=231.6 / 329.2 ms` (baseline `586.6 / 669.3 ms`)
-  - `Groq (Render live)`: `n=10 p50=408.5 p95=587.1 max=587.1 ms` (baseline `546.0 ms`)
+- **Live pure Groq holdout eval (`2027-01-01`, `12 s` paced, `0..94` of `144`, `0` shortcuts, `0` `429`s):**
+  - Batch 1 (`offset 0, limit 50`, `.scratch/cleanup-and-eval-hygiene/eval-0-49.json`): `matched=48/50 (96.0%) intent_fails=1 field_fails=1 write_leaks=0 provider_errors=0 privacy_ok=True`; `min_ms=251.2 p50_ms=539.5 p95_ms=1139.8 max_ms=2701.7`
+    - Misses: `011` (`"onoin"` -> `not_yet_supported`, expected `search`); `033` (`"ek dahi cart me daal do"` -> `cart_add` `query='curd'` `qty=None`, expected `qty=1`)
+  - Batch 2 (`offset 50, limit 45`, `.scratch/cleanup-and-eval-hygiene/eval-50-94.json`): `matched=44/45 (97.8%) intent_fails=1 field_fails=0 write_leaks=0 provider_errors=0 privacy_ok=True`; `min_ms=225.6 p50_ms=370.3 p95_ms=724.6 max_ms=784.1`
+    - Miss: `090` (`"go ahead and review my cart to order"` -> `cart_lookup`, expected `checkout_request`)
+  - Combined `0..94`: **`matched=92/95 (96.8%)`, `intent_fails=2`, `field_fails=1`, `write_leaks=0`, `provider_errors=0`**, `min=225.6 p50=475.3 p95=784.1 max=2701.7 ms`
+- **Hosted deploy (`grocer-backend`, `srv-dagm3fijnfac73e5iod0`):**
+  - `dep-dcrkcb3l550s73b0vnsg` (`76fc86a`): `live` (`06:22:36Z` -> `06:23:35Z`, `--no-access-log`, `Application startup complete`, zero errors).
+  - Render env vars updated (merge, keys-only verified): `SWIGGY_MIN_CALL_INTERVAL_SECONDS=0.5` added and live; `LIVE_CHECKOUT_ENABLED` key present (value not returned by keys-only listing; last recorded `false`).
+- **Live `@Grocerr_bot` timing run at `SWIGGY_MIN_CALL_INTERVAL_SECONDS=0.5` (`76fc86a`, `79` timing events, `26/26` webhooks `ok=True`, `25/25` Swiggy `ok=True`, `28/28` Telegram `ok=True`, `0` `429`s, `0` errors):**
+  - `Webhook message`: `n=24 min=376.1 p50=584.5 max=1916.4 ms` (cold first `1916.4 ms`; baseline `2316.3 ms`)
+  - `Webhook callback`: `n=2 min=640.1 p50=809.7 max=979.3 ms` (`ack_ms p50=329.2 ms`, both `ack_ok=True`; baseline `2444.8 ms`)
+  - `Telegram sendMessage`: `n=26 min=356.6 p50=378.6 max=703.0 ms` (baseline `901.0 ms`); `answerCallbackQuery`: `n=2 p50=328.8 ms`
+  - `Neon DB inbox (db_in+db_out)`: `n=26 min=10.6 p50=11.4 max=20.0 ms` (baseline `20.7 ms`)
+  - `Swiggy get_cart`: `n=13 min=138.3 p50=258.3 max=378.5 ms` (baseline `704.7 ms`)
+  - `Swiggy get_addresses`: `n=5 min=107.2 p50=121.1 max=276.0 ms` (baseline `323.4 ms`)
+  - `Swiggy get_orders`: `n=5 min=126.8 p50=259.2 max=310.0 ms` (baseline `487.2 ms`)
+  - `Swiggy cold handshake (initialize / tools/list)`: `328.0 / 285.7 ms` (baseline `586.6 / 669.3 ms`)
+- **Prior `1.0 s` pacing live run (`d1c4acd` + `7a38be1`, `123` events, `34/34` webhooks `ok=True`, `0` errors, `0` `429`s, `ack_errs=[]`):**
+  - `Webhook message`: `n=19 p50=977.9 p95=2724.6 max=3881.2 ms`; `Webhook callback`: `n=15 p50=894.9 p95=2865.1 max=3089.4 ms` (`ack p50=365.0 ms`)
+  - `Telegram sendMessage`: `n=33 p50=468.1 ms`; `Neon DB`: `n=34 p50=12.4 ms`
+  - `Swiggy search_products`: `n=3 p50=856.2 max=1058.3 ms`; `clear_cart`: `n=2 p50=257.0 max=360.7 ms`; `update_cart`: `n=2 p50=696.0 max=699.7 ms`; `Groq (Render live)`: `n=10 p50=408.5 p95=587.1 max=587.1 ms`
 
 ---
 
 ## Open Items
 
-- **Needs Groq daily quota reset** (`12/100` left at ~12:47 IST, reset `21h7m12s`; `8` live calls ran at `10:44Z–10:46Z`, exact remaining not re-probed):
-  - Run the pure `144`-case live Groq eval (`>= 12 s` paced, auto-stops on `429`) in batches (`0..49`, `50..99`, `100..143`).
-  - Optional: remove the remaining `20` older pre-existing holdout phrases inside `_SYSTEM_PROMPT` once a live eval can verify `>= 95%` accuracy.
+- **Needs next Groq daily quota reset** (`95` of `98` available requests used by Batches 1–2; ~`3` left before reset):
+  - Run Batch 3 (`offset 95, limit 49`, `>= 12 s` paced): `python -u scripts/eval_groq.py --offset 95 --limit 49 --pacing 12 --save-json .scratch/cleanup-and-eval-hygiene/eval-95-143.json` (covers the remaining `49` cases including the `20` OOD cases `124..143`).
+  - Optional: fix the `3` misses seen so far (`"onoin"`, `"ek dahi cart me daal do"`, `"go ahead and review my cart to order"`) and/or remove the remaining `20` older pre-existing holdout phrases inside `_SYSTEM_PROMPT` once quota can verify `>= 95%` accuracy.
   - Collect more live Groq samples (`groq=10` currently) and `search_products` (`3` currently) for Ticket `09`.
 - **Does not need Groq reset:**
-  - More per-tool Swiggy timing samples (`get_orders=1`, `clear_cart=2`, `update_cart=2`, `get_addresses=3`, `search_products=3`, `get_cart=16`; webhooks/Neon/`sendMessage` already at `n=33–34`).
-  - Optional Swiggy pacing check: `0` `429`s across `31` calls at `1.0 s`; test `SWIGGY_MIN_CALL_INTERVAL_SECONDS=0.5` only if approved.
+  - More per-tool Swiggy timing samples (`clear_cart=2`, `update_cart=2`, `search_products=3`, `get_orders=6`, `get_addresses=8`, `get_cart=29` combined across `1.0 s` + `0.5 s` runs).
+  - Revert `SWIGGY_MIN_CALL_INTERVAL_SECONDS` from `0.5` back to `1.0` immediately if any `429` ever appears.
   - Observe real Swiggy `get_orders` and `get_delivery_status` reply shapes once a real order exists (`0` orders returned in earlier probes).
   - Keep `LIVE_CHECKOUT_ENABLED` off until separately approved for the first real order.
+  - Historical proof gap: Phase 4 cart writes and Phase 7 dry-run checkout were confirmed verbally without verbatim Telegram replies saved in git history.
   - Render auto-deploy did not run — deploy backend commits manually.

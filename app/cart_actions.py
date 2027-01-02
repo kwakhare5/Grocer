@@ -53,6 +53,100 @@ def _short_numbered_btn(idx, name, price=None, *, max_len=24):
     return f'{idx}. {clean[:avail].rstrip()}{suffix}'
 
 
+def check_and_merge_adds(existing, ready_by_spin):
+    existing_qty_by_spin = {}
+    existing_max_by_spin = {}
+    for item in existing:
+        sid = item['spinId']
+        existing_qty_by_spin[sid] = existing_qty_by_spin.get(sid, 0) + item['quantity']
+        item_max = item.get('maxQuantity')
+        if item_max is not None:
+            prev_max = existing_max_by_spin.get(sid)
+            existing_max_by_spin[sid] = item_max if prev_max is None else min(prev_max, item_max)
+
+    checked = {}
+    cap_skipped = []
+    for spin_id, (cand, add_qty) in ready_by_spin.items():
+        existing_qty = existing_qty_by_spin.get(spin_id, 0)
+        if add_qty > MAX_QUANTITY or existing_qty + add_qty > MAX_QUANTITY:
+            cap_skipped.append(
+                f'- Cannot add {add_qty} of {cand.name} ({cand.pack}) — '
+                f'total would exceed the {MAX_QUANTITY} limit. Please reduce the quantity.'
+            )
+            continue
+        max_q = cand.max_quantity or existing_max_by_spin.get(spin_id)
+        if max_q is not None and existing_qty + add_qty > max_q:
+            cap_skipped.append(
+                f'- Cannot add {add_qty} of {cand.name} ({cand.pack}) — Swiggy allows at most {max_q}.'
+            )
+            continue
+        checked[spin_id] = (cand, add_qty)
+
+    payload_items, added_lines, limit_skipped, has_changes = merge_cart_add_items(existing, checked)
+    return existing_qty_by_spin, checked, payload_items, added_lines, cap_skipped + limit_skipped, has_changes
+
+
+def needs_large_qty_confirm(existing_qty_by_spin, checked_by_spin):
+    total_add_qty = sum(add_qty for _cand, add_qty in checked_by_spin.values())
+    if total_add_qty >= CONFIRM_LARGE_QTY:
+        return True
+    return any(
+        existing_qty_by_spin.get(spin_id, 0) + add_qty >= CONFIRM_LARGE_QTY
+        for spin_id, (_cand, add_qty) in checked_by_spin.items()
+    )
+
+
+def expected_cart_changes(existing, *, add_checked=None, remove_by_spin=None):
+    expected = {}
+    labels = {}
+    for item in existing:
+        sid = item['spinId']
+        expected[sid] = expected.get(sid, 0) + item['quantity']
+        labels.setdefault(sid, _item_label(item))
+    if add_checked:
+        for sid, (cand, add_qty) in add_checked.items():
+            expected[sid] = expected.get(sid, 0) + add_qty
+            labels.setdefault(sid, f'{cand.name} ({cand.pack})')
+    if remove_by_spin:
+        for sid, req_qty in remove_by_spin.items():
+            cur = expected.get(sid, 0)
+            if req_qty is None or req_qty >= cur:
+                expected[sid] = 0
+            else:
+                expected[sid] = cur - req_qty
+    return [(sid, labels[sid], qty) for sid, qty in expected.items()]
+
+
+def verify_cart_changes(after_env, expected_changes):
+    try:
+        items = cart_write_items(after_env)
+    except SwiggyToolError:
+        return [
+            f'- Unconfirmed change for {label}: could not verify quantity in cart.'
+            for _sid, label, _qty in expected_changes
+        ]
+    actual = {}
+    for item in items:
+        sid = item['spinId']
+        actual[sid] = actual.get(sid, 0) + item['quantity']
+    mismatches = []
+    for sid, label, expected_qty in expected_changes:
+        seen_qty = actual.get(sid, 0)
+        if seen_qty != expected_qty:
+            mismatches.append(
+                f'- Unconfirmed change for {label}: expected {expected_qty} in cart, saw {seen_qty}.'
+            )
+    return mismatches
+
+
+def format_unconfirmed_change(mismatches, cart_text, *, extra_lines=None):
+    lines = ['Unconfirmed change — please check your cart before trying again.']
+    lines.extend(mismatches)
+    if extra_lines:
+        lines.extend(extra_lines)
+    return '\n'.join(lines) + '\n\n' + cart_text
+
+
 def _session_error(exc, unchanged):
     if isinstance(exc, ChoiceExpired):
         return f'Connection changed. {unchanged} — please try again.'
@@ -80,7 +174,10 @@ class CartActionsMixin:
                 key = 'ca_' + secrets.token_urlsafe(16)
                 entries[key] = make_choice(expiry, address_id, snapshot)
                 buttons.append([{'text': label[:60], 'callback_data': key}])
-            self._store_cart_choices(entries)
+            try:
+                self._store_cart_choices(entries)
+            except (OSError, RuntimeError):
+                return 'Could not prepare address options right now. Nothing was added.', None
             return 'Choose a delivery address:', {'inline_keyboard': buttons}
         except (ChoiceExpired, ReconnectRequired, SwiggyRateLimitError) as exc:
             return _session_error(exc, 'Nothing was added'), None
@@ -157,20 +254,59 @@ class CartActionsMixin:
                 continue
             ambiguous.append((query, qty, candidates))
 
-        payload_items, added_lines, limit_skipped, has_changes = merge_cart_add_items(existing, ready_by_spin)
+        existing_qty_by_spin, checked, payload_items, added_lines, limit_skipped, has_changes = check_and_merge_adds(
+            existing, ready_by_spin,
+        )
         skipped_lines.extend(limit_skipped)
         summary_lines = added_lines + skipped_lines
         for query, _qty, _candidates in ambiguous:
             summary_lines.append(f'- Please pick which "{query}" to add below.')
 
+        if has_changes and needs_large_qty_confirm(existing_qty_by_spin, checked):
+            key = 'ca_' + secrets.token_urlsafe(16)
+            cancel_key = 'cx_' + secrets.token_urlsafe(16)
+            expiry = time.monotonic() + 600
+            checked_items = tuple((cand, qty) for cand, qty in checked.values())
+            try:
+                self._store_cart_choices({
+                    key: ('add_many_confirmed', expiry, checked_items, address_id, snapshot),
+                    cancel_key: ('cancel', expiry, 'Cancelled. Nothing was added.'),
+                })
+            except (OSError, RuntimeError):
+                return 'Could not prepare confirmation right now. Nothing was added.', None
+            total_qty = sum(qty for _cand, qty in checked_items)
+            prompt_lines = [f'Add {total_qty} items to your cart?']
+            for cand, qty in checked_items:
+                prev_qty = existing_qty_by_spin.get(cand.spin_id, 0)
+                note = f' (total {prev_qty + qty} in cart)' if prev_qty else ''
+                prompt_lines.append(f'- {cand.name} ({cand.pack}) × {qty}{note}')
+            if skipped_lines:
+                prompt_lines.extend(skipped_lines)
+            if ambiguous:
+                prompt_lines.append('Send any ambiguous items separately after confirming.')
+            return (
+                '\n'.join(prompt_lines),
+                {'inline_keyboard': [[
+                    {'text': f'Add {total_qty}', 'callback_data': key},
+                    {'text': 'Cancel', 'callback_data': cancel_key},
+                ]]},
+            )
+
         if has_changes:
             args = {'items': payload_items}
             if isinstance(address_id, str) and address_id:
                 args['selectedAddressId'] = address_id
+            expected_changes = expected_cart_changes(existing, add_checked=checked)
             succeeded = [False]
+            mismatches_holder = [[]]
+            after_holder = [None]
 
             def format_multi(cart_text):
                 succeeded[0] = True
+                mismatches = verify_cart_changes(after_holder[0], expected_changes)
+                mismatches_holder[0] = mismatches
+                if mismatches:
+                    return format_unconfirmed_change(mismatches, cart_text, extra_lines=skipped_lines)
                 return '\n'.join(summary_lines) + '\n\n' + cart_text
 
             reply_text = self._dispatch_and_reread(
@@ -181,8 +317,9 @@ class CartActionsMixin:
                 uncertain=_UNCERTAIN_UPDATE,
                 reread_failed=_REREAD_UPDATE,
                 format_cart_reply=format_multi,
+                capture_env=lambda env: after_holder.__setitem__(0, env),
             )
-            if not succeeded[0]:
+            if not succeeded[0] or mismatches_holder[0]:
                 return reply_text, None
         else:
             cart_text = format_cart(cart_env)
@@ -191,21 +328,67 @@ class CartActionsMixin:
         if ambiguous:
             ambiguous_lines = []
             buttons = []
+            stored_groups = []
             expiry = time.monotonic() + 600
             try:
                 for query, qty, candidates in ambiguous:
+                    ambiguous_lines.append(f'Options for "{query}":')
                     entries = {}
                     for idx, candidate in enumerate(candidates, start=1):
                         ambiguous_lines.append(f'{idx}. {candidate.name} ({candidate.pack}) — ₹{candidate.price:g}')
                         key = 'ca_' + secrets.token_urlsafe(16)
                         entries[key] = ('add_item', expiry, candidate, qty, address_id, snapshot)
                         buttons.append([{'text': _short_numbered_btn(idx, candidate.name, candidate.price), 'callback_data': key}])
-                    self._store_cart_choices(entries)
+                    stored_groups.append(self._store_cart_choices(entries))
             except (OSError, RuntimeError):
+                self._drop_cart_groups(stored_groups)
                 return reply_text + '\n\nCould not prepare selection buttons right now.', None
             return reply_text + '\n\n' + '\n'.join(ambiguous_lines), {'inline_keyboard': buttons}
 
         return reply_text, None
+
+    def _apply_add_many_confirmed(self, ready_items, address_id, snapshot):
+        _, _, existing, err = self._read_cart_items(unchanged='Nothing was added', snapshot=snapshot)
+        if err is not None:
+            return err, None
+        ready_by_spin = {}
+        for cand, qty in ready_items:
+            if not _valid_qty(qty):
+                return _QTY_ERROR, None
+            if cand.spin_id in ready_by_spin:
+                prev_cand, prev_qty = ready_by_spin[cand.spin_id]
+                ready_by_spin[cand.spin_id] = (prev_cand, prev_qty + qty)
+            else:
+                ready_by_spin[cand.spin_id] = (cand, qty)
+        _, checked, payload_items, added_lines, skipped_lines, has_changes = check_and_merge_adds(
+            existing, ready_by_spin,
+        )
+        if not has_changes:
+            return ('\n'.join(skipped_lines) if skipped_lines else 'Nothing was added to your cart.'), None
+        args = {'items': payload_items}
+        if isinstance(address_id, str) and address_id:
+            args['selectedAddressId'] = address_id
+        summary_lines = added_lines + skipped_lines
+        expected_changes = expected_cart_changes(existing, add_checked=checked)
+        after_holder = [None]
+
+        def format_multi(cart_text):
+            mismatches = verify_cart_changes(after_holder[0], expected_changes)
+            if mismatches:
+                return format_unconfirmed_change(mismatches, cart_text, extra_lines=skipped_lines)
+            return '\n'.join(summary_lines) + '\n\n' + cart_text
+
+        text = self._dispatch_and_reread(
+            'update_cart',
+            args,
+            snapshot,
+            unchanged='Nothing was added',
+            uncertain=_UNCERTAIN_UPDATE,
+            reread_failed=_REREAD_UPDATE,
+            format_cart_reply=format_multi,
+            capture_env=lambda env: after_holder.__setitem__(0, env),
+        )
+        return text, None
 
     def _resolve_and_add(self, query, qty, address_id, snapshot):
         try:
@@ -242,32 +425,40 @@ class CartActionsMixin:
             return err, None
 
         payload_items = []
-        found = False
-        stacked_qty = None
+        target_existing_qty = 0
+        target_max_q = candidate.max_quantity
+        target_sku_id = candidate.sku_id
         for item in existing:
-            item_qty = item['quantity']
             if item['spinId'] == candidate.spin_id:
-                found = True
-                new_qty = item_qty + qty
-                max_q = candidate.max_quantity or item['maxQuantity']
-                if max_q is not None and new_qty > max_q:
-                    return (
-                        f'Cannot add {qty} more — Swiggy allows at most {max_q} '
-                        f'of {candidate.name} ({candidate.pack}). Nothing was changed.'
-                    ), None
-                stacked_qty = new_qty
-                item_qty = new_qty
-            payload_items.append(cart_item_arg(item['spinId'], item_qty, item['skuId']))
-        if not found:
-            if candidate.max_quantity is not None and qty > candidate.max_quantity:
+                target_existing_qty += item['quantity']
+                if target_sku_id is None and item['skuId'] is not None:
+                    target_sku_id = item['skuId']
+                item_max = item['maxQuantity']
+                if item_max is not None:
+                    target_max_q = item_max if target_max_q is None else min(target_max_q, item_max)
+                continue
+            payload_items.append(cart_item_arg(item['spinId'], item['quantity'], item['skuId']))
+
+        stacked_qty = (target_existing_qty + qty) if target_existing_qty > 0 else None
+        final_qty = target_existing_qty + qty
+        if final_qty > MAX_QUANTITY:
+            return (
+                f'Cannot add {qty} more — total would exceed the {MAX_QUANTITY} limit '
+                f'for {candidate.name} ({candidate.pack}). Please reduce the quantity.'
+            ), None
+        if target_max_q is not None and final_qty > target_max_q:
+            if target_existing_qty > 0:
                 return (
-                    f'Cannot add {qty} — Swiggy allows at most {candidate.max_quantity} '
+                    f'Cannot add {qty} more — Swiggy allows at most {target_max_q} '
                     f'of {candidate.name} ({candidate.pack}). Nothing was changed.'
                 ), None
-            payload_items.append(cart_item_arg(candidate.spin_id, qty, candidate.sku_id))
+            return (
+                f'Cannot add {qty} — Swiggy allows at most {target_max_q} '
+                f'of {candidate.name} ({candidate.pack}). Nothing was changed.'
+            ), None
+        payload_items.append(cart_item_arg(candidate.spin_id, final_qty, target_sku_id))
 
-        final_qty = stacked_qty if stacked_qty is not None else qty
-        if not confirmed and (qty >= CONFIRM_LARGE_QTY or (stacked_qty is not None and stacked_qty > CONFIRM_LARGE_QTY)):
+        if not confirmed and final_qty >= CONFIRM_LARGE_QTY:
             key = 'ca_' + secrets.token_urlsafe(16)
             cancel_key = 'cx_' + secrets.token_urlsafe(16)
             expiry = time.monotonic() + 600
@@ -291,8 +482,18 @@ class CartActionsMixin:
         if isinstance(address_id, str) and address_id:
             args['selectedAddressId'] = address_id
 
+        expected_changes = expected_cart_changes(existing, add_checked={candidate.spin_id: (candidate, qty)})
         after_holder = [None]
+        mismatches_holder = [[]]
         note = f' (now {stacked_qty} in cart)' if stacked_qty is not None else ''
+
+        def format_add(cart_text):
+            mismatches = verify_cart_changes(after_holder[0], expected_changes)
+            mismatches_holder[0] = mismatches
+            if mismatches:
+                return format_unconfirmed_change(mismatches, cart_text)
+            return f'Added {candidate.name} ({candidate.pack}) × {qty}{note}.\n\n{cart_text}'
+
         text = self._dispatch_and_reread(
             'update_cart',
             args,
@@ -300,10 +501,10 @@ class CartActionsMixin:
             unchanged='Nothing was added',
             uncertain=_UNCERTAIN_UPDATE,
             reread_failed=_REREAD_UPDATE,
-            format_cart_reply=lambda cart_text: f'Added {candidate.name} ({candidate.pack}) × {qty}{note}.\n\n{cart_text}',
+            format_cart_reply=format_add,
             capture_env=lambda env: after_holder.__setitem__(0, env),
         )
-        if after_holder[0] is not None:
+        if after_holder[0] is not None and not mismatches_holder[0]:
             return self._attach_cart_controls(text, after_holder[0], snapshot)
         return text, None
 
@@ -390,10 +591,17 @@ class CartActionsMixin:
             summary_lines.append(f'- Please pick which "{query}" to remove below.')
 
         if remove_by_spin:
+            expected_changes = expected_cart_changes(existing, remove_by_spin=remove_by_spin)
             succeeded = [False]
+            mismatches_holder = [[]]
+            after_holder = [None]
 
             def format_multi(cart_text):
                 succeeded[0] = True
+                mismatches = verify_cart_changes(after_holder[0], expected_changes)
+                mismatches_holder[0] = mismatches
+                if mismatches:
+                    return format_unconfirmed_change(mismatches, cart_text, extra_lines=skipped_lines)
                 return '\n'.join(summary_lines) + '\n\n' + cart_text
 
             reply_text = self._dispatch_and_reread(
@@ -404,8 +612,9 @@ class CartActionsMixin:
                 uncertain=_UNCERTAIN_UPDATE,
                 reread_failed=_REREAD_UPDATE,
                 format_cart_reply=format_multi,
+                capture_env=lambda env: after_holder.__setitem__(0, env),
             )
-            if not succeeded[0]:
+            if not succeeded[0] or mismatches_holder[0]:
                 return reply_text, None
         else:
             cart_text = format_cart(cart_env)
@@ -414,17 +623,20 @@ class CartActionsMixin:
         if ambiguous:
             ambiguous_lines = []
             buttons = []
+            stored_groups = []
             expiry = time.monotonic() + 600
             try:
                 for query, qty, matches in ambiguous:
+                    ambiguous_lines.append(f'Options for "{query}":')
                     entries = {}
                     for idx, item in enumerate(matches, start=1):
                         ambiguous_lines.append(f'{idx}. {_item_label(item, with_qty=True)}')
                         key = 'cr_' + secrets.token_urlsafe(16)
                         entries[key] = ('remove_item', expiry, item['spinId'], qty, snapshot)
                         buttons.append([{'text': _short_numbered_btn(idx, item['itemName']), 'callback_data': key}])
-                    self._store_cart_choices(entries)
+                    stored_groups.append(self._store_cart_choices(entries))
             except (OSError, RuntimeError):
+                self._drop_cart_groups(stored_groups)
                 return reply_text + '\n\nCould not prepare selection buttons right now.', None
             return reply_text + '\n\n' + '\n'.join(ambiguous_lines), {'inline_keyboard': buttons}
 
@@ -455,7 +667,17 @@ class CartActionsMixin:
         if removed_label is None:
             return 'That item is no longer in your cart. Nothing was changed.', None
 
+        expected_changes = expected_cart_changes(existing, remove_by_spin={target_spin_id: qty})
         after_holder = [None]
+        mismatches_holder = [[]]
+
+        def format_remove(cart_text):
+            mismatches = verify_cart_changes(after_holder[0], expected_changes)
+            mismatches_holder[0] = mismatches
+            if mismatches:
+                return format_unconfirmed_change(mismatches, cart_text)
+            return f'Removed {removed_label} × {removed_qty}.\n\n{cart_text}'
+
         text = self._dispatch_and_reread(
             'update_cart',
             {'items': payload_items},
@@ -463,10 +685,10 @@ class CartActionsMixin:
             unchanged='Nothing was removed',
             uncertain=_UNCERTAIN_UPDATE,
             reread_failed=_REREAD_UPDATE,
-            format_cart_reply=lambda cart_text: f'Removed {removed_label} × {removed_qty}.\n\n{cart_text}',
+            format_cart_reply=format_remove,
             capture_env=lambda env: after_holder.__setitem__(0, env),
         )
-        if after_holder[0] is not None:
+        if after_holder[0] is not None and not mismatches_holder[0]:
             return self._attach_cart_controls(text, after_holder[0], snapshot)
         return text, None
 

@@ -213,3 +213,64 @@ def test_reorder_no_past_orders_and_all_unavailable(local_test_dsn, monkeypatch)
     body = post_text(client, 'reorder my last order', update_id=9202).json()
     assert 'reply_markup' not in body
     assert 'Unavailable: "missing thing"' in body['text']
+
+
+def test_reorder_clamps_qty_to_max_and_notices_user(local_test_dsn, monkeypatch):
+    _install_reorder_boundary(
+        monkeypatch,
+        groq_queue=[{'intent': 'reorder_preview', 'query': None, 'quantity': None, 'prompt': None, 'items': None}],
+        orders=[{'orderId': 'ORD-12', 'items': [{'name': 'Amul Taaza 1L', 'quantity': 65}]}],
+        products_by_query={'amul taaza 1l': [_make_product('spin-milk', 'sku-milk', 'Amul Taaza', '1 L', 68)]},
+        cart_sequence=[{'items': []}],
+    )
+    client = _make_client(local_test_dsn)
+    body = post_text(client, 'reorder my last order', update_id=9301).json()
+    assert 'capped from 65 to 50' in body['text']
+    assert 'Amul Taaza (1 L) × 50' in body['text']
+
+
+def test_reorder_apply_stops_on_live_price_change_or_out_of_stock(local_test_dsn, monkeypatch):
+    products = {'amul taaza 1l': [_make_product('spin-milk', 'sku-milk', 'Amul Taaza', '1 L', 68)]}
+    calls = _install_reorder_boundary(
+        monkeypatch,
+        groq_queue=[{'intent': 'reorder_preview', 'query': None, 'quantity': None, 'prompt': None, 'items': None}],
+        orders=[{'orderId': 'ORD-13', 'items': [{'name': 'Amul Taaza 1L', 'quantity': 1}]}],
+        products_by_query=products,
+        cart_sequence=[{'items': []}],
+    )
+    client = _make_client(local_test_dsn)
+    preview = post_text(client, 'reorder my last order', update_id=9401).json()
+    btn = preview['reply_markup']['inline_keyboard'][0][0]['callback_data']
+
+    # Price changed before tap -> stops and writes nothing.
+    products['amul taaza 1l'] = [_make_product('spin-milk', 'sku-milk', 'Amul Taaza', '1 L', 80)]
+    tap = post_callback(client, btn, update_id=9402, callback_id='cb-rp').json()
+    assert 'price changed from ₹68 to ₹80' in tap['text']
+    assert 'Nothing was added' in tap['text']
+    assert [name for name, _ in calls if name == 'update_cart'] == []
+
+    # Out of stock before tap -> stops and writes nothing.
+    products['amul taaza 1l'] = [_make_product('spin-milk', 'sku-milk', 'Amul Taaza', '1 L', 80)]
+    preview2 = post_text(client, 'reorder my last order', update_id=9403).json()
+    btn2 = preview2['reply_markup']['inline_keyboard'][0][0]['callback_data']
+    products['amul taaza 1l'] = []
+    tap2 = post_callback(client, btn2, update_id=9404, callback_id='cb-roos').json()
+    assert 'out of stock or unavailable' in tap2['text']
+    assert [name for name, _ in calls if name == 'update_cart'] == []
+
+
+def test_reorder_silent_drop_reports_unconfirmed_change(local_test_dsn, monkeypatch):
+    calls = _install_reorder_boundary(
+        monkeypatch,
+        groq_queue=[{'intent': 'reorder_preview', 'query': None, 'quantity': None, 'prompt': None, 'items': None}],
+        orders=[{'orderId': 'ORD-14', 'items': [{'name': 'Amul Taaza 1L', 'quantity': 1}]}],
+        products_by_query={'amul taaza 1l': [_make_product('spin-milk', 'sku-milk', 'Amul Taaza', '1 L', 68)]},
+        cart_sequence=[{'items': []}, {'items': []}],
+    )
+    client = _make_client(local_test_dsn)
+    preview = post_text(client, 'reorder my last order', update_id=9501).json()
+    btn = preview['reply_markup']['inline_keyboard'][0][0]['callback_data']
+    tap = post_callback(client, btn, update_id=9502, callback_id='cb-rsd').json()
+    assert 'unconfirmed change' in tap['text'].lower()
+    assert 'Added Amul Taaza' not in tap['text']
+    assert len([name for name, _ in calls if name == 'update_cart']) == 1

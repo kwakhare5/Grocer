@@ -397,6 +397,7 @@ def test_multi_add_runs_searches_concurrently_and_propagates_rate_limit(local_te
         'items': [{'query': 'milk', 'quantity': 1}, {'query': 'bread', 'quantity': 1}],
     }
     mode = ['parallel']
+    cart_items = [[]]
 
     def fake_request(url, *, method='POST', body=None, headers=None, timeout=15, max_bytes=1048576, idempotent=False):
         if url == GROQ_URL:
@@ -423,7 +424,7 @@ def test_multi_add_runs_searches_concurrently_and_propagates_rate_limit(local_te
                     'resolution': {'defaultAddressId': 'addr-1'},
                 }}
             elif name == 'get_cart':
-                result = {'structuredContent': {'items': []}}
+                result = {'structuredContent': {'items': cart_items[0]}}
             elif name == 'search_products':
                 if mode[0] == 'rate_limit' and args['query'] == 'bread':
                     hdrs = email.message.Message()
@@ -435,6 +436,10 @@ def test_multi_add_runs_searches_concurrently_and_propagates_rate_limit(local_te
                 prod = _make_product(f'spin-{q}', f'sku-{q}', q.title(), '1 pc', 40)
                 result = {'structuredContent': {'products': [prod], 'similarProducts': []}}
             elif name == 'update_cart':
+                cart_items[0] = [
+                    make_cart_item(it['spinId'], it.get('skuId', ''), it['spinId'].replace('spin-', '').title(), '1 pc', it['quantity'], 40 * it['quantity'])
+                    for it in args['items']
+                ]
                 result = {'structuredContent': {'success': True, 'data': {}}}
             else:
                 raise AssertionError(name)
@@ -455,3 +460,124 @@ def test_multi_add_runs_searches_concurrently_and_propagates_rate_limit(local_te
     mode[0] = 'rate_limit'
     rl_body = post_text(client, 'add milk and bread', update_id=4102).json()
     assert rl_body['text'] == 'Swiggy is busy right now. Please wait about 9 seconds and try again.'
+
+
+def test_multi_add_total_qty_four_requires_confirm_and_applies_on_tap(local_test_dsn, monkeypatch):
+    after_cart = {
+        'items': [
+            make_cart_item('spin-milk', 'sku-milk', 'Amul Taaza', '1 L', 2, 136),
+            make_cart_item('spin-bread', 'sku-bread', 'Brown Bread', '400 g', 2, 100),
+        ],
+    }
+    calls = _install_multi_boundary(
+        monkeypatch,
+        groq_obj={
+            'intent': 'cart_add', 'query': None, 'quantity': None, 'prompt': None,
+            'items': [{'query': 'milk', 'quantity': 2}, {'query': 'bread', 'quantity': 2}],
+        },
+        products_by_query={
+            'milk': [_make_product('spin-milk', 'sku-milk', 'Amul Taaza', '1 L', 68)],
+            'bread': [_make_product('spin-bread', 'sku-bread', 'Brown Bread', '400 g', 50)],
+        },
+        cart_sequence=[{'items': []}, {'items': []}, after_cart],
+    )
+    client, _ = _make_client(local_test_dsn)
+    first = post_text(client, 'add 2 milk and 2 bread', update_id=4201).json()
+    assert 'Add 4 items' in first['text']
+    assert [name for name, _ in calls if name == 'update_cart'] == []
+
+    confirm_key = first['reply_markup']['inline_keyboard'][0][0]['callback_data']
+    tap = post_callback(client, confirm_key, update_id=4202, callback_id='cb-mc').json()
+    assert 'Added Amul Taaza (1 L) × 2.' in tap['text']
+    assert 'Added Brown Bread (400 g) × 2.' in tap['text']
+    assert len([name for name, _ in calls if name == 'update_cart']) == 1
+
+
+def test_multi_add_merged_duplicate_exceeding_50_rejected(local_test_dsn, monkeypatch):
+    calls = _install_multi_boundary(
+        monkeypatch,
+        groq_obj={
+            'intent': 'cart_add', 'query': None, 'quantity': None, 'prompt': None,
+            'items': [{'query': 'milk', 'quantity': 30}, {'query': 'amul milk', 'quantity': 25}],
+        },
+        products_by_query={
+            'milk': [_make_product('spin-milk', 'sku-milk', 'Amul Taaza', '1 L', 68)],
+            'amul milk': [_make_product('spin-milk', 'sku-milk', 'Amul Taaza', '1 L', 68)],
+        },
+        cart_sequence=[{'items': []}],
+    )
+    client, _ = _make_client(local_test_dsn)
+    body = post_text(client, 'add 30 milk and 25 amul milk', update_id=4301).json()
+    assert '50 limit' in body['text']
+    assert [name for name, _ in calls if name == 'update_cart'] == []
+
+
+def test_multi_add_silent_drop_and_ambiguous_group_labels_and_cleanup(local_test_dsn, monkeypatch):
+    calls = _install_multi_boundary(
+        monkeypatch,
+        groq_obj={
+            'intent': 'cart_add', 'query': None, 'quantity': None, 'prompt': None,
+            'items': [{'query': 'eggs', 'quantity': 1}, {'query': 'bread', 'quantity': 1}],
+        },
+        products_by_query={
+            'eggs': [_make_product('spin-eggs', 'sku-eggs', 'Eggs', '6 pcs', 60)],
+            'bread': [
+                _make_product('spin-b1', 'sku-b1', 'Modern Bread', '400 g', 45),
+                _make_product('spin-b2', 'sku-b2', 'Harvest Bread', '400 g', 55),
+            ],
+        },
+        cart_sequence=[{'items': []}, {'items': []}],
+    )
+    client, _ = _make_client(local_test_dsn)
+    body = post_text(client, 'add eggs and bread', update_id=4401).json()
+    assert 'unconfirmed change' in body['text'].lower()
+    assert 'Added Eggs' not in body['text']
+    assert 'reply_markup' not in body
+    assert len([name for name, _ in calls if name == 'update_cart']) == 1
+
+    # Verify ambiguous group labels include query name and mid-loop failure cleans up earlier groups.
+    from cryptography.fernet import Fernet
+
+    from app.connections import ConfirmedConnections, PendingConnection
+    from app.shopping import Shopping
+
+    store = ConfirmedConnections(local_test_dsn, Fernet.generate_key(), 42)
+    store.save(42, PendingConnection('tok', None, expires_at=2000000000))
+    _install_multi_boundary(
+        monkeypatch,
+        groq_obj={
+            'intent': 'cart_add', 'query': None, 'quantity': None, 'prompt': None,
+            'items': [{'query': 'milk', 'quantity': 1}, {'query': 'bread', 'quantity': 1}],
+        },
+        products_by_query={
+            'milk': [
+                _make_product('spin-m1', 'sku-m1', 'Amul Gold', '500 ml', 35),
+                _make_product('spin-m2', 'sku-m2', 'Amul Taaza', '500 ml', 28),
+            ],
+            'bread': [
+                _make_product('spin-b1', 'sku-b1', 'Modern Bread', '400 g', 45),
+                _make_product('spin-b2', 'sku-b2', 'Harvest Bread', '400 g', 55),
+            ],
+        },
+        cart_sequence=[{'items': []}],
+    )
+    shopping = Shopping(store)
+    text, _kb = shopping.add_many([('milk', 1), ('bread', 1)])
+    assert 'Options for "milk":' in text
+    assert 'Options for "bread":' in text
+
+    shopping.reset_in_memory_state()
+    orig_store = shopping._store_cart_choices
+    store_calls = [0]
+
+    def fail_second(entries):
+        store_calls[0] += 1
+        if store_calls[0] == 2:
+            raise RuntimeError('store failed')
+        return orig_store(entries)
+
+    monkeypatch.setattr(shopping, '_store_cart_choices', fail_second)
+    text2, kb2 = shopping.add_many([('milk', 1), ('bread', 1)])
+    assert 'Could not prepare selection buttons' in text2
+    assert kb2 is None
+    assert shopping._cart_choices == {}

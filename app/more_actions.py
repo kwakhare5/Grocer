@@ -3,8 +3,12 @@
 import secrets
 import time
 
-import psycopg
-
+from app.cart_actions import (
+    check_and_merge_adds,
+    expected_cart_changes,
+    format_unconfirmed_change,
+    verify_cart_changes,
+)
 from app.conversation import MAX_QUANTITY
 from app.instamart_client import SwiggyRateLimitError
 from app.instamart_results import (
@@ -13,7 +17,6 @@ from app.instamart_results import (
     extract_reorder_items,
     format_delivery_status,
     format_orders,
-    merge_cart_add_items,
     order_id,
     select_address,
 )
@@ -107,13 +110,18 @@ class MoreActionsMixin:
 
     def _select_active_address(self, address_id, label, snapshot):
         try:
-            current = self._store.snapshot(self._store.allowed_user_id)
-        except (psycopg.Error, ValueError):
-            return 'Could not verify your connection. Please try again.'
-        if current is None:
-            return 'Please sign in to Swiggy again.'
-        if current != snapshot:
+            addresses = self._get_addresses(expected_snapshot=snapshot)
+            valid_ids = {choice[0] for choice in address_choices(addresses)}
+        except ChoiceExpired:
             return 'That choice expired. Please try again.'
+        except ReconnectRequired:
+            return 'Please sign in to Swiggy again.'
+        except SwiggyRateLimitError as exc:
+            return rate_limit_message(exc)
+        except _READ_ERRORS:
+            return 'Could not verify that address right now. Please try again.'
+        if address_id not in valid_ids:
+            return 'That address is no longer saved in Swiggy. Please send "addresses" to refresh.'
         with self._lock:
             self._active_address_id = address_id
             self._address_cache = None
@@ -256,7 +264,13 @@ class MoreActionsMixin:
         if not addr_id:
             return 'Please choose an address first (say "show my addresses") before previewing a reorder.', None
 
-        clamped_items = [(query, min(raw_qty, MAX_QUANTITY)) for query, raw_qty in items]
+        clamped_items = []
+        clamped_lines = []
+        for query, raw_qty in items:
+            capped = min(raw_qty, MAX_QUANTITY)
+            if raw_qty > MAX_QUANTITY:
+                clamped_lines.append(f'- Quantity for "{query}" capped from {raw_qty} to {MAX_QUANTITY}.')
+            clamped_items.append((query, capped))
         try:
             search_outcomes = self._parallel_search_products(
                 clamped_items, addr_id, snapshot, limit=3, read_errors=_READ_ERRORS,
@@ -284,13 +298,16 @@ class MoreActionsMixin:
                 skipped_lines.append(f'- Multiple matches for "{query}" (skipped so I do not guess).')
                 continue
             cand = candidates[0]
-            ready.append((cand, qty))
+            ready.append((query, cand, qty))
             ready_lines.append(f'- {cand.name} ({cand.pack}) × {qty} — ₹{cand.price:g}')
 
         lines = ['Reorder preview (nothing added yet):']
         if ready_lines:
             lines.append('Available to add:')
             lines.extend(ready_lines)
+        if clamped_lines:
+            lines.append('Quantity capped:')
+            lines.extend(clamped_lines)
         if skipped_lines:
             lines.append('Skipped:')
             lines.extend(skipped_lines)
@@ -317,15 +334,52 @@ class MoreActionsMixin:
         if err is not None:
             return err
 
-        summed = {}
-        for cand, qty in ready_items:
-            if cand.spin_id in summed:
-                prev_cand, prev_qty = summed[cand.spin_id]
-                summed[cand.spin_id] = (prev_cand, prev_qty + qty)
-            else:
-                summed[cand.spin_id] = (cand, qty)
+        search_queries = [(query, qty) for query, _cand, qty in ready_items]
+        try:
+            search_outcomes = self._parallel_search_products(
+                search_queries, addr_id, snapshot, limit=3, read_errors=_READ_ERRORS,
+            )
+        except ChoiceExpired:
+            return 'Connection changed. Nothing was added — please try again.'
+        except ReconnectRequired:
+            return 'Please sign in to Swiggy again. Nothing was added.'
+        except SwiggyRateLimitError as exc:
+            return rate_limit_message(exc)
 
-        payload_items, added_lines, skipped_lines, has_changes = merge_cart_add_items(existing, summed)
+        drift_lines = []
+        summed = {}
+        for (_query, preview_cand, qty), (search_query, _sqty, live_candidates, exc) in zip(
+            ready_items, search_outcomes, strict=True,
+        ):
+            if exc is not None:
+                if isinstance(exc, _READ_ERRORS):
+                    drift_lines.append(f'- Could not re-check "{search_query}" right now.')
+                    continue
+                raise exc
+            live_cand = next((c for c in live_candidates if c.spin_id == preview_cand.spin_id), None)
+            if live_cand is None:
+                drift_lines.append(f'- "{preview_cand.name}" ({preview_cand.pack}) is out of stock or unavailable now.')
+                continue
+            if live_cand.price != preview_cand.price:
+                drift_lines.append(
+                    f'- "{preview_cand.name}" ({preview_cand.pack}) price changed '
+                    f'from ₹{preview_cand.price:g} to ₹{live_cand.price:g}.'
+                )
+                continue
+            if live_cand.spin_id in summed:
+                prev_cand, prev_qty = summed[live_cand.spin_id]
+                summed[live_cand.spin_id] = (prev_cand, prev_qty + qty)
+            else:
+                summed[live_cand.spin_id] = (live_cand, qty)
+
+        if drift_lines:
+            return (
+                'Items changed since your preview. Nothing was added:\n'
+                + '\n'.join(drift_lines)
+                + '\nPlease preview reorder again to review.'
+            )
+
+        _, checked, payload_items, added_lines, skipped_lines, has_changes = check_and_merge_adds(existing, summed)
         if not has_changes:
             return '\n'.join(skipped_lines) if skipped_lines else 'Nothing was added to your cart.'
 
@@ -333,6 +387,15 @@ class MoreActionsMixin:
         if isinstance(addr_id, str) and addr_id:
             args['selectedAddressId'] = addr_id
         summary_lines = added_lines + skipped_lines
+        expected_changes = expected_cart_changes(existing, add_checked=checked)
+        after_holder = [None]
+
+        def format_reorder(cart_text):
+            mismatches = verify_cart_changes(after_holder[0], expected_changes)
+            if mismatches:
+                return format_unconfirmed_change(mismatches, cart_text, extra_lines=skipped_lines)
+            return '\n'.join(summary_lines) + '\n\n' + cart_text
+
         return self._dispatch_and_reread(
             'update_cart',
             args,
@@ -340,5 +403,6 @@ class MoreActionsMixin:
             unchanged='Nothing was added',
             uncertain=_UNCERTAIN_REORDER,
             reread_failed=_REREAD_REORDER,
-            format_cart_reply=lambda cart_text: '\n'.join(summary_lines) + '\n\n' + cart_text,
+            format_cart_reply=format_reorder,
+            capture_env=lambda env: after_holder.__setitem__(0, env),
         )

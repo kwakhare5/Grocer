@@ -221,3 +221,211 @@ def test_search_reports_rate_limit_honestly_without_retrying(local_test_dsn, mon
     assert reply == expected
     assert keyboard is None
     assert len(attempts) == 1
+
+
+def test_search_handles_rate_limited_outcome(local_test_dsn):
+    from cryptography.fernet import Fernet
+
+    from app.connections import ConfirmedConnections, PendingConnection
+    from app.conversation import Interpretation
+
+    class RateLimitedInterpreter:
+        def interpret(self, _text):
+            return Interpretation('rate_limited')
+
+    store = ConfirmedConnections(local_test_dsn, Fernet.generate_key(), 87654330)
+    store.save(87654330, PendingConnection('tok', None, expires_at=2000000000))
+    reply, keyboard = Shopping(store, interpreter=RateLimitedInterpreter()).search('milk')
+    assert reply == 'AI is busy right now. Please try again in a minute.'
+    assert keyboard is None
+
+
+def test_check_payment_status_button_and_text_wiring(local_test_dsn, monkeypatch):
+    from types import SimpleNamespace
+
+    from cryptography.fernet import Fernet
+
+    from app.connections import ConfirmedConnections, PendingConnection
+    from app.conversation import Interpretation
+
+    class CheckoutInterpreter:
+        def interpret(self, _text):
+            return Interpretation('checkout_request')
+
+    class FakeAttempts:
+        def __init__(self):
+            self.marked = []
+
+        def get_active(self, _user_id):
+            return SimpleNamespace(attempt_id='att-1', paas_id='paas-1', swiggy_order_id='ord-1')
+
+        def mark_status(self, attempt_id, status, *, swiggy_order_id=None, paas_id=None):
+            self.marked.append((attempt_id, status, swiggy_order_id, paas_id))
+            return True
+
+    store = ConfirmedConnections(local_test_dsn, Fernet.generate_key(), 87654331)
+    store.save(87654331, PendingConnection('tok', None, expires_at=2000000000))
+    attempts = FakeAttempts()
+    shopping = Shopping(store, interpreter=CheckoutInterpreter(), checkout_attempts=attempts)
+
+    monkeypatch.setattr(
+        'app.checkout_actions.InstamartClient.call_payment_status',
+        lambda _self, _args, before_dispatch=None: {'structuredContent': {'paymentStatus': 'PAID', 'orderId': 'ord-1'}},
+    )
+
+    text, keyboard = shopping.search('checkout')
+    assert 'waiting for confirmation' in text.lower()
+    btn = keyboard['inline_keyboard'][0][0]
+    assert btn['text'] == 'Check payment status'
+    assert btn['callback_data'].startswith('co_ps_')
+
+    reply, kb2 = shopping.choose_cart_action(btn['callback_data'])
+    assert 'confirmed' in reply.lower()
+    assert kb2 is None
+    assert attempts.marked[-1][1] == 'confirmed'
+
+    text_reply, kb3 = shopping.search('check payment status')
+    assert 'confirmed' in text_reply.lower()
+    assert kb3 is None
+
+
+def test_lazy_ttl_bounds_cart_choices_and_uses_no_timer_threads(local_test_dsn, monkeypatch):
+    import threading
+    import time
+
+    from cryptography.fernet import Fernet
+
+    from app.connections import ConfirmedConnections, PendingConnection
+
+    def forbid_timer(*_args, **_kwargs):
+        raise AssertionError('threading.Timer must not be used')
+
+    monkeypatch.setattr(threading, 'Timer', forbid_timer)
+    store = ConfirmedConnections(local_test_dsn, Fernet.generate_key(), 87654332)
+    store.save(87654332, PendingConnection('tok', None, expires_at=2000000000))
+    shopping = Shopping(store)
+
+    now = time.monotonic()
+    for i in range(120):
+        shopping._store_cart_choices({f'ca_{i}': ('cancel', now + 600, f'msg {i}')})
+    assert len(shopping._cart_choices) <= 100
+    assert 'ca_0' not in shopping._cart_choices
+    assert 'ca_119' in shopping._cart_choices
+
+    # Expired entries are pruned on next read.
+    shopping._cart_choices['ca_old'] = ('grp_old', ('cancel', now - 1, 'old'))
+    text, _kb = shopping.choose_cart_action('ca_old')
+    assert 'expired' in text.lower()
+    assert 'ca_old' not in shopping._cart_choices
+
+
+def test_shopping_session_handles_http_exception_and_pre_dispatch_auth(local_test_dsn, monkeypatch):
+    import http.client
+    from urllib.error import HTTPError
+
+    from cryptography.fernet import Fernet
+
+    from app.connections import ConfirmedConnections, PendingConnection
+    from app.shopping_session import ReconnectRequired
+
+    store = ConfirmedConnections(local_test_dsn, Fernet.generate_key(), 87654333)
+    store.save(87654333, PendingConnection('tok', 'ref', expires_at=1))
+    snap = store.snapshot(87654333)
+    shopping = Shopping(store)
+
+    def fail_refresh(_rt):
+        raise http.client.RemoteDisconnected('dropped')
+
+    monkeypatch.setattr('app.shopping_session.refresh_token', fail_refresh)
+    with pytest.raises(ReconnectRequired):
+        shopping._refresh(snap)
+
+    store.save(87654333, PendingConnection('tok', 'ref', expires_at=2000000000))
+    snap2 = store.snapshot(87654333)
+
+    def pre_dispatch_401(_self, _name, _args, *, expected_snapshot, on_dispatch):
+        raise HTTPError('https://mcp.swiggy.com/im', 401, 'Unauthorized', {}, None)
+
+    monkeypatch.setattr(shopping, '_write_call', lambda *a, **kw: pre_dispatch_401(shopping, *a, **kw))
+    msg = shopping._dispatch_and_reread(
+        'update_cart',
+        {'items': []},
+        snap2,
+        unchanged='Nothing was added',
+        uncertain='uncertain',
+        reread_failed='reread',
+        format_cart_reply=lambda t: t,
+    )
+    assert msg == 'Please sign in to Swiggy again. Nothing was added.'
+
+    def http_exc_write(*_a, **_kw):
+        raise http.client.BadStatusLine('bad')
+
+    monkeypatch.setattr(shopping, '_write_call', http_exc_write)
+    assert shopping._dispatch_and_reread(
+        'update_cart',
+        {'items': []},
+        snap2,
+        unchanged='Nothing was added',
+        uncertain='uncertain',
+        reread_failed='reread',
+        format_cart_reply=lambda t: t,
+    ) == 'uncertain'
+
+
+def test_choose_catches_runtime_error_and_cart_inc_uses_current_address(local_test_dsn, monkeypatch):
+    import io
+    import json
+
+    from cryptography.fernet import Fernet
+
+    from app.connections import ConfirmedConnections, PendingConnection
+    from tests.http_fakes import patch_https_pool
+
+    update_args = []
+
+    def fake_open(_self, request, timeout):
+        payload = json.loads(request.data)
+        method = payload['method']
+        if method == 'notifications/initialized':
+            resp = io.BytesIO(b'')
+            resp.status = 202
+            return resp
+        if method == 'initialize':
+            result = {'protocolVersion': '2025-03-26'}
+        elif method == 'tools/list':
+            result = {'tools': [{'name': n} for n in ('get_addresses', 'search_products', 'get_cart', 'update_cart')]}
+        elif payload['params']['name'] == 'get_addresses':
+            result = {'structuredContent': {'success': True, 'data': {
+                'addresses': [{'id': 'a', 'addressLine': 'First'}, {'id': 'b', 'addressLine': 'Second'}],
+                'pagination': {'total': 2, 'hasMore': False}, 'resolution': {}}}}
+        elif payload['params']['name'] == 'get_cart':
+            qty = 2 if update_args else 1
+            result = {'structuredContent': {'success': True, 'data': {'items': [{
+                'spinId': 's1', 'skuId': 'k1', 'itemName': 'Milk', 'itemVariant': '1 L',
+                'quantity': qty, 'discountedFinalPrice': 60 * qty, 'isInStockAndAvailable': True,
+            }]}}}
+        elif payload['params']['name'] == 'update_cart':
+            update_args.append(payload['params']['arguments'])
+            result = {'structuredContent': {'success': True, 'data': {}}}
+        else:
+            raise RuntimeError('search boom')
+        return io.BytesIO(json.dumps({'jsonrpc': '2.0', 'id': payload['id'], 'result': result}).encode())
+
+    patch_https_pool(monkeypatch, fake_open)
+    monkeypatch.setattr('app.instamart_client._LAST_CALL', 0.0)
+    store = ConfirmedConnections(local_test_dsn, Fernet.generate_key(), 87654334)
+    store.save(87654334, PendingConnection('tok', None, expires_at=2000000000))
+    shopping = Shopping(store)
+
+    _, kb = shopping.search('milk')
+    key = kb['inline_keyboard'][0][0]['callback_data']
+    assert shopping.choose(key) == 'Could not search Swiggy. Check your connection and try again.'
+
+    # Cart +1 button does not pin stale address_id captured when cart was rendered.
+    shopping._active_address_id = 'a'
+    _text, cart_kb = shopping.cart_view()
+    inc_key = cart_kb['inline_keyboard'][0][1]['callback_data']
+    shopping._active_address_id = 'b'
+    shopping.choose_cart_action(inc_key)
+    assert update_args[0]['selectedAddressId'] == 'b'

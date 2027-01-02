@@ -346,3 +346,38 @@ def test_reconnect_wipes_prior_in_memory_choices_and_session_cache(local_test_ds
     assert 'expired' in post_callback(client, pending_sa_key, update_id=6606, callback_id='cb-st').json()['text'].lower()
     post_text(client, 'milk', update_id=6607)
     assert [args['addressId'] for name, args in calls if name == 'search_products'] == ['addr-home']
+
+
+def test_select_active_address_rejects_removed_address(local_test_dsn, monkeypatch):
+    current = [_addresses_payload()]
+    _install_boundary(
+        monkeypatch,
+        groq_queue=[{'intent': 'address_list', 'query': None, 'quantity': None, 'prompt': None, 'items': None}],
+        addresses_fn=lambda: current[0],
+    )
+    client, _ = _make_client(local_test_dsn)
+    body = post_text(client, 'show my addresses', update_id=6701).json()
+    office_key = body['reply_markup']['inline_keyboard'][1][0]['callback_data']
+
+    # Remove addr-office from the cached/live list before tap.
+    current[0] = _addresses_payload(
+        items=[{
+            'id': 'addr-home', 'addressLine': '12 Green Lane', 'phoneNumber': '9876543210',
+            'addressCategory': 'HOME', 'addressTag': 'Home',
+        }],
+        default_id='addr-home',
+    )
+    # Expire cache indirectly by clearing via monkeypatch on Shopping? Instead check via direct Shopping call:
+    from cryptography.fernet import Fernet
+
+    from app.connections import ConfirmedConnections, PendingConnection
+    from app.shopping import Shopping
+
+    store = ConfirmedConnections(local_test_dsn, Fernet.generate_key(), 42)
+    store.save(42, PendingConnection('tok', 'ref', expires_at=2000000000))
+    snap = store.snapshot(42)
+    shopping = Shopping(store)
+    msg = shopping._select_active_address('addr-office', 'Office', snap)
+    assert 'no longer saved' in msg.lower()
+    assert shopping._active_address_id is None
+    assert office_key.startswith('sa_')

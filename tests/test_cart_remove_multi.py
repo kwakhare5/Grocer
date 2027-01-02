@@ -219,3 +219,34 @@ def test_multi_remove_uncertain_write_omits_buttons_and_never_retries(local_test
     assert 'could not confirm' in body['text'].lower()
     assert 'reply_markup' not in body
     assert len([name for name, _ in calls if name == 'update_cart']) == 1
+
+
+def test_multi_remove_silent_drop_and_ambiguous_labels(local_test_dsn, monkeypatch):
+    milk1 = make_cart_item('spin-m1', 'sku-m1', 'Amul Gold Milk', '500 ml', 1, 35)
+    milk2 = make_cart_item('spin-m2', 'sku-m2', 'Amul Taaza Milk', '1 L', 1, 70)
+    eggs = make_cart_item('spin-eggs', 'sku-eggs', 'Farm Eggs', '6 pcs', 1, 60)
+    calls = install_cart_boundary(
+        monkeypatch,
+        groq_obj=_multi_remove_groq([
+            {'query': 'eggs', 'quantity': None},
+            {'query': 'milk', 'quantity': None},
+        ]),
+        cart_sequence=[{'items': [milk1, milk2, eggs]}, {'items': [milk1, milk2, eggs]}],
+        forbid_search=True,
+    )
+    client, _ = make_cart_client(local_test_dsn)
+    body = post_text(client, 'remove eggs and milk', update_id=5030).json()
+    assert 'unconfirmed change' in body['text'].lower()
+    assert 'Removed Farm Eggs' not in body['text']
+    assert 'reply_markup' not in body
+    assert len([name for name, _ in calls if name == 'update_cart']) == 1
+
+    # Ambiguous groups include query name labels.
+    install_cart_boundary(
+        monkeypatch,
+        groq_obj=_multi_remove_groq([{'query': 'milk', 'quantity': None}]),
+        cart_sequence=[{'items': [milk1, milk2]}],
+        forbid_search=True,
+    )
+    body2 = post_text(client, 'remove milk', update_id=5031).json()
+    assert 'Options for "milk":' in body2['text']

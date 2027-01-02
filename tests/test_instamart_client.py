@@ -87,12 +87,14 @@ def test_serial_pacing_uses_one_second_interval(monkeypatch):
     monkeypatch.setattr(client_module.time, 'sleep', lambda d: sleeps.append(d))
 
     InstamartClient('tok-pace').call('search_products', {'query': 'milk'})
-    now[0] = 100.25
+    # Handshake calls (initialize, notifications/initialized, tools/list) and tools/call are each paced.
+    assert sleeps == [pytest.approx(1.0), pytest.approx(2.0), pytest.approx(3.0)]
+    sleeps.clear()
+    now[0] = 103.25
     InstamartClient('tok-pace').call('search_products', {'query': 'curd'})
 
     assert MIN_CALL_INTERVAL_SECONDS == 1.0
-    assert len(sleeps) == 1
-    assert sleeps[0] == pytest.approx(0.75)
+    assert sleeps == [pytest.approx(0.75)]
 
 
 def test_session_reused_for_same_token_and_cleared_on_token_change(monkeypatch):
@@ -205,7 +207,80 @@ def test_parse_retry_after_handles_seconds_dates_bounds_and_invalid():
     past_date = format_datetime(now - timedelta(seconds=10), usegmt=True)
     assert parse_retry_after(past_date, now=now) is None
     assert parse_retry_after('not-a-date', now=now) is None
+    assert parse_retry_after('٢', now=now) is None
+    assert parse_retry_after('²', now=now) is None
     assert parse_retry_after(None, now=now) is None
+
+
+def test_call_cart_write_checks_content_text_when_structured_content_empty(monkeypatch):
+    from app.instamart_results import SwiggyToolError
+
+    cases = [
+        {'structuredContent': {}, 'content': [{'text': json.dumps({'status': 'error'})}]},
+        {'structuredContent': {}, 'content': [{'text': json.dumps({'status': 500})}]},
+        {'structuredContent': {}, 'content': [{'text': json.dumps({'errors': ['boom']})}]},
+        {'structuredContent': {}, 'content': [{'text': json.dumps({'success': False})}]},
+    ]
+    for payload in cases:
+        _make_fake_swiggy(monkeypatch, tools=['update_cart'], on_call=lambda _r, _p, pl=payload: pl)
+        with pytest.raises(SwiggyToolError):
+            InstamartClient('tok-empty-sc').call_cart_write('update_cart', {'items': []})
+
+
+def test_rate_limit_advances_last_call_by_retry_after(monkeypatch):
+    now = [200.0]
+    monkeypatch.setattr(client_module.time, 'monotonic', lambda: now[0])
+    monkeypatch.setattr(client_module, '_LAST_CALL', 0.0)
+    monkeypatch.setattr(client_module.time, 'sleep', lambda _d: None)
+
+    def fake_open(_self, request, timeout):
+        headers = email.message.Message()
+        headers['Retry-After'] = '15'
+        raise HTTPError(request.full_url, 429, 'Too Many Requests', headers, None)
+
+    patch_https_pool(monkeypatch, fake_open)
+    with pytest.raises(SwiggyRateLimitError):
+        InstamartClient('tok-ra').call('get_cart', {})
+    assert client_module._LAST_CALL == pytest.approx(215.0)
+
+    # JSON-RPC -32000 also advances _LAST_CALL when ahead of current value.
+    now[0] = 250.0
+
+    def fake_rpc_rl(_self, request, timeout):
+        payload = json.loads(request.data)
+        if payload['method'] == 'initialize':
+            return io.BytesIO(json.dumps({
+                'jsonrpc': '2.0', 'id': payload['id'],
+                'error': {'code': -32000, 'message': 'rate limited'},
+            }).encode())
+        raise AssertionError('unexpected call')
+
+    patch_https_pool(monkeypatch, fake_rpc_rl)
+    with pytest.raises(SwiggyRateLimitError):
+        InstamartClient('tok-ra-rpc').call('get_cart', {})
+    assert client_module._LAST_CALL == pytest.approx(251.0)
+
+
+def test_session_lock_not_held_during_pacing_sleep(monkeypatch):
+    import threading
+
+    _make_fake_swiggy(monkeypatch)
+    saw_unlocked = []
+    client_module.clear_session_cache()
+    monkeypatch.setattr(client_module, '_LAST_CALL', 1000.0)
+    monkeypatch.setattr(client_module.time, 'monotonic', lambda: 1000.0)
+
+    def check_lock(_delay):
+        t = threading.Thread(target=lambda: saw_unlocked.append(client_module._SESSION_LOCK.acquire(blocking=False)))
+        t.start()
+        t.join(timeout=1.0)
+        if saw_unlocked and saw_unlocked[-1]:
+            client_module._SESSION_LOCK.release()
+
+    monkeypatch.setattr(client_module.time, 'sleep', check_lock)
+    InstamartClient('tok-lock').call('get_cart', {})
+    assert saw_unlocked
+    assert all(saw_unlocked)
 
 
 def test_idempotency_flags_for_reads_writes_and_handshake(monkeypatch):

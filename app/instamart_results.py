@@ -4,6 +4,10 @@ import json
 import math
 import re
 from dataclasses import dataclass
+from datetime import datetime, timezone
+from decimal import Decimal
+
+TELEGRAM_MESSAGE_MAX_LEN = 4096
 
 
 class SwiggyToolError(Exception):
@@ -29,15 +33,64 @@ _ORDER_LIKE_KEYS = frozenset({
 })
 
 
+def format_amount(value):
+    if type(value) is int:
+        return str(value)
+    if type(value) is float and math.isfinite(value):
+        text = format(Decimal(str(value)), 'f')
+        if '.' in text:
+            text = text.rstrip('0').rstrip('.')
+        return text
+    return str(value)
+
+
+def sanitize_display_text(value, *, max_len=120, fallback=''):
+    if not isinstance(value, str):
+        return fallback
+    cleaned = ' '.join(
+        ''.join(' ' if (ord(ch) < 32 or ord(ch) == 127) else ch for ch in value).split()
+    )
+    if not cleaned:
+        return fallback
+    if len(cleaned) > max_len:
+        return cleaned[: max(1, max_len - 1)].rstrip() + '…'
+    return cleaned
+
+
+def cap_telegram_text(text, *, max_len=TELEGRAM_MESSAGE_MAX_LEN):
+    if len(text) <= max_len:
+        return text
+    suffix = '\n…(truncated)'
+    return text[: max_len - len(suffix)].rstrip() + suffix
+
+
+def _has_non_empty_error(envelope):
+    err = envelope.get('error')
+    if isinstance(err, str) and err.strip():
+        return True
+    if isinstance(err, (list, dict)) and err:
+        return True
+    if err is True:
+        return True
+    errs = envelope.get('errors')
+    return isinstance(errs, list) and bool(errs)
+
+
 def _has_error_status(envelope):
-    if any(k in envelope for k in _ORDER_LIKE_KEYS):
-        return False
+    if _has_non_empty_error(envelope):
+        return True
     status = envelope.get('status')
     if status is False:
         return True
-    if type(status) is int and status >= 400:
+    if type(status) is int and not isinstance(status, bool) and status >= 400:
         return True
-    return isinstance(status, str) and status.strip().lower() in _ERROR_STATUSES
+    if isinstance(status, str):
+        norm = status.strip().lower()
+        if norm == 'error':
+            return True
+        if norm in _ERROR_STATUSES and not any(k in envelope for k in _ORDER_LIKE_KEYS):
+            return True
+    return False
 
 
 def parse_tool_result(result):
@@ -47,6 +100,7 @@ def parse_tool_result(result):
     if isinstance(envelope, dict) and envelope.get('success') is not True and _has_error_status(envelope):
         raise SwiggyToolError('Swiggy tool failed')
     if (isinstance(envelope, dict) and 'success' not in envelope and 'error' not in envelope
+            and 'errors' not in envelope
             and (isinstance(envelope.get('addresses'), list)
                  or isinstance(envelope.get('products'), list)
                  or isinstance(envelope.get('items'), list)
@@ -141,7 +195,10 @@ def select_product(envelope):
                     or not math.isfinite(amount) or amount < 0):
                 incomplete = True
                 continue
-            return f'{name.strip()} — {pack.strip()} — ₹{amount:g}'
+            return cap_telegram_text(
+                f'{sanitize_display_text(name, max_len=100)} — '
+                f'{sanitize_display_text(pack, max_len=60)} — ₹{format_amount(amount)}'
+            )
     if incomplete:
         raise SwiggyToolError('Swiggy returned incomplete product information')
     return None
@@ -269,14 +326,21 @@ def cart_item_arg(spin_id, quantity, sku_id=None):
 
 
 def merge_cart_add_items(existing, ready_by_spin):
-    existing_by_spin = {item['spinId']: item for item in existing}
+    existing_qty_by_spin = {}
+    existing_max_by_spin = {}
+    for item in existing:
+        spin_id = item['spinId']
+        existing_qty_by_spin[spin_id] = existing_qty_by_spin.get(spin_id, 0) + item['quantity']
+        item_max = item.get('maxQuantity')
+        if item_max is not None:
+            prev_max = existing_max_by_spin.get(spin_id)
+            existing_max_by_spin[spin_id] = item_max if prev_max is None else min(prev_max, item_max)
     checked = {}
     added_lines = []
     skipped_lines = []
     for spin_id, (cand, add_qty) in ready_by_spin.items():
-        existing_item = existing_by_spin.get(spin_id)
-        existing_qty = existing_item['quantity'] if existing_item is not None else 0
-        max_q = cand.max_quantity or (existing_item['maxQuantity'] if existing_item is not None else None)
+        existing_qty = existing_qty_by_spin.get(spin_id, 0)
+        max_q = cand.max_quantity or existing_max_by_spin.get(spin_id)
         if max_q is not None and existing_qty + add_qty > max_q:
             skipped_lines.append(
                 f'- Cannot add {add_qty} of {cand.name} ({cand.pack}) — Swiggy allows at most {max_q}.'
@@ -288,7 +352,7 @@ def merge_cart_add_items(existing, ready_by_spin):
     handled = set()
     for item in existing:
         item_qty = item['quantity']
-        if item['spinId'] in checked:
+        if item['spinId'] in checked and item['spinId'] not in handled:
             item_qty += checked[item['spinId']][1]
             handled.add(item['spinId'])
         payload_items.append(cart_item_arg(item['spinId'], item_qty, item['skuId']))
@@ -389,15 +453,27 @@ def match_cart_items(items, query):
 
 
 _INVALID_BILL_STRINGS = frozenset({'null', 'none', 'nan', 'inf', '-inf', 'n/a', '-'})
+_DISCOUNT_LABEL_RE = re.compile(
+    r'\b(?:discount|coupon|offer|saving|savings|promo|cashback)\b',
+    re.IGNORECASE,
+)
+_NEGATIVE_INR_RE = re.compile(
+    r'^(?:-\s*(?:₹|rs\.?\s*|inr\s*)?|(?:₹|rs\.?\s*|inr\s*)-\s*)\d+(?:,\d{2,3})*(?:\.\d{1,2})?$',
+    re.IGNORECASE,
+)
 
 
-def _verified_bill_value(value):
+def _verified_bill_value(value, *, allow_negative=False):
     if isinstance(value, bool) or value is None:
         return None
     if isinstance(value, (int, float)):
-        if not math.isfinite(value) or value < 0:
+        if not math.isfinite(value):
             return None
-        return f'₹{value:g}'
+        if value < 0:
+            if not allow_negative:
+                return None
+            return f'-₹{format_amount(abs(value))}'
+        return f'₹{format_amount(value)}'
     if isinstance(value, str):
         cleaned = value.strip()
         if not cleaned or len(cleaned) > 64:
@@ -406,7 +482,9 @@ def _verified_bill_value(value):
             return None
         if cleaned.lower() in _INVALID_BILL_STRINGS:
             return None
-        if cleaned.startswith('-') and any(ch.isdigit() for ch in cleaned):
+        if cleaned.startswith('-') or '₹-' in cleaned:
+            if allow_negative and _NEGATIVE_INR_RE.fullmatch(cleaned):
+                return cleaned
             return None
         return cleaned
     return None
@@ -417,7 +495,7 @@ def _verified_item_price(value):
         return None
     if not math.isfinite(value) or value < 0:
         return None
-    return f'₹{value:g}'
+    return f'₹{format_amount(value)}'
 
 
 def format_cart(envelope):
@@ -432,14 +510,12 @@ def format_cart(envelope):
     for item in items:
         if not isinstance(item, dict):
             raise SwiggyToolError('Swiggy returned incomplete cart information')
-        name = item.get('itemName')
+        name = sanitize_display_text(item.get('itemName'), max_len=100)
         quantity = item.get('quantity')
-        if not isinstance(name, str) or not name.strip() or isinstance(quantity, bool) or type(quantity) is not int or quantity < 1:
+        if not name or isinstance(quantity, bool) or type(quantity) is not int or quantity < 1:
             raise SwiggyToolError('Swiggy returned incomplete cart information')
-        variant = item.get('itemVariant')
-        label = name.strip()
-        if isinstance(variant, str) and variant.strip():
-            label = f'{label} ({variant.strip()})'
+        variant = sanitize_display_text(item.get('itemVariant'), max_len=60)
+        label = f'{name} ({variant})' if variant else name
         line = f'- {label} × {quantity}'
         price_text = _verified_item_price(item.get('discountedFinalPrice'))
         if price_text is not None:
@@ -452,7 +528,7 @@ def format_cart(envelope):
     if not isinstance(bill, dict):
         lines.append('')
         lines.append('Bill not available from Swiggy.')
-        return '\n'.join(lines)
+        return cap_telegram_text('\n'.join(lines))
 
     lines.append('')
     bill_lines = bill.get('lineItems')
@@ -463,19 +539,19 @@ def format_cart(envelope):
             if not isinstance(entry, dict):
                 missing_labels.append('unnamed charge')
                 continue
-            raw_label = entry.get('label')
-            if not isinstance(raw_label, str) or not raw_label.strip():
+            label = sanitize_display_text(entry.get('label'), max_len=80)
+            if not label:
                 missing_labels.append('unnamed charge')
                 continue
-            label = raw_label.strip()
-            value = _verified_bill_value(entry.get('value'))
+            is_discount = bool(_DISCOUNT_LABEL_RE.search(label))
+            value = _verified_bill_value(entry.get('value'), allow_negative=is_discount)
             if value is None:
                 missing_labels.append(label)
                 continue
-            note = entry.get('note')
+            note = sanitize_display_text(entry.get('note'), max_len=100)
             bill_line = f'{label}: {value}'
-            if isinstance(note, str) and note.strip():
-                bill_line = f'{bill_line} ({note.strip()})'
+            if note:
+                bill_line = f'{bill_line} ({note})'
             lines.append(bill_line)
             shown_any_bill_line = True
     if not shown_any_bill_line and not missing_labels:
@@ -483,8 +559,7 @@ def format_cart(envelope):
 
     to_pay = bill.get('toPay')
     if isinstance(to_pay, dict):
-        pay_label = to_pay.get('label')
-        pay_label = pay_label.strip() if isinstance(pay_label, str) and pay_label.strip() else 'To Pay'
+        pay_label = sanitize_display_text(to_pay.get('label'), max_len=40, fallback='To Pay')
         pay_value = _verified_bill_value(to_pay.get('value'))
         if pay_value is not None:
             lines.append(f'{pay_label}: {pay_value}')
@@ -495,7 +570,7 @@ def format_cart(envelope):
 
     if missing_labels:
         lines.append('Unavailable bill lines: ' + ', '.join(missing_labels))
-    return '\n'.join(lines)
+    return cap_telegram_text('\n'.join(lines))
 
 
 def _clean_short_str(value, *, max_len=80):
@@ -529,6 +604,52 @@ def _order_field(order, keys):
     return None
 
 
+def _parse_order_item_qty(raw_qty):
+    if raw_qty is None:
+        return None
+    if type(raw_qty) is int and not isinstance(raw_qty, bool) and raw_qty >= 1:
+        return raw_qty
+    return False
+
+
+def _format_epoch_timestamp(raw):
+    if isinstance(raw, bool) or type(raw) not in (int, float):
+        return None
+    if not math.isfinite(raw) or raw <= 0:
+        return None
+    ts = raw / 1000.0 if raw >= 1e12 else float(raw)
+    try:
+        dt = datetime.fromtimestamp(ts, tz=timezone.utc)
+    except (OverflowError, OSError, ValueError):
+        return None
+    if not (2000 <= dt.year <= 2100):
+        return None
+    return dt.strftime('%Y-%m-%d %H:%M UTC')
+
+
+def _parse_eta_minutes(raw):
+    if isinstance(raw, bool) or raw is None:
+        return None
+    if type(raw) is int:
+        return raw if 0 <= raw <= 10_080 else None
+    if type(raw) is float:
+        if not math.isfinite(raw) or not (0 <= raw <= 10_080):
+            return None
+        return int(raw) if raw.is_integer() else round(raw, 1)
+    if isinstance(raw, str):
+        cleaned = raw.strip()
+        if not cleaned or len(cleaned) > 16:
+            return None
+        try:
+            value = float(cleaned)
+        except ValueError:
+            return None
+        if not math.isfinite(value) or not (0 <= value <= 10_080):
+            return None
+        return int(value) if value.is_integer() else round(value, 1)
+    return None
+
+
 def _format_order_items(raw_items):
     if not isinstance(raw_items, list) or not raw_items:
         return None
@@ -539,8 +660,10 @@ def _format_order_items(raw_items):
         name = _clean_short_str(_order_field(entry, ('name', 'itemName', 'displayName', 'productName')), max_len=50)
         if not name:
             continue
-        qty = _order_field(entry, ('quantity', 'qty'))
-        if type(qty) is int and not isinstance(qty, bool) and qty >= 1:
+        qty = _parse_order_item_qty(_order_field(entry, ('quantity', 'qty')))
+        if qty is False:
+            continue
+        if qty is not None:
             parts.append(f'{name} × {qty}')
         else:
             parts.append(name)
@@ -565,10 +688,10 @@ def format_orders(envelope, *, limit=3):
             _order_field(order, ('orderStatus', 'status', 'deliveryStatus', 'state')),
             max_len=40,
         )
-        placed = _clean_short_str(
-            _order_field(order, ('orderTime', 'orderedAt', 'createdAt', 'date')),
-            max_len=40,
-        )
+        raw_placed = _order_field(order, ('orderTime', 'orderedAt', 'createdAt', 'date'))
+        placed = _clean_short_str(raw_placed, max_len=40)
+        if placed is None:
+            placed = _format_epoch_timestamp(raw_placed)
         raw_total = _order_field(order, ('orderTotal', 'totalAmount', 'total', 'amount', 'finalAmount'))
         total = _verified_bill_value(raw_total)
         item_summary = _format_order_items(_order_field(order, ('items', 'orderItems', 'lineItems')))
@@ -586,7 +709,7 @@ def format_orders(envelope, *, limit=3):
         if item_summary:
             line = f'{line}\n   Items: {item_summary}'
         lines.append(line)
-    return '\n'.join(lines)
+    return cap_telegram_text('\n'.join(lines))
 
 
 def order_id(order):
@@ -594,10 +717,14 @@ def order_id(order):
         return None
     for key in ('orderId', 'order_id', 'id'):
         raw = order.get(key)
-        if isinstance(raw, str) and raw.strip():
-            return raw.strip()
+        if isinstance(raw, str):
+            cleaned = ''.join(ch for ch in raw if ord(ch) >= 32 and ord(ch) != 127).strip()
+            if cleaned and len(cleaned) <= 128:
+                return cleaned
         if type(raw) is int and not isinstance(raw, bool):
-            return str(raw)
+            text = str(raw)
+            if len(text) <= 128:
+                return text
     return None
 
 
@@ -613,9 +740,9 @@ def format_delivery_status(envelope):
     eta_raw = _order_field(data, ('eta', 'etaText', 'estimatedDeliveryTime'))
     eta_text = _clean_short_str(eta_raw, max_len=40)
     if eta_text is None:
-        eta_mins = _order_field(data, ('etaMinutes', 'etaInMinutes'))
-        if type(eta_mins) is int and not isinstance(eta_mins, bool) and eta_mins >= 0:
-            eta_text = f'{eta_mins} min'
+        eta_mins = _parse_eta_minutes(_order_field(data, ('etaMinutes', 'etaInMinutes')))
+        if eta_mins is not None:
+            eta_text = f'{format_amount(eta_mins)} min'
     note = _clean_short_str(_order_field(data, ('message', 'subtitle', 'statusText')), max_len=120)
 
     lines = []
@@ -629,7 +756,7 @@ def format_delivery_status(envelope):
         lines.append('ETA not available yet.')
     if note and note != status:
         lines.append(note)
-    return '\n'.join(lines)
+    return cap_telegram_text('\n'.join(lines))
 
 
 def extract_reorder_items(order, *, limit=3):
@@ -645,13 +772,10 @@ def extract_reorder_items(order, *, limit=3):
         name = _clean_short_str(_order_field(entry, ('name', 'itemName', 'displayName', 'productName')), max_len=80)
         if not name:
             continue
-        raw_qty = _order_field(entry, ('quantity', 'qty'))
-        if raw_qty is None:
-            qty = 1
-        elif type(raw_qty) is int and not isinstance(raw_qty, bool) and raw_qty >= 1:
-            qty = raw_qty
-        else:
+        raw_qty = _parse_order_item_qty(_order_field(entry, ('quantity', 'qty')))
+        if raw_qty is False:
             continue
+        qty = 1 if raw_qty is None else raw_qty
         parsed.append((name, qty))
     extra = max(0, len(parsed) - limit)
     return parsed[:limit], extra

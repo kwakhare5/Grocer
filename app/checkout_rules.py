@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 
 DEFAULT_BUDGET_CAP_PAISE = 100_000  # ₹1,000.00
+MAX_BUDGET_CAP_PAISE = 2_147_483_647  # Postgres INTEGER max
 
 _INR_RE = re.compile(
     r'^(?:₹|rs\.?\s*|inr\s+)?\s*(\d+(?:,\d{2,3})*)(?:\.(\d{1,2}))?$',
@@ -93,7 +94,7 @@ def parse_budget_cap_paise(raw_value=None):
     if raw_value is None or (isinstance(raw_value, str) and not raw_value.strip()):
         return DEFAULT_BUDGET_CAP_PAISE
     paise = parse_inr_to_paise(raw_value)
-    if paise is None or paise <= 0:
+    if paise is None or paise <= 0 or paise > MAX_BUDGET_CAP_PAISE:
         raise ValueError('Spending limit must be a positive INR amount')
     return paise
 
@@ -138,7 +139,7 @@ def verify_checkout_bill(envelope):
         if isinstance(quantity, bool) or type(quantity) is not int or quantity < 1:
             raise CheckoutBlockedError('Swiggy returned an invalid item quantity. Cannot proceed to checkout.')
         price_paise = parse_inr_to_paise(entry.get('discountedFinalPrice'))
-        if price_paise is None:
+        if price_paise is None or price_paise <= 0:
             raise CheckoutBlockedError(f'Swiggy did not return a verified price for {name}. Cannot proceed to checkout.')
         normalized_items.append({
             'spinId': spin_id.strip(),
@@ -182,7 +183,7 @@ def verify_checkout_bill(envelope):
     if not isinstance(to_pay, dict):
         raise CheckoutBlockedError('Swiggy did not return the final payable total. Cannot proceed to checkout.')
     to_pay_paise = parse_inr_to_paise(to_pay.get('value'))
-    if to_pay_paise is None:
+    if to_pay_paise is None or to_pay_paise <= 0:
         raise CheckoutBlockedError('Swiggy returned an invalid final payable total. Cannot proceed to checkout.')
 
     cart_total_raw = data.get('cartTotalAmount')
@@ -232,6 +233,7 @@ def compute_cart_fingerprint(bill, address_id, payment_option, snapshot):
     canonical_snapshot = str(snapshot) if not isinstance(snapshot, (tuple, list)) else list(snapshot)
     payload = {
         'items': list(bill.items),
+        'billLines': [[label, value] for label, value in sorted(bill.bill_lines)],
         'toPayPaise': bill.to_pay_paise,
         'addressId': address_id.strip(),
         'paymentOption': payment_option.strip(),

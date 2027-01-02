@@ -1,5 +1,6 @@
 """Checkout review and 3-lock checkout gate (live ordering turned off by default)."""
 
+import http.client
 import secrets
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -17,7 +18,13 @@ from app.checkout_rules import (
     verify_checkout_bill,
 )
 from app.instamart_client import InstamartClient, SwiggyAuthError, SwiggyRateLimitError
-from app.instamart_results import SwiggyToolError, address_choices
+from app.instamart_results import (
+    SwiggyToolError,
+    address_choices,
+    cap_telegram_text,
+    format_amount,
+    sanitize_display_text,
+)
 from app.shopping_session import (
     READ_ERRORS,
     ChoiceExpired,
@@ -71,8 +78,10 @@ def _extract_opaque_ref(payload, keys):
     for root in roots:
         for key in keys:
             raw = root.get(key)
-            if isinstance(raw, str) and raw.strip():
-                return raw.strip()[:128]
+            if isinstance(raw, str):
+                cleaned = ''.join(ch for ch in raw if ord(ch) >= 32 and ord(ch) != 127).strip()
+                if cleaned:
+                    return cleaned[:128]
             if type(raw) is int and not isinstance(raw, bool):
                 return str(raw)[:128]
     return None
@@ -81,15 +90,44 @@ def _extract_opaque_ref(payload, keys):
 def _extract_status_token(payload):
     if not isinstance(payload, dict):
         return None
-    roots = [payload]
-    if isinstance(payload.get('data'), dict):
-        roots.append(payload['data'])
+    data = payload.get('data') if isinstance(payload.get('data'), dict) else None
+    roots = [data, payload] if data is not None else [payload]
+
+    inner_tokens = []
     for root in roots:
-        for key in ('orderStatus', 'paymentStatus', 'status', 'state'):
+        for key in ('orderStatus', 'paymentStatus'):
+            raw = root.get(key)
+            if isinstance(raw, str) and raw.strip():
+                inner_tokens.append(raw.strip().upper())
+    if inner_tokens:
+        for tok in inner_tokens:
+            if tok in _FAILED_STATUSES:
+                return tok
+        for tok in inner_tokens:
+            if tok not in _CONFIRMED_STATUSES:
+                return tok
+        return inner_tokens[0]
+
+    for root in roots:
+        for key in ('status', 'state'):
             raw = root.get(key)
             if isinstance(raw, str) and raw.strip():
                 return raw.strip().upper()
     return None
+
+
+def _mark_attempt(attempts, attempt_id, status, *, swiggy_order_id=None, paas_id=None):
+    try:
+        return bool(
+            attempts.mark_status(
+                attempt_id,
+                status,
+                swiggy_order_id=swiggy_order_id,
+                paas_id=paas_id,
+            )
+        )
+    except (psycopg.Error, OSError):
+        return False
 _DRIFT_MESSAGE = (
     'Your cart, price, or address changed. Nothing was ordered — please request a fresh checkout review.'
 )
@@ -101,26 +139,26 @@ def _format_review_card(cart_env, bill, address_label, payment_label, cap_paise,
     data = cart_env.get('data') if isinstance(cart_env, dict) else {}
     lines = ['Checkout review:']
     for item in data.get('items', []):
-        name = item['itemName'].strip() if isinstance(item.get('itemName'), str) else 'Item'
-        variant = item.get('itemVariant')
-        label = f'{name} ({variant.strip()})' if isinstance(variant, str) and variant.strip() else name
+        name = sanitize_display_text(item.get('itemName'), max_len=100, fallback='Item')
+        variant = sanitize_display_text(item.get('itemVariant'), max_len=60)
+        label = f'{name} ({variant})' if variant else name
         qty = item.get('quantity', 1)
         price = item.get('discountedFinalPrice')
         if type(price) in (int, float) and not isinstance(price, bool):
-            lines.append(f'- {label} × {qty} — ₹{price:g}')
+            lines.append(f'- {label} × {qty} — ₹{format_amount(price)}')
         else:
             lines.append(f'- {label} × {qty}')
     lines.append('')
     for label, value in bill.bill_lines:
-        lines.append(f'{label}: {value}')
+        lines.append(f'{sanitize_display_text(label, max_len=80)}: {sanitize_display_text(value, max_len=64)}')
     lines.append(f'To Pay: {bill.to_pay_display}')
     lines.append('')
-    lines.append(f'Delivery address: {address_label}')
-    lines.append(f'Payment: {payment_label}')
+    lines.append(f'Delivery address: {sanitize_display_text(address_label, max_len=200)}')
+    lines.append(f'Payment: {sanitize_display_text(payment_label, max_len=80)}')
     lines.append(f'Limit check: within {format_paise(cap_paise)} limit.')
     if not live_enabled:
         lines.append('Live ordering is turned off — tapping checks safety rules only and places no order.')
-    return '\n'.join(lines)
+    return cap_telegram_text('\n'.join(lines))
 
 
 def _collect_future(future):
@@ -157,7 +195,26 @@ class CheckoutActionsMixin:
             return _ACTIVE_ORDER_MESSAGE
         return None
 
+    def _invalidate_checkout_choices(self):
+        with self._lock:
+            stale_groups = {
+                entry[0]
+                for key, entry in self._cart_choices.items()
+                if key.startswith('co_')
+                or (isinstance(entry[1], tuple) and entry[1] and entry[1][0] == 'checkout_confirm')
+            }
+            if not stale_groups:
+                return
+            self._cart_choices = {
+                key: entry for key, entry in self._cart_choices.items() if entry[0] not in stale_groups
+            }
+            for group_id in stale_groups:
+                timer = self._cart_timers.pop(group_id, None)
+                if timer is not None:
+                    timer.cancel()
+
     def request_checkout(self):
+        self._invalidate_checkout_choices()
         lock_msg = self._check_active_checkout_lock()
         if lock_msg is not None:
             return lock_msg, None
@@ -287,6 +344,11 @@ class CheckoutActionsMixin:
             return _ACTIVE_ORDER_MESSAGE
 
         dispatched = [False]
+
+        def check_current():
+            if self._store.snapshot(self._store.allowed_user_id) != snapshot:
+                raise ChoiceExpired('Connection changed')
+
         try:
             connection = self._load_active_connection(snapshot)
             args = {'addressId': address_id}
@@ -297,13 +359,12 @@ class CheckoutActionsMixin:
                 'checkout',
                 args,
                 live_checkout_enabled=self._live_checkout_enabled,
+                before_dispatch=check_current,
                 on_dispatch=lambda: dispatched.__setitem__(0, True),
             )
         except (ChoiceExpired, ReconnectRequired, SwiggyRateLimitError, PermissionError, ValueError) as exc:
             if not dispatched[0]:
-                try:
-                    attempts.mark_status(attempt.attempt_id, 'failed')
-                except (psycopg.Error, OSError):
+                if not _mark_attempt(attempts, attempt.attempt_id, 'failed'):
                     return _UNCERTAIN_ORDER_MESSAGE
                 if isinstance(exc, ChoiceExpired):
                     return 'Connection changed. No order was placed.'
@@ -312,16 +373,21 @@ class CheckoutActionsMixin:
                 if isinstance(exc, SwiggyRateLimitError):
                     return rate_limit_message(exc)
                 return 'Live ordering is turned off. No order was placed.'
-            try:
-                attempts.mark_status(attempt.attempt_id, 'uncertain')
-            except (psycopg.Error, OSError):
-                pass
+            _mark_attempt(attempts, attempt.attempt_id, 'uncertain')
             return _UNCERTAIN_ORDER_MESSAGE
-        except (SwiggyToolError, SwiggyAuthError, HTTPError, URLError, OSError, TimeoutError, psycopg.Error, InvalidToken):
+        except (
+            SwiggyToolError,
+            SwiggyAuthError,
+            HTTPError,
+            URLError,
+            http.client.HTTPException,
+            OSError,
+            TimeoutError,
+            psycopg.Error,
+            InvalidToken,
+        ):
             final_status = 'uncertain' if dispatched[0] else 'failed'
-            try:
-                attempts.mark_status(attempt.attempt_id, final_status)
-            except (psycopg.Error, OSError):
+            if not _mark_attempt(attempts, attempt.attempt_id, final_status):
                 return _UNCERTAIN_ORDER_MESSAGE
             if final_status == 'failed':
                 return 'Could not start checkout safely. No order was placed.'
@@ -333,12 +399,21 @@ class CheckoutActionsMixin:
         status_token = _extract_status_token(payload)
 
         if status_token in _CONFIRMED_STATUSES:
-            attempts.mark_status(attempt.attempt_id, 'confirmed', swiggy_order_id=order_ref, paas_id=paas_ref)
+            if not _mark_attempt(
+                attempts, attempt.attempt_id, 'confirmed', swiggy_order_id=order_ref, paas_id=paas_ref,
+            ):
+                return _UNCERTAIN_ORDER_MESSAGE
             return f'Order confirmed on Swiggy for {bill.to_pay_display}.'
         if status_token in _FAILED_STATUSES:
-            attempts.mark_status(attempt.attempt_id, 'failed', swiggy_order_id=order_ref, paas_id=paas_ref)
+            if not _mark_attempt(
+                attempts, attempt.attempt_id, 'failed', swiggy_order_id=order_ref, paas_id=paas_ref,
+            ):
+                return _UNCERTAIN_ORDER_MESSAGE
             return 'Swiggy declined or cancelled checkout. No order was confirmed.'
-        attempts.mark_status(attempt.attempt_id, 'uncertain', swiggy_order_id=order_ref, paas_id=paas_ref)
+        if not _mark_attempt(
+            attempts, attempt.attempt_id, 'uncertain', swiggy_order_id=order_ref, paas_id=paas_ref,
+        ):
+            return _UNCERTAIN_ORDER_MESSAGE
         if paas_ref or order_ref:
             return (
                 'Checkout was sent to Swiggy and is waiting for payment or confirmation. '
@@ -374,25 +449,45 @@ class CheckoutActionsMixin:
             if snapshot is None:
                 return 'Please sign in to Swiggy again.'
             connection = self._load_active_connection(snapshot)
+
+            def check_current():
+                if self._store.snapshot(self._store.allowed_user_id) != snapshot:
+                    raise ChoiceExpired('Connection changed')
+
             args = {'paasId': active.paas_id}
             if active.swiggy_order_id:
                 args['orderId'] = active.swiggy_order_id
-            raw_result = InstamartClient(connection.access_token).call_payment_status(args)
+            raw_result = InstamartClient(connection.access_token).call_payment_status(
+                args, before_dispatch=check_current,
+            )
         except (ReconnectRequired, ChoiceExpired):
             return 'Please sign in to Swiggy again to check payment status.'
         except SwiggyRateLimitError as exc:
             return rate_limit_message(exc)
-        except (SwiggyToolError, SwiggyAuthError, HTTPError, URLError, OSError, TimeoutError, psycopg.Error, InvalidToken, ValueError):
+        except (
+            SwiggyToolError,
+            SwiggyAuthError,
+            HTTPError,
+            URLError,
+            http.client.HTTPException,
+            OSError,
+            TimeoutError,
+            psycopg.Error,
+            InvalidToken,
+            ValueError,
+        ):
             return _UNCERTAIN_ORDER_MESSAGE
 
         payload = _unwrap_checkout_payload(raw_result)
         status_token = _extract_status_token(payload)
         order_ref = _extract_opaque_ref(payload, ('orderId', 'order_id'))
         if status_token in _CONFIRMED_STATUSES:
-            attempts.mark_status(active.attempt_id, 'confirmed', swiggy_order_id=order_ref)
+            if not _mark_attempt(attempts, active.attempt_id, 'confirmed', swiggy_order_id=order_ref):
+                return _UNCERTAIN_ORDER_MESSAGE
             return 'Payment and order are confirmed on Swiggy.'
         if status_token in _FAILED_STATUSES:
-            attempts.mark_status(active.attempt_id, 'failed', swiggy_order_id=order_ref)
+            if not _mark_attempt(attempts, active.attempt_id, 'failed', swiggy_order_id=order_ref):
+                return _UNCERTAIN_ORDER_MESSAGE
             return 'Payment failed or expired. You can start a fresh checkout review when ready.'
         return (
             'Payment is still pending or could not be confirmed yet. '

@@ -7,7 +7,7 @@ from scripts import eval_groq
 
 
 def test_holdout_corpus_size_intents_uniqueness_and_privacy():
-    assert len(eval_groq.HOLDOUT_CASES) >= 140
+    assert len(eval_groq.HOLDOUT_CASES) == 50
     assert eval_groq.find_duplicate_phrases(eval_groq.HOLDOUT_CASES) == []
     assert eval_groq.find_pii_phrases(eval_groq.HOLDOUT_CASES) == []
 

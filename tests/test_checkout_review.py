@@ -12,9 +12,8 @@ from fastapi.testclient import TestClient
 
 import app.instamart_client as client_module
 from app.checkout_attempts import CheckoutAttempts
-from app.confirmed_connections import ConfirmedConnections
+from app.connections import ConfirmedConnections, PendingConnection, PendingConnections
 from app.conversation import Interpretation, parse_interpretation
-from app.pending_connection import PendingConnection, PendingConnections
 from app.telegram_webhook import create_app
 
 _MIGRATION = Path(__file__).resolve().parent.parent / 'migrations' / '003_checkout_attempts.sql'

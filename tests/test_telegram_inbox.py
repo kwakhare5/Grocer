@@ -4,7 +4,7 @@ from secrets import randbits
 import psycopg
 import pytest
 
-from app.telegram_inbox import TelegramInbox
+from app.telegram_webhook import TelegramInbox
 
 
 def _insert_at(dsn, update_id, hours_ago):

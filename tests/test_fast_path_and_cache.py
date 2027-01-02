@@ -5,9 +5,8 @@ from cryptography.fernet import Fernet
 from fastapi.testclient import TestClient
 
 import app.instamart_client as client_module
-from app.confirmed_connections import ConfirmedConnections
+from app.connections import ConfirmedConnections, PendingConnection, PendingConnections
 from app.conversation import GROQ_URL, GroqInterpreter, Interpretation, match_shortcut
-from app.pending_connection import PendingConnection, PendingConnections
 from app.telegram_webhook import create_app
 from tests.cart_fakes import json_response, post_callback, post_text, swiggy_result
 

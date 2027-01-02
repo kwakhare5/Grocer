@@ -3,7 +3,7 @@ from urllib.error import HTTPError, URLError
 import pytest
 
 from app.http_pool import HTTPS_POOL, HttpResponse, ResponseTooLargeError
-from app.telegram_polling import telegram_call
+from app.telegram_webhook import telegram_call
 
 
 def test_network_failure_is_not_reported_as_success(monkeypatch, capsys):

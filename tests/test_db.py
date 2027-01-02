@@ -41,3 +41,26 @@ def test_write_does_not_retry_on_operational_error(local_test_dsn):
         assert db._conn is None
     finally:
         db.close()
+
+
+def test_async_purger_rolls_back_last_run_on_db_error():
+    from app.db import AsyncPurger
+
+    calls = []
+
+    def flaky():
+        calls.append(len(calls) + 1)
+        if len(calls) == 1:
+            raise psycopg.OperationalError('transient failure')
+
+    purger = AsyncPurger(flaky, interval_seconds=3600)
+    t1 = purger.trigger()
+    assert t1 is not None
+    t1.join(timeout=5)
+    assert not t1.is_alive()
+
+    t2 = purger.trigger()
+    assert t2 is not None
+    t2.join(timeout=5)
+    assert not t2.is_alive()
+    assert calls == [1, 2]

@@ -18,14 +18,18 @@ class AsyncPurger:
         with self._lock:
             self._last_run = time.monotonic()
 
-    def _run_safe(self):
+    def _run_safe(self, run_started_at, prev_last_run):
+        failed = False
         try:
             self._target()
         except (psycopg.Error, OSError):
+            failed = True
             return
         finally:
             with self._lock:
                 self._running = False
+                if failed and self._last_run == run_started_at:
+                    self._last_run = prev_last_run
 
     def trigger(self):
         now = time.monotonic()
@@ -38,7 +42,7 @@ class AsyncPurger:
             self._last_run = now
             self._running = True
         try:
-            thread = threading.Thread(target=self._run_safe, daemon=True)
+            thread = threading.Thread(target=self._run_safe, args=(now, prev_last_run), daemon=True)
             thread.start()
         except (RuntimeError, OSError):
             with self._lock:

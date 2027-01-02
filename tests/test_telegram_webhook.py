@@ -4,10 +4,8 @@ import pytest
 from cryptography.fernet import Fernet
 from fastapi.testclient import TestClient
 
-from app.confirmed_connections import ConfirmedConnections
-from app.pending_connection import PendingConnection, PendingConnections
-from app.telegram_inbox import TelegramInbox
-from app.telegram_webhook import create_app
+from app.connections import ConfirmedConnections, PendingConnection, PendingConnections
+from app.telegram_webhook import TelegramInbox, create_app
 
 
 def test_webhook_rejects_missing_or_incorrect_secret():
@@ -76,7 +74,7 @@ def test_legacy_address_callback_without_inbox_returns_toast_only(local_test_dsn
 
 @pytest.mark.parametrize('callback_data', ['cx_d_expired', 'nav_unknown'])
 def test_instant_cancel_and_unknown_nav_skip_parallel_empty_ack(local_test_dsn, callback_data):
-    from app.telegram_inbox import TelegramInbox
+    from app.telegram_webhook import TelegramInbox
 
     user = 87654328
     sent = []
@@ -97,3 +95,62 @@ def test_instant_cancel_and_unknown_nav_skip_parallel_empty_ack(local_test_dsn, 
     assert len(sent) == 1
     assert sent[0]['method'] == 'answerCallbackQuery'
     assert sent[0]['show_alert'] is True
+
+
+def test_webhook_rejects_oversized_body_with_413():
+    store = ConfirmedConnections('dbname=unused', Fernet.generate_key(), 123)
+    client = TestClient(create_app('synthetic-secret', PendingConnections(123), store))
+    oversized = b'{' + b'a' * 262_144 + b'}'
+    resp = client.post(
+        '/telegram/webhook',
+        headers={'X-Telegram-Bot-Api-Secret-Token': 'synthetic-secret', 'Content-Type': 'application/json'},
+        content=oversized,
+    )
+    assert resp.status_code == 413
+
+
+def test_webhook_catches_http_exception_and_returns_503(local_test_dsn):
+    import http.client
+
+    user = randbits(52) + 1
+    store = ConfirmedConnections(local_test_dsn, Fernet.generate_key(), user)
+    store.save(user, PendingConnection('synthetic', None, expires_at=2000000000))
+
+    def broken_send(_action):
+        raise http.client.RemoteDisconnected('closed')
+
+    client = TestClient(create_app('secret', PendingConnections(user), store,
+                                   inbox=TelegramInbox(local_test_dsn), outbound=broken_send))
+    resp = client.post(
+        '/telegram/webhook',
+        headers={'X-Telegram-Bot-Api-Secret-Token': 'secret'},
+        json={'update_id': randbits(62), 'message': {'from': {'id': user}, 'chat': {'id': user, 'type': 'private'}, 'text': '/unknown'}},
+    )
+    assert resp.status_code == 503
+
+
+def test_disconnect_command_is_case_insensitive_and_cancel_acks(local_test_dsn):
+    user = randbits(52) + 1
+    store = ConfirmedConnections(local_test_dsn, Fernet.generate_key(), user)
+    store.save(user, PendingConnection('synthetic', None, expires_at=2000000000))
+    sent = []
+    client = TestClient(create_app('secret', PendingConnections(user), store,
+                                   inbox=TelegramInbox(local_test_dsn), outbound=sent.append))
+    msg = {'update_id': randbits(62), 'message': {'from': {'id': user}, 'chat': {'id': user, 'type': 'private'}, 'text': '/Disconnect'}}
+    resp = client.post('/telegram/webhook', headers={'X-Telegram-Bot-Api-Secret-Token': 'secret'}, json=msg)
+    assert resp.status_code == 200
+    assert sent[0]['text'] == 'Disconnect your Swiggy account?'
+
+    sent.clear()
+    cb = {
+        'update_id': randbits(62),
+        'callback_query': {
+            'id': 'cx-qid',
+            'from': {'id': user},
+            'message': {'chat': {'id': user, 'type': 'private'}},
+            'data': 'cx_expired',
+        },
+    }
+    resp2 = client.post('/telegram/webhook', headers={'X-Telegram-Bot-Api-Secret-Token': 'secret'}, json=cb)
+    assert resp2.status_code == 200
+    assert any(a['method'] == 'answerCallbackQuery' for a in sent)

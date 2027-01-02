@@ -1,11 +1,14 @@
-"""Telegram webhook authentication, HTML formatting, and update routing."""
+"""Telegram webhook authentication, transport helpers, HTML formatting, and update routing."""
 
 import asyncio
+import contextlib
 import hmac
 import html
 import http.client
 import inspect
+import json
 import re
+import secrets
 import threading
 import time
 from urllib.error import HTTPError
@@ -13,8 +16,154 @@ from urllib.error import HTTPError
 import psycopg
 from fastapi import FastAPI, Header, HTTPException, Request
 
-from app.disconnect_requests import DisconnectRequests
+from app.db import AsyncPurger, SharedConnection
+from app.http_pool import HTTPS_POOL, ResponseTooLargeError
 from app.shopping import Shopping
+
+DEFAULT_RETENTION_HOURS = 24
+PURGE_INTERVAL_SECONDS = 3600
+_MAX_DISCONNECT_REQUESTS = 100
+_MAX_WEBHOOK_BODY_BYTES = 262_144
+
+_TELEGRAM_TIMEOUTS = {
+    'answerCallbackQuery': 3,
+    'sendMessage': 15,
+    'getUpdates': 40,
+}
+
+
+class DisconnectRequests:
+    """One-use, short-lived confirmations bound to an encrypted connection snapshot."""
+
+    def __init__(self, lifetime_seconds=600):
+        self._lock = threading.Lock()
+        self._lifetime = lifetime_seconds
+        self._entries = {}
+
+    def _prune_expired(self, now):
+        expired = [token for token, value in self._entries.items() if value[0] <= now]
+        for token in expired:
+            self._entries.pop(token, None)
+
+    def begin(self, snapshot, update_id, *, local_replay=False):
+        if not isinstance(snapshot, bytes) or not snapshot:
+            raise ValueError('Invalid connection snapshot')
+        with self._lock:
+            now = time.monotonic()
+            self._prune_expired(now)
+            if local_replay and type(update_id) is int and update_id >= 0:
+                for token, value in self._entries.items():
+                    if value[2] == update_id and value[1] == snapshot:
+                        return token
+            self._entries.clear()
+            if len(self._entries) >= _MAX_DISCONNECT_REQUESTS:
+                raise ValueError('Too many pending disconnect requests')
+            token = 'd_' + secrets.token_urlsafe(24)
+            self._entries[token] = (now + self._lifetime, snapshot, update_id)
+            return token
+
+    def consume(self, token):
+        if not isinstance(token, str):
+            return None
+        with self._lock:
+            now = time.monotonic()
+            self._prune_expired(now)
+            entry = self._entries.pop(token, None)
+            if entry is None:
+                return None
+            return entry[1]
+
+
+class TelegramInbox:
+    """Durable update claims; callers must commit a send marker before sending."""
+
+    def __init__(self, dsn, *, shared=None):
+        if shared is None and (not isinstance(dsn, str) or not dsn):
+            raise ValueError('Database connection is required')
+        self._dsn = dsn
+        self._db = shared if shared is not None else SharedConnection(dsn)
+        self._purger = AsyncPurger(
+            lambda: self.purge_expired(isolated=True),
+            interval_seconds=PURGE_INTERVAL_SECONDS,
+        )
+
+    @staticmethod
+    def _validate(update_id):
+        if type(update_id) is not int or not 0 <= update_id <= 9223372036854775807:
+            raise ValueError('Invalid update ID')
+
+    def purge_expired(self, older_than_hours=DEFAULT_RETENTION_HOURS, *, isolated=False):
+        if type(older_than_hours) is not int or older_than_hours <= 0:
+            raise ValueError('Retention window must be a positive whole number of hours')
+        runner = self._db.run_isolated if isolated else self._db.run
+        deleted = runner(lambda conn: conn.execute(
+            'DELETE FROM grocer_telegram_inbox WHERE created_at < now() - make_interval(hours => %s)',
+            (older_than_hours,),
+        ).rowcount)
+        self._purger.mark_ran()
+        return deleted
+
+    def maybe_purge_async(self):
+        return self._purger.trigger()
+
+    def claim_for_send(self, update_id):
+        self._validate(update_id)
+        row = self._db.run(
+            lambda conn: conn.execute(
+                "INSERT INTO grocer_telegram_inbox (update_id, state) VALUES (%s, 'sending') "
+                'ON CONFLICT DO NOTHING RETURNING update_id',
+                (update_id,),
+            ).fetchone(),
+            retry_read=True,
+        )
+        return row is not None
+
+    def mark_sent(self, update_id):
+        self._validate(update_id)
+        row = self._db.run(lambda conn: conn.execute(
+            "UPDATE grocer_telegram_inbox SET state = 'sent' "
+            "WHERE update_id = %s AND state = 'sending' RETURNING update_id",
+            (update_id,),
+        ).fetchone())
+        return row is not None
+
+
+def telegram_call(token, method, payload, *, timeout=None):
+    """Telegram Bot API client using the shared keep-alive HTTPS pool."""
+    effective_timeout = _TELEGRAM_TIMEOUTS.get(method, 15) if timeout is None else timeout
+    safe_method = method if isinstance(method, str) and method.isascii() and method.isalnum() else 'other'
+    t_start = time.perf_counter()
+    ok = False
+    err = None
+    try:
+        try:
+            response = HTTPS_POOL.request(
+                f'https://api.telegram.org/bot{token}/{method}',
+                method='POST',
+                body=json.dumps(payload).encode(),
+                headers={'Content-Type': 'application/json'},
+                timeout=effective_timeout,
+                idempotent=(method == 'getUpdates'),
+            )
+        except ResponseTooLargeError:
+            err = 'ResponseTooLargeError'
+            raise ValueError('Telegram response too large') from None
+        result = json.loads(response.body)
+        if not isinstance(result, dict) or result.get('ok') is not True:
+            raise ValueError('Telegram request failed')
+        ok = True
+        return result.get('result')
+    except Exception as exc:
+        if err is None:
+            err = str(exc.code) if isinstance(exc, HTTPError) else type(exc).__name__
+        raise
+    finally:
+        ms = (time.perf_counter() - t_start) * 1000.0
+        suffix = f' err={err}' if not ok and err else ''
+        print(
+            f'event=timing stage=telegram method={safe_method} ok={ok} ms={ms:.1f}{suffix}',
+            flush=True,
+        )
 
 _HEADER_ICONS = (
     ('Your Swiggy cart:', '🛒'),
@@ -92,8 +241,22 @@ def create_app(secret, pending=None, store=None, *, local_polling=False, hosted_
             raise HTTPException(status_code=403, detail='Forbidden')
         if pending is None:
             raise HTTPException(status_code=503, detail='Telegram webhook is not enabled')
+        content_length = request.headers.get('content-length')
+        if content_length is not None:
+            try:
+                if int(content_length) > _MAX_WEBHOOK_BODY_BYTES:
+                    raise HTTPException(status_code=413, detail='Update too large')
+            except ValueError:
+                raise HTTPException(status_code=400, detail='Invalid update') from None
+        chunks = []
+        total_bytes = 0
+        async for chunk in request.stream():
+            total_bytes += len(chunk)
+            if total_bytes > _MAX_WEBHOOK_BODY_BYTES:
+                raise HTTPException(status_code=413, detail='Update too large')
+            chunks.append(chunk)
         try:
-            update = await request.json()
+            update = json.loads(b''.join(chunks))
         except ValueError:
             raise HTTPException(status_code=400, detail='Invalid update') from None
         if hosted_safe:
@@ -154,10 +317,12 @@ def create_app(secret, pending=None, store=None, *, local_polling=False, hosted_
                 f'send_ms={send_ms:.1f} db_out_ms={db_out_ms:.1f} total_ms={total_ms:.1f}{ack_suffix}',
                 flush=True,
             )
-        except (psycopg.Error, OSError, RuntimeError, ValueError):
+        except (psycopg.Error, http.client.HTTPException, OSError, RuntimeError, ValueError):
             ack_task = ack_state.get('task')
             if ack_task is not None and not ack_task.done():
                 ack_task.cancel()
+                with contextlib.suppress(asyncio.CancelledError):
+                    await ack_task
             print(
                 f'event=timing stage=webhook kind={kind} ok=False total_ms={(time.perf_counter() - t_start) * 1000.0:.1f}',
                 flush=True,
@@ -169,7 +334,7 @@ def create_app(secret, pending=None, store=None, *, local_polling=False, hosted_
         return {'ok': True}
 
     async def process_update(update, *, ack_state=None):
-        if pending.is_allowed_message(update) and update['message']['text'] == '/disconnect':
+        if pending.is_allowed_message(update) and update['message']['text'].strip().lower() == '/disconnect':
             if not disconnect_enabled:
                 return {'method': 'sendMessage', 'chat_id': pending.allowed_user_id,
                         'text': 'Disconnect is not available here.'}
@@ -230,11 +395,12 @@ def create_app(secret, pending=None, store=None, *, local_polling=False, hosted_
 
         raw_data = callback.get('data')
         action_prefixes = ('ca_', 'cr_', 'cc_', 'sa_', 'to_', 'ro_', 'co_', 'cx_', 'nav_', 'sr_', 'ct_')
-        ack_action_prefixes = ('ca_', 'cr_', 'cc_', 'sa_', 'to_', 'ro_', 'co_', 'sr_', 'ct_')
+        ack_action_prefixes = ('ca_', 'cr_', 'cc_', 'sa_', 'to_', 'ro_', 'co_', 'cx_', 'sr_', 'ct_')
         valid_nav_actions = ('nav_cart', 'nav_addresses', 'nav_orders')
         address_callback = (
             inbox is not None
             and isinstance(raw_data, str)
+            and not raw_data.startswith('cx_d_')
             and (
                 raw_data.startswith('a_')
                 or raw_data.startswith(ack_action_prefixes)

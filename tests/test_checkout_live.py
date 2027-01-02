@@ -11,9 +11,8 @@ from cryptography.fernet import Fernet
 
 import app.instamart_client as client_module
 from app.checkout_attempts import CheckoutAttempts
-from app.confirmed_connections import ConfirmedConnections
+from app.connections import ConfirmedConnections, PendingConnection
 from app.instamart_client import InstamartClient
-from app.pending_connection import PendingConnection
 from app.shopping import Shopping
 
 _MIGRATION = Path(__file__).resolve().parent.parent / 'migrations' / '003_checkout_attempts.sql'

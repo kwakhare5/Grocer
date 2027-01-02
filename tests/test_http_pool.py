@@ -1,5 +1,6 @@
 import concurrent.futures
 import http.client
+import ssl
 import threading
 import time
 from urllib.error import HTTPError
@@ -304,6 +305,7 @@ def test_closes_socket_on_connection_close_header_caller_close_and_http10():
         http.client.RemoteDisconnected('closed'),
         BrokenPipeError('broken'),
         ConnectionResetError('reset'),
+        ssl.SSLEOFError(8, 'EOF occurred in violation of protocol'),
         http.client.BadStatusLine(''),
         http.client.ResponseNotReady('not ready'),
     ],
@@ -462,3 +464,42 @@ def test_slow_connection_factory_does_not_block_pool_checkout():
 
     release.set()
     t.join(timeout=3)
+
+
+def test_http_error_redacts_url_path_and_bot_token():
+    pool, _created = _make_pool(lambda *_: FakeResponse(status=400, reason='Bad Request', body=b'bad'))
+    secret_url = 'https://api.telegram.org/bot12345:SUPERSECRETTOKEN/sendMessage?chat_id=99'
+
+    with pytest.raises(HTTPError) as exc_info:
+        pool.request(secret_url, method='POST', body=b'{}')
+
+    assert exc_info.value.url == 'https://api.telegram.org'
+    assert 'SUPERSECRETTOKEN' not in str(exc_info.value)
+    assert 'sendMessage' not in exc_info.value.url
+
+
+def test_redirect_error_redacts_url_path():
+    pool, _created = _make_pool(
+        lambda *_: FakeResponse(status=302, reason='Found', headers={'Location': 'https://evil.example/'})
+    )
+    secret_url = 'https://api.telegram.org/bot12345:SECRET/getMe'
+
+    with pytest.raises(HTTPError) as exc_info:
+        pool.request(secret_url, method='GET', idempotent=True)
+
+    assert exc_info.value.url == 'https://api.telegram.org'
+    assert 'SECRET' not in str(exc_info.value)
+
+
+def test_slow_trickle_response_hits_wall_clock_deadline():
+    class TrickleResponse(FakeResponse):
+        def read1(self, amt=None):
+            time.sleep(0.06)
+            return b'x'
+
+    pool, created = _make_pool(lambda *_: TrickleResponse(status=200))
+
+    with pytest.raises(TimeoutError):
+        pool.request('https://api.example.com/slow', method='GET', timeout=0.1)
+
+    assert created[0].closed is True

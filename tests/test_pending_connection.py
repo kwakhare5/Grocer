@@ -1,10 +1,9 @@
-import threading
 import weakref
 from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 
-from app.pending_connection import PendingConnection, PendingConnections
+from app.connections import PendingConnection, PendingConnections
 
 
 def issue_button(pending, reference):
@@ -31,16 +30,17 @@ def test_wrong_sender_or_text_cannot_consume_pending_connection():
     assert pending.confirm({'callback_query': {'from': {'id': 123}, 'message': {'chat': {'id': 123, 'type': 'private'}}, 'data': reference}}) is credential
 
 
-def test_expired_credential_is_released_without_an_incoming_request():
-    released = threading.Event()
+def test_expired_credential_is_released_on_next_access():
+    import time
+
     pending = PendingConnections(allowed_user_id=123, lifetime_seconds=0.05)
     credential = PendingConnection(access_token='synthetic-credential', refresh_token=None)
-    observed = weakref.ref(credential, lambda _: released.set())
+    observed = weakref.ref(credential)
     reference = pending.add(credential)
     del credential
-    assert released.wait(2)
-    assert observed() is None
+    time.sleep(0.08)
     assert pending.confirm({'callback_query': {'from': {'id': 123}, 'message': {'chat': {'id': 123, 'type': 'private'}}, 'data': reference}}) is None
+    assert observed() is None
 
 
 def test_restart_loses_pending_connection():
@@ -52,7 +52,7 @@ def test_restart_loses_pending_connection():
 
 def test_expired_connection_is_rejected_even_if_cleanup_is_delayed(monkeypatch):
     now = [1.0]
-    monkeypatch.setattr('app.pending_connection.time.monotonic', lambda: now[0])
+    monkeypatch.setattr('app.connections.time.monotonic', lambda: now[0])
     pending = PendingConnections(allowed_user_id=123)
     reference = pending.add(PendingConnection(access_token='synthetic-credential', refresh_token=None))
     now[0] = 601.0
@@ -69,18 +69,17 @@ def test_parallel_confirmation_returns_credentials_only_once():
     assert sum(result is not None for result in results) == 1
 
 
-def test_timer_start_failure_does_not_keep_credential(monkeypatch):
-    def fail(_timer):
-        raise OSError('timer unavailable')
-
-    monkeypatch.setattr('app.pending_connection.threading.Timer.start', fail)
-    pending = PendingConnections(allowed_user_id=123)
-    credential = PendingConnection(access_token='synthetic-credential', refresh_token=None)
-    observed = weakref.ref(credential)
-    with pytest.raises(OSError):
-        pending.add(credential)
-    del credential
-    assert observed() is None
+def test_pending_connections_are_bounded_and_prune_expired_first(monkeypatch):
+    now = [1.0]
+    monkeypatch.setattr('app.connections.time.monotonic', lambda: now[0])
+    pending = PendingConnections(allowed_user_id=123, lifetime_seconds=60)
+    for idx in range(100):
+        pending.add(PendingConnection(access_token=f'tok-{idx}', refresh_token=None))
+    with pytest.raises(ValueError, match='Too many pending connections'):
+        pending.add(PendingConnection(access_token='overflow', refresh_token=None))
+    now[0] = 62.0
+    reference = pending.add(PendingConnection(access_token='fresh', refresh_token=None))
+    assert isinstance(reference, str)
 
 
 def test_start_reference_cannot_confirm_until_a_button_is_issued():

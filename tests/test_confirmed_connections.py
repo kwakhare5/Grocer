@@ -10,8 +10,7 @@ import pytest
 from cryptography.fernet import Fernet, InvalidToken
 from fastapi.testclient import TestClient
 
-from app.confirmed_connections import ConfirmedConnections
-from app.pending_connection import PendingConnection, PendingConnections
+from app.connections import ConfirmedConnections, PendingConnection, PendingConnections
 from app.telegram_webhook import create_app
 
 

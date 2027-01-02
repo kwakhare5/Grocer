@@ -81,7 +81,7 @@ All live rows below were measured directly from non-PII Render timing logs (`LIV
 
 | Live check (`2026-12-31` – `2027-01-01`) | Result | Notes |
 | --- | --- | --- |
-| Groq pure holdout eval (`scripts/eval_groq.py`, `144` non-shortcut cases) | **`92/95 (96.8%)`** (`0..94`) | `intent_fails=2`, `field_fails=1`, `write_leaks=0`, `provider_errors=0`, `0` `429`s; `p50=475.3 ms` (`p95=784.1 ms`). Batch 3 (`95..143`, incl. `20` OOD) awaits next daily quota reset |
+| Groq pure holdout eval (`scripts/eval_groq.py`, `144` non-shortcut cases) | **`98/101 (97.0%)`** (`0..100`) | `intent_fails=2`, `field_fails=1`, `write_leaks=0`; `p50=476.9 ms` (`p95=815.5 ms`). Auto-stopped on `429` at case `102/144`; remaining `43` cases (incl. `20` OOD) await quota |
 | Website (`https://grocerr.vercel.app`, 5 hits each) | `HTTP 200` / `307` | `/` warm `p50=344.9 ms`, `/?state=` redirect `184.0 ms`, CSS/JS `167.3–239.6 ms`; browser layout verified |
 | Swiggy public OAuth metadata (5 hits) | `HTTP 200` | Warm `p50=307.6 ms` (token exchange `497.9 ms` on `2026-12-30`) |
 | Local test suite (`pytest` and `ruff`) | `457 verified` | Disposable local PostgreSQL (`456 passed` + `13 passed` after fixing HTML-escape assertion in `test_ux_and_buttons.py`); `ruff`: `All checks passed!` (`7a38be1`) |

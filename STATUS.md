@@ -35,10 +35,11 @@ Current verified state for the single-user pilot (`LIVE_CHECKOUT_ENABLED=false`)
   - `python -m ruff check app tests scripts` -> `All checks passed!`
   - `python -u scripts/eval_groq.py --dry-run` -> `privacy_check: PASS (corpus_pii=0)`, `duplicate_check: PASS (duplicates=0)`, `shortcut=0 groq_pending=144`
   - `python -m pytest -q` -> `456 passed, 1 failed in 29.33s` (fixed `&lt;item&gt;` assertion in `tests/test_ux_and_buttons.py` -> `13 passed in 0.80s`; all `457` tests verified)
-- **Live pure Groq holdout eval (`2027-01-01`, `12 s` paced, `0..94` of `144`, `0` shortcuts, `0` `429`s):**
+- **Live pure Groq holdout eval (`2027-01-01` – `2027-01-02`, `12 s` paced, `0..100` of `144`, `0` shortcuts):**
   - Batch 1 (`0..49`, `.scratch/cleanup-and-eval-hygiene/eval-0-49.json`): `48/50 (96.0%)`, `intent_fails=1`, `field_fails=1`, `write_leaks=0`, `p50=539.5 ms`, `p95=1139.8 ms`, `max=2701.7 ms` (`011` `"onoin"`, `033` `"ek dahi cart me daal do"` `qty=None`)
   - Batch 2 (`50..94`, `.scratch/cleanup-and-eval-hygiene/eval-50-94.json`): `44/45 (97.8%)`, `intent_fails=1`, `field_fails=0`, `write_leaks=0`, `p50=370.3 ms`, `p95=724.6 ms`, `max=784.1 ms` (`090` `"go ahead and review my cart to order"`)
-  - Combined `0..94`: **`92/95 (96.8%)`, `write_leaks=0`, `provider_errors=0`**, `min=225.6 p50=475.3 p95=784.1 max=2701.7 ms`
+  - Batch 3 partial (`95..100`, `.scratch/cleanup-and-eval-hygiene/eval-95-143.json`): `6/6` valid (`write_leaks=0`, `p50=522.2 ms`), auto-stopped on `429` at case `102/144`
+  - Combined valid `0..100`: **`98/101 (97.0%)`, `write_leaks=0`, `provider_errors=0`**, `min=225.6 p50=476.9 p95=815.5 max=2701.7 ms`
 - **Hosted deploy (`grocer-backend`, `srv-dagm3fijnfac73e5iod0`):** `dep-dcrkcb3l550s73b0vnsg` (`76fc86a`, `live` `06:22:36Z` -> `06:23:35Z`, `--no-access-log`, `SWIGGY_MIN_CALL_INTERVAL_SECONDS=0.5`, `LIVE_CHECKOUT_ENABLED` key present / last recorded `false`).
 - **Live `@Grocerr_bot` timing at `0.5 s` pacing (`76fc86a`, `26/26` webhooks `ok=True`, `25/25` Swiggy `ok=True`, `28/28` Telegram `ok=True`, `0` `429`s, `0` errors):**
   - `Webhook message`: `n=24 min=376.1 p50=584.5 max=1916.4 ms`; `Webhook callback`: `n=2 p50=809.7 ms` (`ack p50=329.2 ms`)
@@ -54,8 +55,8 @@ Current verified state for the single-user pilot (`LIVE_CHECKOUT_ENABLED=false`)
 
 ## Open Items
 
-- **Needs next Groq daily quota reset** (`100/100` spent):
-  - Run Batch 3 (`offset 95, limit 49`, `>= 12 s` paced): `python -u scripts/eval_groq.py --offset 95 --limit 49 --pacing 12 --save-json .scratch/cleanup-and-eval-hygiene/eval-95-143.json`.
+- **Needs Groq quota** (`stopped_on_429` at case `102/144` on `2027-01-02`):
+  - Run remaining `43` cases (`offset 101, limit 43`, `>= 12 s` paced): `python -u scripts/eval_groq.py --offset 101 --limit 43 --pacing 12 --save-json .scratch/cleanup-and-eval-hygiene/eval-101-143.json`.
   - Optional: fix the `3` misses (`"onoin"`, `"ek dahi cart me daal do"`, `"go ahead and review my cart to order"`) and remove the `20` older holdout phrases inside `_SYSTEM_PROMPT` once quota can verify `>= 95%`.
 - **Gated / ongoing:**
   - Revert `SWIGGY_MIN_CALL_INTERVAL_SECONDS` from `0.5` to `1.0` immediately if any Swiggy `429` appears.

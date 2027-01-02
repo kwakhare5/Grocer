@@ -242,11 +242,15 @@ def test_multi_remove_silent_drop_and_ambiguous_labels(local_test_dsn, monkeypat
     assert len([name for name, _ in calls if name == 'update_cart']) == 1
 
     # Ambiguous groups include query name labels.
+    curd = make_cart_item('spin-curd', 'sku-curd', 'Amul Curd', '400 g', 1, 35)
     install_cart_boundary(
         monkeypatch,
-        groq_obj=_multi_remove_groq([{'query': 'milk', 'quantity': None}]),
-        cart_sequence=[{'items': [milk1, milk2]}],
+        groq_obj=_multi_remove_groq([
+            {'query': 'milk', 'quantity': None},
+            {'query': 'curd', 'quantity': None},
+        ]),
+        cart_sequence=[{'items': [milk1, milk2, curd]}, {'items': [milk1, milk2]}],
         forbid_search=True,
     )
-    body2 = post_text(client, 'remove milk', update_id=5031).json()
+    body2 = post_text(client, 'remove milk and curd', update_id=5031).json()
     assert 'Options for "milk":' in body2['text']

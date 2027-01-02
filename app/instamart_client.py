@@ -258,7 +258,7 @@ class InstamartClient:
             return True
 
     def _prepare_call(self, name, *, unavailable_msg, before_dispatch=None):
-        self._ensure_session(before_dispatch=before_dispatch)
+        self._ensure_session()
         if name not in self._tools:
             raise SwiggyToolError(unavailable_msg)
         _pace_call()

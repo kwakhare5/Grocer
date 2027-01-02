@@ -34,21 +34,29 @@
 
   <main class="legal-page">
     <h1>Privacy Policy</h1>
-    <p class="legal-lead">Grocer keeps only what it needs to link your Swiggy Instamart account to Telegram. It deletes temporary data within 24 hours.</p>
+    <p class="legal-lead">Grocer keeps only what it needs to link your Swiggy Instamart account to Telegram. Temporary rows are deleted after 24 hours on startup or hourly traffic.</p>
 
     <section class="legal-block">
-      <h2>What we store</h2>
+      <h2>What we store (Neon)</h2>
       <ul>
         <li>Your encrypted Swiggy login, saved only after you tap confirm in Telegram, and kept until you disconnect.</li>
-        <li>Numeric Telegram update IDs only, with no message text or personal details, to stop duplicate replies. They are deleted after 24 hours when the bot next wakes up or gets a message.</li>
-        <li>Checkout lock records with your Telegram user ID, order total, status, and Swiggy order or payment IDs only, with no items or addresses, to prevent duplicate orders. Finished records are deleted after 24 hours.</li>
-        <li>Address, cart, and order prompts stay in server memory only for up to 10 minutes, or until a restart. They are never saved to the database.</li>
+        <li>Numeric Telegram update IDs only, with no message text or personal details, to stop duplicate replies.</li>
+        <li>Checkout lock rows with your Telegram user ID, order total, status, Swiggy order or payment IDs, <code>cart_fingerprint</code>, and <code>attempt_id</code>, with no items or addresses, to prevent duplicate orders.</li>
+        <li>Temporary update IDs and finished checkout lock rows are deleted after 24 hours on startup or hourly when traffic arrives. If the bot sits idle, they may stay longer than 24 hours until the next wake-up.</li>
       </ul>
     </section>
 
     <section class="legal-block">
-      <h2>What we do not send to AI</h2>
-      <p>Grocer uses AI only to understand what you want to buy. It never sends your saved addresses, phone number, Swiggy login, or past orders to the AI.</p>
+      <h2>What stays in memory</h2>
+      <ul>
+        <li>Your selected address ID stays in server memory until you disconnect, reconnect, or the server restarts.</li>
+        <li>Address, cart, and order prompts stay in server memory for up to 10 minutes, or until a restart. They are never saved to the database.</li>
+      </ul>
+    </section>
+
+    <section class="legal-block">
+      <h2>What we send to AI (Groq)</h2>
+      <p>Grocer sends sanitized chat messages to Groq only to understand what you want to buy. It never sends your saved addresses, phone number, Swiggy login, or past orders to Groq. Free-form street addresses typed into chat are not automatically redacted.</p>
     </section>
 
     <section class="legal-block">
@@ -58,7 +66,7 @@
 
     <section class="legal-block">
       <h2>Third-party services</h2>
-      <p>Swiggy Instamart handles products, prices, carts, and orders. Telegram delivers your messages. Their own terms and privacy policies apply.</p>
+      <p>Vercel hosts this website and forwards the <code>/?state=</code> Swiggy sign-in redirect to Render. Render runs the backend. Neon stores the encrypted database rows listed above. Groq reads sanitized chat intent. Swiggy Instamart handles products, prices, carts, and orders. Telegram delivers your messages. Their own terms and privacy policies apply.</p>
     </section>
   </main>
 

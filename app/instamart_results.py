@@ -4,7 +4,7 @@ import json
 import math
 import re
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from decimal import Decimal
 
 TELEGRAM_MESSAGE_MAX_LEN = 4096
@@ -632,7 +632,7 @@ def _format_epoch_timestamp(raw):
         return None
     ts = raw / 1000.0 if raw >= 1e12 else float(raw)
     try:
-        dt = datetime.fromtimestamp(ts, tz=timezone.utc)
+        dt = datetime.fromtimestamp(ts, tz=UTC)
     except (OverflowError, OSError, ValueError):
         return None
     if not (2000 <= dt.year <= 2100):

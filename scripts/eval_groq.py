@@ -16,7 +16,7 @@ import statistics
 import sys
 import time
 from collections import Counter
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -321,7 +321,7 @@ def main(argv=None):
         return 2
 
     selected = slice_cases(HOLDOUT_CASES, offset=args.offset, limit=args.limit)
-    timestamp = datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace('+00:00', 'Z')
+    timestamp = datetime.now(UTC).replace(microsecond=0).isoformat().replace('+00:00', 'Z')
     corpus_dupes = find_duplicate_phrases(HOLDOUT_CASES)
     corpus_pii = find_pii_phrases(HOLDOUT_CASES)
     prompt_overlaps = find_prompt_overlaps(HOLDOUT_CASES, _SYSTEM_PROMPT)

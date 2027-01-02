@@ -1,7 +1,7 @@
 import email.message
 import io
 import json
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from email.utils import format_datetime
 from urllib.error import HTTPError
 
@@ -195,7 +195,7 @@ def test_json_rpc_rate_limit_and_auth_errors_are_identified():
 
 
 def test_parse_retry_after_handles_seconds_dates_bounds_and_invalid():
-    now = datetime(2026, 12, 23, 12, 0, 0, tzinfo=timezone.utc)
+    now = datetime(2026, 12, 23, 12, 0, 0, tzinfo=UTC)
     assert parse_retry_after('15', now=now) == 15
     assert parse_retry_after('9999', now=now) == 300
     assert parse_retry_after('0', now=now) is None

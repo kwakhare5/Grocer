@@ -6,7 +6,7 @@ import math
 import os
 import threading
 import time
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
 from urllib.error import HTTPError
 
@@ -106,8 +106,8 @@ def parse_retry_after(header_value, *, now=None):
     if target is None:
         return None
     if target.tzinfo is None:
-        target = target.replace(tzinfo=timezone.utc)
-    current = datetime.now(timezone.utc) if now is None else now
+        target = target.replace(tzinfo=UTC)
+    current = datetime.now(UTC) if now is None else now
     seconds = math.ceil((target - current).total_seconds())
     if seconds <= 0:
         return None

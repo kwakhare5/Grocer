@@ -1,5 +1,6 @@
 """Connection snapshot, token refresh, and safe Swiggy tool dispatch."""
 
+import http.client
 import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
@@ -15,6 +16,7 @@ from app.local_signin import refresh_token
 READ_ERRORS = (
     SwiggyToolError,
     URLError,
+    http.client.HTTPException,
     OSError,
     TimeoutError,
     psycopg.Error,
@@ -84,7 +86,7 @@ class ShoppingSessionMixin:
                 if new_snapshot is None:
                     raise ReconnectRequired()
                 return new_snapshot, updated
-            except (URLError, OSError, TimeoutError, psycopg.Error, ValueError):
+            except (URLError, http.client.HTTPException, OSError, TimeoutError, psycopg.Error, ValueError):
                 raise ReconnectRequired() from None
 
     def _call(self, name, args, *, expected_snapshot=None, with_snapshot=False, prefetched_snapshot=None):
@@ -181,15 +183,17 @@ class ShoppingSessionMixin:
         except (SwiggyAuthError, HTTPError) as exc:
             if isinstance(exc, HTTPError) and exc.code not in (401, 403):
                 return uncertain
+            if not dispatched:
+                return f'Please sign in to Swiggy again. {unchanged}.'
             return 'Please sign in to Swiggy again, then check your cart before trying again.'
-        except (SwiggyToolError, URLError, OSError, TimeoutError, psycopg.Error, InvalidToken, ValueError):
+        except (SwiggyToolError, URLError, http.client.HTTPException, OSError, TimeoutError, psycopg.Error, InvalidToken, ValueError):
             return uncertain
 
         try:
             after_env = self._call('get_cart', {}, expected_snapshot=snapshot)
             cart_text = format_cart(after_env)
         except (ChoiceExpired, ReconnectRequired, SwiggyRateLimitError, SwiggyToolError,
-                URLError, OSError, TimeoutError, psycopg.Error, InvalidToken, ValueError):
+                URLError, http.client.HTTPException, OSError, TimeoutError, psycopg.Error, InvalidToken, ValueError):
             return reread_failed
         if capture_env is not None:
             capture_env(after_env)

@@ -1,5 +1,6 @@
 """Single-user shopping coordinator; address and cart choices remain in memory."""
 
+import http.client
 import secrets
 import threading
 import time
@@ -11,7 +12,7 @@ from cryptography.fernet import InvalidToken
 from app.cart_actions import CartActionsMixin
 from app.checkout_actions import CheckoutActionsMixin
 from app.checkout_rules import DEFAULT_BUDGET_CAP_PAISE
-from app.conversation import match_shortcut
+from app.conversation import MAX_MESSAGE_CHARS, match_shortcut
 from app.instamart_client import SwiggyRateLimitError, clear_session_cache
 from app.instamart_results import (
     SwiggyToolError,
@@ -32,6 +33,9 @@ __all__ = ['ChoiceExpired', 'ReconnectRequired', 'Shopping']
 
 
 ADDRESS_CACHE_SECONDS = 300
+_CHOICE_TTL_SECONDS = 600
+_MAX_CHOICES = 100
+_PAYMENT_STATUS_PHRASES = frozenset({'check payment status', 'payment status', '/payment_status'})
 STARTER_KEYBOARD = {
     'inline_keyboard': [[
         {'text': '🛒 Cart', 'callback_data': 'nav_cart'},
@@ -61,6 +65,8 @@ def _expired_hint(key):
             return 'That choice expired. Send "track" to check again.'
         if key.startswith('ro_'):
             return 'That choice expired. Send "reorder" to preview again.'
+        if key.startswith('co_ps_'):
+            return 'That button expired. Send "check payment status" to try again.'
         if key.startswith('co_'):
             return 'That review expired. Nothing was ordered — send "checkout" to refresh.'
         if key.startswith('sr_'):
@@ -87,7 +93,6 @@ class Shopping(ShoppingSessionMixin, CartActionsMixin, MoreActionsMixin, Checkou
         self._live_checkout_enabled = live_checkout_enabled is True
         self._lock = threading.Lock()
         self._choices = {}
-        self._timer = None
         self._cart_choices = {}
         self._cart_timers = {}
         self._active_address_id = None
@@ -118,52 +123,85 @@ class Shopping(ShoppingSessionMixin, CartActionsMixin, MoreActionsMixin, Checkou
 
     def reset_in_memory_state(self):
         with self._lock:
-            if self._timer is not None:
-                self._timer.cancel()
-                self._timer = None
             self._choices = {}
-            for timer in self._cart_timers.values():
-                timer.cancel()
             self._cart_timers = {}
             self._cart_choices = {}
             self._active_address_id = None
             self._address_cache = None
         clear_session_cache()
 
-    def _clear(self, generation):
-        with self._lock:
-            if self._timer is generation:
-                self._choices = {}
-                self._timer = None
+    def _prune_choices_locked(self, now):
+        expired = [k for k, v in self._choices.items() if v[0] <= now]
+        for k in expired:
+            self._choices.pop(k, None)
 
-    def _clear_cart_group(self, group_id, generation):
+    def _prune_cart_choices_locked(self, now):
+        expired_groups = {
+            v[0] for v in self._cart_choices.values()
+            if isinstance(v[1], tuple) and len(v[1]) >= 2 and v[1][1] <= now
+        }
+        if expired_groups:
+            self._cart_choices = {
+                k: v for k, v in self._cart_choices.items() if v[0] not in expired_groups
+            }
+
+    def _drop_cart_groups(self, group_ids):
+        if not group_ids:
+            return
+        drop = set(group_ids)
         with self._lock:
-            if self._cart_timers.get(group_id) is generation:
-                self._cart_timers.pop(group_id, None)
-                self._cart_choices = {
-                    key: entry for key, entry in self._cart_choices.items() if entry[0] != group_id
-                }
+            self._cart_choices = {
+                k: v for k, v in self._cart_choices.items() if v[0] not in drop
+            }
 
     def _store_cart_choices(self, entries):
         group_id = secrets.token_urlsafe(8)
+        now = time.monotonic()
         with self._lock:
-            timer = threading.Timer(600, lambda: self._clear_cart_group(group_id, timer))
-            timer.daemon = True
-            self._cart_timers[group_id] = timer
+            self._prune_cart_choices_locked(now)
             for key, payload in entries.items():
                 self._cart_choices[key] = (group_id, payload)
-            try:
-                timer.start()
-            except (OSError, RuntimeError):
-                self._cart_timers.pop(group_id, None)
-                for key in entries:
-                    self._cart_choices.pop(key, None)
-                raise
+            while len(self._cart_choices) > _MAX_CHOICES:
+                oldest_key = next(iter(self._cart_choices))
+                oldest_group = self._cart_choices[oldest_key][0]
+                if oldest_group == group_id:
+                    self._cart_choices.pop(oldest_key, None)
+                else:
+                    self._cart_choices = {
+                        k: v for k, v in self._cart_choices.items() if v[0] != oldest_group
+                    }
+        return group_id
+
+    def _active_payment_status_keyboard(self):
+        attempts = self._checkout_attempts
+        if attempts is None:
+            return None
+        try:
+            active = attempts.get_active(self._store.allowed_user_id)
+        except (psycopg.Error, OSError, ValueError):
+            return None
+        if active is None or not active.paas_id:
+            return None
+        key = 'co_ps_' + secrets.token_urlsafe(12)
+        expiry = time.monotonic() + _CHOICE_TTL_SECONDS
+        try:
+            self._store_cart_choices({key: ('check_payment_status', expiry)})
+        except (OSError, RuntimeError):
+            return None
+        return {'inline_keyboard': [[{'text': 'Check payment status', 'callback_data': key}]]}
+
+    def _handle_checkout_request(self):
+        text, keyboard = self.request_checkout()
+        if keyboard is None and 'waiting for confirmation' in text.lower():
+            keyboard = self._active_payment_status_keyboard()
+        return text, keyboard
 
     def search(self, text):
         raw = text.strip()
-        if not raw or len(raw) > 200:
+        if not raw or len(raw) > MAX_MESSAGE_CHARS:
             return 'Please send a product name.', None
+        if raw.lower().rstrip('?!.').strip() in _PAYMENT_STATUS_PHRASES:
+            return self.check_active_payment_status(), None
         outcome = None
         if raw.startswith('/'):
             outcome = match_shortcut(raw)
@@ -193,7 +231,9 @@ class Shopping(ShoppingSessionMixin, CartActionsMixin, MoreActionsMixin, Checkou
             if outcome.kind == 'reorder_preview':
                 return self.reorder_preview()
             if outcome.kind == 'checkout_request':
-                return self.request_checkout()
+                return self._handle_checkout_request()
+            if outcome.kind == 'rate_limited':
+                return 'AI is busy right now. Please try again in a minute.', None
             if outcome.kind == 'support_handoff':
                 return (
                     'Swiggy does not handle support, refunds, or cancellations here. '
@@ -230,23 +270,14 @@ class Shopping(ShoppingSessionMixin, CartActionsMixin, MoreActionsMixin, Checkou
             selected = self._resolve_address(addresses)
             if selected:
                 return self._find_with_buttons(query, selected, snapshot, prefetched_snapshot=snapshot)
+            now = time.monotonic()
             with self._lock:
-                if self._timer is not None:
-                    self._timer.cancel()
                 self._choices = {}
                 buttons = []
-                for address_id, label in choices:
+                for address_id, label in choices[:_MAX_CHOICES]:
                     key = 'a_' + secrets.token_urlsafe(16)
-                    self._choices[key] = (time.monotonic() + 600, query, address_id, snapshot)
+                    self._choices[key] = (now + _CHOICE_TTL_SECONDS, query, address_id, snapshot)
                     buttons.append([{'text': label[:60], 'callback_data': key}])
-                timer = threading.Timer(600, lambda: self._clear(timer))
-                timer.daemon = True
-                self._timer = timer
-                try:
-                    timer.start()
-                except (OSError, RuntimeError):
-                    self._choices = {}
-                    raise
             return 'Choose a delivery address:', {'inline_keyboard': buttons}
         except ChoiceExpired:
             return 'Connection changed. Please search again.', None
@@ -254,33 +285,33 @@ class Shopping(ShoppingSessionMixin, CartActionsMixin, MoreActionsMixin, Checkou
             return 'Please sign in to Swiggy again.', None
         except SwiggyRateLimitError as exc:
             return rate_limit_message(exc), None
-        except (SwiggyToolError, URLError, OSError, TimeoutError, psycopg.Error, InvalidToken, ValueError, RuntimeError):
+        except (SwiggyToolError, URLError, http.client.HTTPException, OSError, TimeoutError, psycopg.Error, InvalidToken, ValueError, RuntimeError):
             return 'Could not search Swiggy. Check your connection and try again.', None
 
     def choose(self, key):
+        now = time.monotonic()
         with self._lock:
+            self._prune_choices_locked(now)
             choice = self._choices.get(key)
             if choice is None:
                 return 'That choice expired. Please search again.'
             self._choices = {}
-            if self._timer is not None:
-                self._timer.cancel()
-                self._timer = None
-        if time.monotonic() >= choice[0]:
-            return 'That choice expired. Please search again.'
         try:
-            return self._find(choice[1], choice[2], choice[3])
+            text, _keyboard = self._find_with_buttons(choice[1], choice[2], choice[3])
+            return text
         except ChoiceExpired:
             return 'That choice expired. Please search again.'
         except ReconnectRequired:
             return 'Please sign in to Swiggy again.'
         except SwiggyRateLimitError as exc:
             return rate_limit_message(exc)
-        except (SwiggyToolError, URLError, OSError, TimeoutError, psycopg.Error, InvalidToken, ValueError):
+        except (SwiggyToolError, URLError, http.client.HTTPException, OSError, TimeoutError, psycopg.Error, InvalidToken, ValueError, RuntimeError):
             return 'Could not search Swiggy. Check your connection and try again.'
 
     def choose_cart_action(self, key):
+        now = time.monotonic()
         with self._lock:
+            self._prune_cart_choices_locked(now)
             stored = self._cart_choices.get(key)
             if stored is None:
                 return _expired_hint(key), None
@@ -288,11 +319,6 @@ class Shopping(ShoppingSessionMixin, CartActionsMixin, MoreActionsMixin, Checkou
             self._cart_choices = {
                 k: v for k, v in self._cart_choices.items() if v[0] != group_id
             }
-            timer = self._cart_timers.pop(group_id, None)
-            if timer is not None:
-                timer.cancel()
-        if time.monotonic() >= choice[1]:
-            return _expired_hint(key), None
         kind = choice[0]
         if kind == 'add_address':
             _, _, query, qty, address_id, snapshot = choice
@@ -300,6 +326,9 @@ class Shopping(ShoppingSessionMixin, CartActionsMixin, MoreActionsMixin, Checkou
         if kind == 'add_many_address':
             _, _, items, address_id, snapshot = choice
             return self._resolve_and_add_many(items, address_id, snapshot)
+        if kind == 'add_many_confirmed':
+            _, _, ready_items, address_id, snapshot = choice
+            return self._apply_add_many_confirmed(ready_items, address_id, snapshot)
         if kind == 'add_item':
             _, _, candidate, qty, address_id, snapshot = choice
             return self._apply_add(candidate, qty, address_id, snapshot)
@@ -310,8 +339,10 @@ class Shopping(ShoppingSessionMixin, CartActionsMixin, MoreActionsMixin, Checkou
             _, _, alts, address_id, snapshot = choice
             return self._show_more_options(alts, address_id, snapshot)
         if kind == 'cart_inc':
-            _, _, candidate, address_id, snapshot = choice
-            return self._apply_add(candidate, 1, address_id, snapshot)
+            _, _, candidate, snapshot = choice
+            with self._lock:
+                current_address_id = self._active_address_id
+            return self._apply_add(candidate, 1, current_address_id, snapshot)
         if kind == 'cart_dec':
             _, _, spin_id, snapshot = choice
             return self._apply_remove(spin_id, 1, snapshot)
@@ -319,7 +350,7 @@ class Shopping(ShoppingSessionMixin, CartActionsMixin, MoreActionsMixin, Checkou
             _, _, spin_id, snapshot = choice
             return self._apply_remove(spin_id, None, snapshot)
         if kind == 'cart_checkout':
-            return self.request_checkout()
+            return self._handle_checkout_request()
         if kind == 'cart_clear_req':
             return self.request_clear()
         if kind == 'cancel':
@@ -341,19 +372,16 @@ class Shopping(ShoppingSessionMixin, CartActionsMixin, MoreActionsMixin, Checkou
             return self._apply_reorder(ready_items, addr_id, snapshot), None
         if kind == 'checkout_confirm':
             _, _, addr_id, payment_key, fingerprint, expected_paise, snapshot = choice
-            return self._apply_checkout(addr_id, payment_key, fingerprint, expected_paise, snapshot), None
+            text = self._apply_checkout(addr_id, payment_key, fingerprint, expected_paise, snapshot)
+            keyboard = (
+                self._active_payment_status_keyboard()
+                if ('waiting for payment' in text.lower() or 'do not reorder' in text.lower() or 'waiting for confirmation' in text.lower())
+                else None
+            )
+            return text, keyboard
+        if kind == 'check_payment_status':
+            return self.check_active_payment_status(), None
         return 'That choice expired. Nothing was changed — please try again.', None
-
-    def cart(self):
-        try:
-            result = self._call('get_cart', {})
-            return format_cart(result)
-        except ReconnectRequired:
-            return 'Please sign in to Swiggy again.'
-        except SwiggyRateLimitError as exc:
-            return rate_limit_message(exc)
-        except (ChoiceExpired, SwiggyToolError, URLError, OSError, TimeoutError, psycopg.Error, InvalidToken, ValueError):
-            return 'Could not read your cart right now. Please try again.'
 
     def cart_view(self):
         try:
@@ -363,7 +391,7 @@ class Shopping(ShoppingSessionMixin, CartActionsMixin, MoreActionsMixin, Checkou
             return 'Please sign in to Swiggy again.', None
         except SwiggyRateLimitError as exc:
             return rate_limit_message(exc), None
-        except (ChoiceExpired, SwiggyToolError, URLError, OSError, TimeoutError, psycopg.Error, InvalidToken, ValueError):
+        except (ChoiceExpired, SwiggyToolError, URLError, http.client.HTTPException, OSError, TimeoutError, psycopg.Error, InvalidToken, ValueError):
             return 'Could not read your cart right now. Please try again.', None
         return self._attach_cart_controls(text, result, snapshot)
 
@@ -372,11 +400,9 @@ class Shopping(ShoppingSessionMixin, CartActionsMixin, MoreActionsMixin, Checkou
         items = data.get('items') if isinstance(data, dict) else None
         if not isinstance(items, list) or not items:
             return text, None
-        expiry = time.monotonic() + 600
+        expiry = time.monotonic() + _CHOICE_TTL_SECONDS
         entries = {}
         rows = []
-        with self._lock:
-            active_address_id = self._active_address_id
         if len(items) <= 3:
             for item in items:
                 if not isinstance(item, dict):
@@ -403,7 +429,7 @@ class Shopping(ShoppingSessionMixin, CartActionsMixin, MoreActionsMixin, Checkou
                 k_inc = 'ct_' + secrets.token_urlsafe(12)
                 k_del = 'ct_' + secrets.token_urlsafe(12)
                 entries[k_dec] = ('cart_dec', expiry, cand.spin_id, snapshot)
-                entries[k_inc] = ('cart_inc', expiry, cand, active_address_id, snapshot)
+                entries[k_inc] = ('cart_inc', expiry, cand, snapshot)
                 entries[k_del] = ('cart_del', expiry, cand.spin_id, snapshot)
                 rows.append([
                     {'text': f'−1 {short}', 'callback_data': k_dec},
@@ -473,7 +499,3 @@ class Shopping(ShoppingSessionMixin, CartActionsMixin, MoreActionsMixin, Checkou
         except (OSError, RuntimeError):
             return text, None
         return text, {'inline_keyboard': [row]}
-
-    def _find(self, query, address_id, snapshot):
-        text, _keyboard = self._find_with_buttons(query, address_id, snapshot)
-        return text

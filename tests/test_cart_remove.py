@@ -171,3 +171,19 @@ def test_remove_uncertain_write_and_incomplete_other_item(local_test_dsn, monkey
     r2 = post_text(client, 'remove milk', update_id=6502)
     assert 'could not re-read your cart' in r2.json()['text'].lower()
     assert len([name for name, _ in calls if name == 'update_cart']) == 1
+
+
+def test_remove_silent_drop_reports_unconfirmed_change(local_test_dsn, monkeypatch):
+    milk = make_cart_item('spin-milk', 'sku-milk', 'Amul Taaza Milk', '1 L', 1, 70)
+    calls = install_cart_boundary(
+        monkeypatch,
+        groq_obj={'intent': 'cart_remove', 'query': 'milk', 'quantity': None, 'prompt': None, 'items': None},
+        cart_sequence=[_cart([milk]), _cart([milk])],
+        forbid_search=True,
+    )
+    client, _ = make_cart_client(local_test_dsn)
+    resp = post_text(client, 'remove milk', update_id=6601).json()
+    assert 'unconfirmed change' in resp['text'].lower()
+    assert not resp['text'].startswith('Removed ')
+    assert 'reply_markup' not in resp
+    assert len([name for name, _ in calls if name == 'update_cart']) == 1

@@ -319,3 +319,65 @@ def test_uncertain_write_on_error_or_failed_reread_never_retries(local_test_dsn,
     r3 = post_text(client, 'add milk', update_id=5003)
     assert 'could not confirm' in r3.json()['text'].lower()
     assert len([name for name, _ in calls if name == 'update_cart']) == 1
+
+
+def test_stacked_qty_equal_to_four_requires_confirm_button(local_test_dsn, monkeypatch):
+    milk3 = {
+        'spinId': 'spin-m', 'skuId': 'sku-m',
+        'itemName': 'Amul Milk', 'itemVariant': '1 L',
+        'quantity': 3, 'discountedFinalPrice': 210, 'isInStockAndAvailable': True,
+    }
+    milk4 = dict(milk3, quantity=4, discountedFinalPrice=280)
+    calls = install_cart_boundary(
+        monkeypatch,
+        groq_obj={'intent': 'cart_add', 'query': 'milk', 'quantity': 1, 'prompt': None, 'items': None},
+        products=[_product('spin-m', 'sku-m', 'Amul Milk', '1 L', 70, max_qty=10)],
+        cart_sequence=[_cart_payload([milk3]), _cart_payload([milk3]), _cart_payload([milk4], to_pay='₹280')],
+    )
+    client, _ = make_cart_client(local_test_dsn)
+    first = post_text(client, 'add 1 milk', update_id=5101).json()
+    assert 'total 4 in cart' in first['text']
+    assert [name for name, _ in calls if name == 'update_cart'] == []
+
+    confirm_key = first['reply_markup']['inline_keyboard'][0][0]['callback_data']
+    tap = post_callback(client, confirm_key, update_id=5102, callback_id='cb-c4').json()
+    assert tap['text'].startswith('Added Amul Milk (1 L) × 1 (now 4 in cart).')
+    assert len([name for name, _ in calls if name == 'update_cart']) == 1
+
+
+def test_add_rejects_total_exceeding_max_quantity_50(local_test_dsn, monkeypatch):
+    milk40 = {
+        'spinId': 'spin-m', 'skuId': 'sku-m',
+        'itemName': 'Amul Milk', 'itemVariant': '1 L',
+        'quantity': 40, 'discountedFinalPrice': 2800, 'isInStockAndAvailable': True,
+    }
+    calls = install_cart_boundary(
+        monkeypatch,
+        groq_obj={'intent': 'cart_add', 'query': 'milk', 'quantity': 15, 'prompt': None, 'items': None},
+        products=[_product('spin-m', 'sku-m', 'Amul Milk', '1 L', 70, max_qty=100)],
+        cart_sequence=[_cart_payload([milk40])],
+    )
+    client, _ = make_cart_client(local_test_dsn)
+    resp = post_text(client, 'add 15 milk', update_id=5201).json()
+    assert '50 limit' in resp['text']
+    assert [name for name, _ in calls if name == 'update_cart'] == []
+
+
+def test_add_silent_drop_reports_unconfirmed_change(local_test_dsn, monkeypatch):
+    milk1 = {
+        'spinId': 'spin-m', 'skuId': 'sku-m',
+        'itemName': 'Amul Milk', 'itemVariant': '1 L',
+        'quantity': 1, 'discountedFinalPrice': 70, 'isInStockAndAvailable': True,
+    }
+    calls = install_cart_boundary(
+        monkeypatch,
+        groq_obj={'intent': 'cart_add', 'query': 'milk', 'quantity': 1, 'prompt': None, 'items': None},
+        products=[_product('spin-m', 'sku-m', 'Amul Milk', '1 L', 70, max_qty=6)],
+        cart_sequence=[_cart_payload([milk1]), _cart_payload([milk1])],
+    )
+    client, _ = make_cart_client(local_test_dsn)
+    resp = post_text(client, 'add milk', update_id=5301).json()
+    assert 'unconfirmed change' in resp['text'].lower()
+    assert not resp['text'].startswith('Added ')
+    assert 'reply_markup' not in resp
+    assert len([name for name, _ in calls if name == 'update_cart']) == 1

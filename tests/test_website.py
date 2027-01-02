@@ -35,7 +35,7 @@ def test_privacy_and_terms_pages():
     assert privacy.headers.get('cache-control') == 'no-store'
     assert 'Privacy Policy' in privacy.text
     assert '/disconnect' in privacy.text
-    for term in ('Groq', 'Neon', 'Render', 'Vercel', 'cart_fingerprint', 'attempt_id'):
+    for term in ('Groq', 'Neon', 'Render', 'Vercel', 'cart check code', 'order reference'):
         assert term in privacy.text
 
     terms = client.get('/terms')

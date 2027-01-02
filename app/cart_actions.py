@@ -10,6 +10,7 @@ from app.instamart_results import (
     address_choices,
     cart_item_arg,
     cart_write_items,
+    format_amount,
     format_cart,
     match_cart_items,
     merge_cart_add_items,
@@ -158,6 +159,43 @@ def _session_error(exc, unchanged):
 
 
 class CartActionsMixin:
+    def _dispatch_verified_cart_write(
+        self,
+        args,
+        snapshot,
+        expected_changes,
+        success_prefix,
+        *,
+        unchanged,
+        uncertain=_UNCERTAIN_UPDATE,
+        reread_failed=_REREAD_UPDATE,
+        extra_lines=None,
+    ):
+        after_holder = [None]
+        succeeded = [False]
+        mismatches_holder = [[]]
+
+        def format_verified(cart_text):
+            succeeded[0] = True
+            mismatches = verify_cart_changes(after_holder[0], expected_changes)
+            mismatches_holder[0] = mismatches
+            if mismatches:
+                return format_unconfirmed_change(mismatches, cart_text, extra_lines=extra_lines)
+            return f'{success_prefix}\n\n{cart_text}'
+
+        text = self._dispatch_and_reread(
+            'update_cart',
+            args,
+            snapshot,
+            unchanged=unchanged,
+            uncertain=uncertain,
+            reread_failed=reread_failed,
+            format_cart_reply=format_verified,
+            capture_env=lambda env: after_holder.__setitem__(0, env),
+        )
+        verified_env = after_holder[0] if succeeded[0] and not mismatches_holder[0] else None
+        return text, verified_env
+
     def _prompt_address_for_add(self, on_selected, make_choice):
         try:
             snapshot, addresses = self._get_addresses(with_snapshot=True)
@@ -297,29 +335,15 @@ class CartActionsMixin:
             if isinstance(address_id, str) and address_id:
                 args['selectedAddressId'] = address_id
             expected_changes = expected_cart_changes(existing, add_checked=checked)
-            succeeded = [False]
-            mismatches_holder = [[]]
-            after_holder = [None]
-
-            def format_multi(cart_text):
-                succeeded[0] = True
-                mismatches = verify_cart_changes(after_holder[0], expected_changes)
-                mismatches_holder[0] = mismatches
-                if mismatches:
-                    return format_unconfirmed_change(mismatches, cart_text, extra_lines=skipped_lines)
-                return '\n'.join(summary_lines) + '\n\n' + cart_text
-
-            reply_text = self._dispatch_and_reread(
-                'update_cart',
+            reply_text, verified_env = self._dispatch_verified_cart_write(
                 args,
                 snapshot,
+                expected_changes,
+                '\n'.join(summary_lines),
                 unchanged='Nothing was added',
-                uncertain=_UNCERTAIN_UPDATE,
-                reread_failed=_REREAD_UPDATE,
-                format_cart_reply=format_multi,
-                capture_env=lambda env: after_holder.__setitem__(0, env),
+                extra_lines=skipped_lines,
             )
-            if not succeeded[0] or mismatches_holder[0]:
+            if verified_env is None:
                 return reply_text, None
         else:
             cart_text = format_cart(cart_env)
@@ -335,7 +359,7 @@ class CartActionsMixin:
                     ambiguous_lines.append(f'Options for "{query}":')
                     entries = {}
                     for idx, candidate in enumerate(candidates, start=1):
-                        ambiguous_lines.append(f'{idx}. {candidate.name} ({candidate.pack}) — ₹{candidate.price:g}')
+                        ambiguous_lines.append(f'{idx}. {candidate.name} ({candidate.pack}) — ₹{format_amount(candidate.price)}')
                         key = 'ca_' + secrets.token_urlsafe(16)
                         entries[key] = ('add_item', expiry, candidate, qty, address_id, snapshot)
                         buttons.append([{'text': _short_numbered_btn(idx, candidate.name, candidate.price), 'callback_data': key}])
@@ -370,23 +394,13 @@ class CartActionsMixin:
             args['selectedAddressId'] = address_id
         summary_lines = added_lines + skipped_lines
         expected_changes = expected_cart_changes(existing, add_checked=checked)
-        after_holder = [None]
-
-        def format_multi(cart_text):
-            mismatches = verify_cart_changes(after_holder[0], expected_changes)
-            if mismatches:
-                return format_unconfirmed_change(mismatches, cart_text, extra_lines=skipped_lines)
-            return '\n'.join(summary_lines) + '\n\n' + cart_text
-
-        text = self._dispatch_and_reread(
-            'update_cart',
+        text, _ = self._dispatch_verified_cart_write(
             args,
             snapshot,
+            expected_changes,
+            '\n'.join(summary_lines),
             unchanged='Nothing was added',
-            uncertain=_UNCERTAIN_UPDATE,
-            reread_failed=_REREAD_UPDATE,
-            format_cart_reply=format_multi,
-            capture_env=lambda env: after_holder.__setitem__(0, env),
+            extra_lines=skipped_lines,
         )
         return text, None
 
@@ -407,7 +421,7 @@ class CartActionsMixin:
         buttons = []
         expiry = time.monotonic() + 600
         for idx, candidate in enumerate(candidates, start=1):
-            lines.append(f'{idx}. {candidate.name} ({candidate.pack}) — ₹{candidate.price:g}')
+            lines.append(f'{idx}. {candidate.name} ({candidate.pack}) — ₹{format_amount(candidate.price)}')
             key = 'ca_' + secrets.token_urlsafe(16)
             entries[key] = ('add_item', expiry, candidate, qty, address_id, snapshot)
             buttons.append([{'text': _short_numbered_btn(idx, candidate.name, candidate.price), 'callback_data': key}])
@@ -483,29 +497,16 @@ class CartActionsMixin:
             args['selectedAddressId'] = address_id
 
         expected_changes = expected_cart_changes(existing, add_checked={candidate.spin_id: (candidate, qty)})
-        after_holder = [None]
-        mismatches_holder = [[]]
         note = f' (now {stacked_qty} in cart)' if stacked_qty is not None else ''
-
-        def format_add(cart_text):
-            mismatches = verify_cart_changes(after_holder[0], expected_changes)
-            mismatches_holder[0] = mismatches
-            if mismatches:
-                return format_unconfirmed_change(mismatches, cart_text)
-            return f'Added {candidate.name} ({candidate.pack}) × {qty}{note}.\n\n{cart_text}'
-
-        text = self._dispatch_and_reread(
-            'update_cart',
+        text, verified_env = self._dispatch_verified_cart_write(
             args,
             snapshot,
+            expected_changes,
+            f'Added {candidate.name} ({candidate.pack}) × {qty}{note}.',
             unchanged='Nothing was added',
-            uncertain=_UNCERTAIN_UPDATE,
-            reread_failed=_REREAD_UPDATE,
-            format_cart_reply=format_add,
-            capture_env=lambda env: after_holder.__setitem__(0, env),
         )
-        if after_holder[0] is not None and not mismatches_holder[0]:
-            return self._attach_cart_controls(text, after_holder[0], snapshot)
+        if verified_env is not None:
+            return self._attach_cart_controls(text, verified_env, snapshot)
         return text, None
 
     def remove(self, query, qty=None):
@@ -592,29 +593,15 @@ class CartActionsMixin:
 
         if remove_by_spin:
             expected_changes = expected_cart_changes(existing, remove_by_spin=remove_by_spin)
-            succeeded = [False]
-            mismatches_holder = [[]]
-            after_holder = [None]
-
-            def format_multi(cart_text):
-                succeeded[0] = True
-                mismatches = verify_cart_changes(after_holder[0], expected_changes)
-                mismatches_holder[0] = mismatches
-                if mismatches:
-                    return format_unconfirmed_change(mismatches, cart_text, extra_lines=skipped_lines)
-                return '\n'.join(summary_lines) + '\n\n' + cart_text
-
-            reply_text = self._dispatch_and_reread(
-                'update_cart',
+            reply_text, verified_env = self._dispatch_verified_cart_write(
                 {'items': payload_items},
                 snapshot,
+                expected_changes,
+                '\n'.join(summary_lines),
                 unchanged='Nothing was removed',
-                uncertain=_UNCERTAIN_UPDATE,
-                reread_failed=_REREAD_UPDATE,
-                format_cart_reply=format_multi,
-                capture_env=lambda env: after_holder.__setitem__(0, env),
+                extra_lines=skipped_lines,
             )
-            if not succeeded[0] or mismatches_holder[0]:
+            if verified_env is None:
                 return reply_text, None
         else:
             cart_text = format_cart(cart_env)
@@ -668,28 +655,15 @@ class CartActionsMixin:
             return 'That item is no longer in your cart. Nothing was changed.', None
 
         expected_changes = expected_cart_changes(existing, remove_by_spin={target_spin_id: qty})
-        after_holder = [None]
-        mismatches_holder = [[]]
-
-        def format_remove(cart_text):
-            mismatches = verify_cart_changes(after_holder[0], expected_changes)
-            mismatches_holder[0] = mismatches
-            if mismatches:
-                return format_unconfirmed_change(mismatches, cart_text)
-            return f'Removed {removed_label} × {removed_qty}.\n\n{cart_text}'
-
-        text = self._dispatch_and_reread(
-            'update_cart',
+        text, verified_env = self._dispatch_verified_cart_write(
             {'items': payload_items},
             snapshot,
+            expected_changes,
+            f'Removed {removed_label} × {removed_qty}.',
             unchanged='Nothing was removed',
-            uncertain=_UNCERTAIN_UPDATE,
-            reread_failed=_REREAD_UPDATE,
-            format_cart_reply=format_remove,
-            capture_env=lambda env: after_holder.__setitem__(0, env),
         )
-        if after_holder[0] is not None and not mismatches_holder[0]:
-            return self._attach_cart_controls(text, after_holder[0], snapshot)
+        if verified_env is not None:
+            return self._attach_cart_controls(text, verified_env, snapshot)
         return text, None
 
     def request_clear(self):

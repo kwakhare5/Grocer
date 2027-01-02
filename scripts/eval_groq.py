@@ -418,7 +418,8 @@ def main(argv=None):
         print('ERROR: GROQ_API_KEY environment variable is required.')
         return 2
 
-    interpreter = GroqInterpreter(api_key, max_tokens=args.max_tokens)
+    interpreter_kwargs = {} if args.max_tokens is None else {'max_tokens': args.max_tokens}
+    interpreter = GroqInterpreter(api_key, **interpreter_kwargs)
     privacy = interpreter.interpret('call 9876543210 for milk')
     privacy_ok = local_privacy_ok and privacy.kind == 'privacy_blocked' and not corpus_pii
     print(

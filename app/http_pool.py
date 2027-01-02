@@ -74,8 +74,15 @@ def _validate_https_url(url):
 def _read_body_with_deadline(response, limit, deadline, conn):
     read_chunk = getattr(response, 'read1', None)
     if not callable(read_chunk):
-        if time.monotonic() >= deadline:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
             raise TimeoutError('Response read timed out')
+        sock = getattr(conn, 'sock', None)
+        if sock is not None:
+            try:
+                sock.settimeout(remaining)
+            except OSError:
+                pass
         return response.read(limit + 1)
     chunks = []
     total = 0
@@ -240,6 +247,12 @@ class HttpsPool:
                 remaining = deadline - time.monotonic()
                 if remaining <= 0:
                     raise TimeoutError('Request timed out')
+                sock = getattr(conn, 'sock', None)
+                if sock is not None:
+                    try:
+                        sock.settimeout(remaining)
+                    except OSError:
+                        pass
                 response = conn.getresponse()
                 status = response.status
                 reason = response.reason

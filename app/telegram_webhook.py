@@ -22,7 +22,6 @@ from app.shopping import Shopping
 
 DEFAULT_RETENTION_HOURS = 24
 PURGE_INTERVAL_SECONDS = 3600
-_MAX_DISCONNECT_REQUESTS = 100
 _MAX_WEBHOOK_BODY_BYTES = 262_144
 
 _TELEGRAM_TIMEOUTS = {
@@ -56,8 +55,6 @@ class DisconnectRequests:
                     if value[2] == update_id and value[1] == snapshot:
                         return token
             self._entries.clear()
-            if len(self._entries) >= _MAX_DISCONNECT_REQUESTS:
-                raise ValueError('Too many pending disconnect requests')
             token = 'd_' + secrets.token_urlsafe(24)
             self._entries[token] = (now + self._lifetime, snapshot, update_id)
             return token
@@ -80,7 +77,6 @@ class TelegramInbox:
     def __init__(self, dsn, *, shared=None):
         if shared is None and (not isinstance(dsn, str) or not dsn):
             raise ValueError('Database connection is required')
-        self._dsn = dsn
         self._db = shared if shared is not None else SharedConnection(dsn)
         self._purger = AsyncPurger(
             lambda: self.purge_expired(isolated=True),
@@ -198,7 +194,22 @@ def format_telegram_html(text):
             out.append(f'• {line[2:]}')
         else:
             out.append(line)
-    return '\n'.join(out)
+    result = '\n'.join(out)
+    if len(result) <= 4096:
+        return result
+    suffix = '\n…(truncated)'
+    budget = 4096 - len(suffix)
+    kept = []
+    used = 0
+    for line in out:
+        extra = len(line) + (1 if kept else 0)
+        if used + extra > budget:
+            break
+        kept.append(line)
+        used += extra
+    if not kept:
+        return html.escape(text[:budget].rstrip(), quote=False) + suffix
+    return '\n'.join(kept) + suffix
 
 
 def create_app(secret, pending=None, store=None, *, local_polling=False, hosted_safe=False,

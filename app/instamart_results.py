@@ -24,24 +24,37 @@ class CartCandidate:
     max_quantity: int | None = None
 
 
-_ERROR_STATUSES = frozenset({
-    'error', 'fail', 'failed', 'failure', 'unauthorized', 'forbidden',
-    'denied', 'invalid', 'rate_limited', 'timeout', 'unavailable',
+_ALWAYS_ERROR_STATUSES = frozenset({
+    'error', 'unauthorized', 'forbidden', 'denied',
+    'invalid', 'rate_limited', 'timeout', 'unavailable',
 })
+_ORDER_ERROR_STATUSES = frozenset({'fail', 'failed', 'failure'})
 _ORDER_LIKE_KEYS = frozenset({
     'orderId', 'order_id', 'deliveryStatus', 'orderStatus', 'eta', 'etaMinutes',
 })
+_INVALID_QTY = object()
 
 
 def format_amount(value):
     if type(value) is int:
         return str(value)
     if type(value) is float and math.isfinite(value):
+        if value == 0:
+            return '0'
         text = format(Decimal(str(value)), 'f')
         if '.' in text:
             text = text.rstrip('0').rstrip('.')
-        return text
+        return '0' if text == '-0' else text
     return str(value)
+
+
+def strip_control_chars(value, *, max_len=128):
+    if not isinstance(value, str):
+        return None
+    cleaned = ''.join(ch for ch in value if ord(ch) >= 32 and ord(ch) != 127).strip()
+    if not cleaned:
+        return None
+    return cleaned[:max_len] if max_len is not None else cleaned
 
 
 def sanitize_display_text(value, *, max_len=120, fallback=''):
@@ -86,9 +99,9 @@ def _has_error_status(envelope):
         return True
     if isinstance(status, str):
         norm = status.strip().lower()
-        if norm == 'error':
+        if norm in _ALWAYS_ERROR_STATUSES:
             return True
-        if norm in _ERROR_STATUSES and not any(k in envelope for k in _ORDER_LIKE_KEYS):
+        if norm in _ORDER_ERROR_STATUSES and not any(k in envelope for k in ('orderId', 'order_id')):
             return True
     return False
 
@@ -160,7 +173,7 @@ def address_choices(envelope):
         address_id, label = item.get('id'), item.get('addressLine')
         if not isinstance(address_id, str) or not address_id or not isinstance(label, str) or not label.strip():
             raise SwiggyToolError('Swiggy returned invalid addresses')
-        choices.append((address_id, label.strip()))
+        choices.append((address_id, sanitize_display_text(label, max_len=180)))
     if len({item[0] for item in choices}) != len(choices):
         raise SwiggyToolError('Swiggy returned duplicate addresses')
     return choices
@@ -247,8 +260,8 @@ def product_candidates(envelope, *, limit=3, query=None):
             candidates.append(CartCandidate(
                 spin_id=spin_id.strip(),
                 sku_id=sku_id,
-                name=name.strip(),
-                pack=pack.strip(),
+                name=sanitize_display_text(name, max_len=120),
+                pack=sanitize_display_text(pack, max_len=60),
                 price=amount,
                 max_quantity=max_quantity,
             ))
@@ -312,8 +325,8 @@ def cart_write_items(envelope):
             'skuId': sku_id,
             'quantity': quantity,
             'maxQuantity': max_quantity,
-            'itemName': raw_name.strip() if isinstance(raw_name, str) and raw_name.strip() else 'item',
-            'itemVariant': raw_variant.strip() if isinstance(raw_variant, str) and raw_variant.strip() else '',
+            'itemName': sanitize_display_text(raw_name, max_len=120, fallback='item'),
+            'itemVariant': sanitize_display_text(raw_variant, max_len=60, fallback=''),
         })
     return result
 
@@ -609,7 +622,7 @@ def _parse_order_item_qty(raw_qty):
         return None
     if type(raw_qty) is int and not isinstance(raw_qty, bool) and raw_qty >= 1:
         return raw_qty
-    return False
+    return _INVALID_QTY
 
 
 def _format_epoch_timestamp(raw):
@@ -661,7 +674,7 @@ def _format_order_items(raw_items):
         if not name:
             continue
         qty = _parse_order_item_qty(_order_field(entry, ('quantity', 'qty')))
-        if qty is False:
+        if qty is _INVALID_QTY:
             continue
         if qty is not None:
             parts.append(f'{name} × {qty}')
@@ -718,7 +731,7 @@ def order_id(order):
     for key in ('orderId', 'order_id', 'id'):
         raw = order.get(key)
         if isinstance(raw, str):
-            cleaned = ''.join(ch for ch in raw if ord(ch) >= 32 and ord(ch) != 127).strip()
+            cleaned = strip_control_chars(raw, max_len=None)
             if cleaned and len(cleaned) <= 128:
                 return cleaned
         if type(raw) is int and not isinstance(raw, bool):
@@ -773,7 +786,7 @@ def extract_reorder_items(order, *, limit=3):
         if not name:
             continue
         raw_qty = _parse_order_item_qty(_order_field(entry, ('quantity', 'qty')))
-        if raw_qty is False:
+        if raw_qty is _INVALID_QTY:
             continue
         qty = 1 if raw_qty is None else raw_qty
         parsed.append((name, qty))

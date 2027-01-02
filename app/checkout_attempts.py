@@ -58,7 +58,6 @@ class CheckoutAttempts:
     def __init__(self, dsn, *, shared=None):
         if shared is None and (not isinstance(dsn, str) or not dsn):
             raise ValueError('Database connection is required')
-        self._dsn = dsn
         self._db = shared if shared is not None else SharedConnection(dsn)
         self._purger = AsyncPurger(
             lambda: self.purge_expired_terminal(isolated=True),

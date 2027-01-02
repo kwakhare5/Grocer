@@ -141,7 +141,9 @@ def test_updates_timeout_on_reused_socket_and_replaces_dead_socket():
 
     assert len(created) == 1
     assert created[0].timeout == 3
-    assert created[0].sock.timeouts == [15, 3]
+    assert created[0].sock.timeouts[0] == 15
+    assert 3 in created[0].sock.timeouts
+    assert created[0].sock.timeouts[-1] <= 3
 
     created[0].sock.fail_settimeout = True
     pool.request('https://api.example.com/c', timeout=7)
@@ -503,3 +505,14 @@ def test_slow_trickle_response_hits_wall_clock_deadline():
         pool.request('https://api.example.com/slow', method='GET', timeout=0.1)
 
     assert created[0].closed is True
+
+
+def test_getresponse_applies_remaining_deadline_to_socket():
+    def handler(*_):
+        time.sleep(0.05)
+        return FakeResponse(body=b'ok')
+
+    pool, created = _make_pool(handler)
+    resp = pool.request('https://api.example.com/ok', method='GET', timeout=1.0)
+    assert resp.body == b'ok'
+    assert any(0 < val < 1.0 for val in created[0].sock.timeouts)

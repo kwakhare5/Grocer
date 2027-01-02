@@ -401,6 +401,8 @@ class GroqInterpreter:
     def interpret(self, text):
         if not isinstance(text, str):
             return Interpretation('clarify', prompt='Please send one short product question or name.')
+        if len(text) > MAX_MESSAGE_CHARS * 4:
+            return Interpretation('clarify', prompt='Please send one short product question or name.')
         cleaned = _normalize_input(text)
         if not cleaned or len(cleaned) > MAX_MESSAGE_CHARS:
             return Interpretation('clarify', prompt='Please send one short product question or name.')

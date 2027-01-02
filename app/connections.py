@@ -32,6 +32,15 @@ class PendingConnection:
             raise ValueError('Invalid refresh state')
 
 
+@dataclass
+class _PendingEntry:
+    expires_at: float
+    credential: PendingConnection
+    button: str | None = None
+    update_id: int | None = None
+    sequence: int = 0
+
+
 class PendingConnections:
     def __init__(self, allowed_user_id, lifetime_seconds=600):
         if type(allowed_user_id) is not int or allowed_user_id <= 0:
@@ -52,7 +61,7 @@ class PendingConnections:
     def _prune_expired(self, now):
         expired = [
             key for key, value in self._entries.items()
-            if value[0] <= now or value[4] <= self._confirmed_sequence
+            if value.expires_at <= now or value.sequence <= self._confirmed_sequence
         ]
         for key in expired:
             self._entries.pop(key, None)
@@ -68,7 +77,7 @@ class PendingConnections:
             now = time.monotonic()
             self._prune_expired(now)
             entry = self._entries.get(reference)
-            if entry is None or entry[2] is not None:
+            if entry is None or entry.button is not None:
                 raise ValueError('Pending connection unavailable')
         return f'https://t.me/{bot_username}?start={reference}'
 
@@ -84,7 +93,11 @@ class PendingConnections:
             while reference in self._entries:
                 reference = secrets.token_urlsafe(24)
             self._sequence += 1
-            self._entries[reference] = (now + self._lifetime, credential, None, None, self._sequence)
+            self._entries[reference] = _PendingEntry(
+                expires_at=now + self._lifetime,
+                credential=credential,
+                sequence=self._sequence,
+            )
         return reference
 
     def is_allowed_message(self, update):
@@ -111,18 +124,13 @@ class PendingConnections:
             entry = self._entries.get(reference)
             if entry is None:
                 return None
-            if entry[2] is not None:
-                if local_replay and type(update_id) is int and update_id >= 0 and entry[3] == update_id:
-                    return entry[2]
+            if entry.button is not None:
+                if local_replay and type(update_id) is int and update_id >= 0 and entry.update_id == update_id:
+                    return entry.button
                 return None
             button = 'c_' + secrets.token_urlsafe(24)
-            self._entries[reference] = (
-                entry[0],
-                entry[1],
-                button,
-                update_id if type(update_id) is int and update_id >= 0 else None,
-                entry[4],
-            )
+            entry.button = button
+            entry.update_id = update_id if type(update_id) is int and update_id >= 0 else None
             return button
 
     def confirm(self, update):
@@ -149,11 +157,11 @@ class PendingConnections:
         with self._lock:
             now = time.monotonic()
             self._prune_expired(now)
-            key = next((key for key, value in self._entries.items() if value[2] == reference), None)
+            key = next((key for key, value in self._entries.items() if value.button == reference), None)
             entry = self._entries.pop(key, None)
             if entry is None:
                 return None
-            return entry[1], entry[4]
+            return entry.credential, entry.sequence
 
     def mark_confirmed(self, sequence):
         with self._lock:
@@ -167,7 +175,6 @@ class ConfirmedConnections:
             raise ValueError('Database connection is required')
         if type(allowed_user_id) is not int or allowed_user_id <= 0:
             raise ValueError('A positive Telegram user ID is required')
-        self._dsn = dsn
         self._db = shared if shared is not None else SharedConnection(dsn)
         self._cipher = Fernet(encryption_key)
         self._allowed_user_id = allowed_user_id

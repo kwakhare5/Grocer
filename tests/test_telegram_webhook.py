@@ -154,3 +154,12 @@ def test_disconnect_command_is_case_insensitive_and_cancel_acks(local_test_dsn):
     resp2 = client.post('/telegram/webhook', headers={'X-Telegram-Bot-Api-Secret-Token': 'secret'}, json=cb)
     assert resp2.status_code == 200
     assert any(a['method'] == 'answerCallbackQuery' for a in sent)
+
+
+def test_format_telegram_html_caps_final_output_at_4096():
+    from app.telegram_webhook import format_telegram_html
+
+    raw = '\n'.join(['- ' + ('<&>' * 40) for _ in range(80)])
+    formatted = format_telegram_html(raw)
+    assert len(formatted) <= 4096
+    assert formatted.endswith('…(truncated)')

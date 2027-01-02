@@ -6,8 +6,6 @@ import time
 from app.cart_actions import (
     check_and_merge_adds,
     expected_cart_changes,
-    format_unconfirmed_change,
-    verify_cart_changes,
 )
 from app.conversation import MAX_QUANTITY
 from app.instamart_client import SwiggyRateLimitError
@@ -15,6 +13,7 @@ from app.instamart_results import (
     address_choices,
     extract_orders,
     extract_reorder_items,
+    format_amount,
     format_delivery_status,
     format_orders,
     order_id,
@@ -299,7 +298,7 @@ class MoreActionsMixin:
                 continue
             cand = candidates[0]
             ready.append((query, cand, qty))
-            ready_lines.append(f'- {cand.name} ({cand.pack}) × {qty} — ₹{cand.price:g}')
+            ready_lines.append(f'- {cand.name} ({cand.pack}) × {qty} — ₹{format_amount(cand.price)}')
 
         lines = ['Reorder preview (nothing added yet):']
         if ready_lines:
@@ -363,7 +362,7 @@ class MoreActionsMixin:
             if live_cand.price != preview_cand.price:
                 drift_lines.append(
                     f'- "{preview_cand.name}" ({preview_cand.pack}) price changed '
-                    f'from ₹{preview_cand.price:g} to ₹{live_cand.price:g}.'
+                    f'from ₹{format_amount(preview_cand.price)} to ₹{format_amount(live_cand.price)}.'
                 )
                 continue
             if live_cand.spin_id in summed:
@@ -388,21 +387,14 @@ class MoreActionsMixin:
             args['selectedAddressId'] = addr_id
         summary_lines = added_lines + skipped_lines
         expected_changes = expected_cart_changes(existing, add_checked=checked)
-        after_holder = [None]
-
-        def format_reorder(cart_text):
-            mismatches = verify_cart_changes(after_holder[0], expected_changes)
-            if mismatches:
-                return format_unconfirmed_change(mismatches, cart_text, extra_lines=skipped_lines)
-            return '\n'.join(summary_lines) + '\n\n' + cart_text
-
-        return self._dispatch_and_reread(
-            'update_cart',
+        text, _ = self._dispatch_verified_cart_write(
             args,
             snapshot,
+            expected_changes,
+            '\n'.join(summary_lines),
             unchanged='Nothing was added',
             uncertain=_UNCERTAIN_REORDER,
             reread_failed=_REREAD_REORDER,
-            format_cart_reply=format_reorder,
-            capture_env=lambda env: after_holder.__setitem__(0, env),
+            extra_lines=skipped_lines,
         )
+        return text

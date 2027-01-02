@@ -257,7 +257,7 @@ class InstamartClient:
                     _SESSION_CACHE = (self._token_hash, self._protocol, self._tools)
             return True
 
-    def _prepare_call(self, name, *, unavailable_msg, before_dispatch=None, check_after_handshake=False):
+    def _prepare_call(self, name, *, unavailable_msg, before_dispatch=None):
         self._ensure_session(before_dispatch=before_dispatch)
         if name not in self._tools:
             raise SwiggyToolError(unavailable_msg)
@@ -281,7 +281,6 @@ class InstamartClient:
             name,
             unavailable_msg='Swiggy cart write tool is unavailable',
             before_dispatch=before_dispatch,
-            check_after_handshake=True,
         )
         if on_dispatch is not None:
             on_dispatch()
@@ -340,7 +339,6 @@ class InstamartClient:
             name,
             unavailable_msg='Swiggy checkout tool is unavailable',
             before_dispatch=before_dispatch,
-            check_after_handshake=True,
         )
         if on_dispatch is not None:
             on_dispatch()

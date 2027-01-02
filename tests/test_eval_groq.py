@@ -295,3 +295,23 @@ def test_live_exit_gate_fails_on_provider_errors_even_with_high_accuracy(tmp_pat
     monkeypatch.setattr(eval_groq, 'GroqInterpreter', FakeInterpreter)
     rc = eval_groq.main(['--pacing', '12', '--save-json', str(tmp_path / 'pe.json')])
     assert rc == 1
+
+
+def test_live_eval_preserves_default_max_tokens(tmp_path, monkeypatch):
+    monkeypatch.setattr(eval_groq, 'HOLDOUT_CASES', [('how much is curd?', 'search')])
+    monkeypatch.setenv('GROQ_API_KEY', 'gsk_synthetic_do_not_leak')
+    monkeypatch.setattr(eval_groq.time, 'sleep', lambda _s: None)
+
+    received_kwargs = {}
+
+    class FakeInterpreter:
+        def __init__(self, api_key, **kwargs):
+            received_kwargs.update(kwargs)
+
+        def interpret(self, text):
+            return Interpretation('privacy_blocked' if '9876543210' in text else 'search', query='curd')
+
+    monkeypatch.setattr(eval_groq, 'GroqInterpreter', FakeInterpreter)
+    rc = eval_groq.main(['--pacing', '12', '--save-json', str(tmp_path / 'mt.json')])
+    assert rc == 0
+    assert 'max_tokens' not in received_kwargs

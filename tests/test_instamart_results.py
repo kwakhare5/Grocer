@@ -395,3 +395,58 @@ def test_merge_cart_add_items_handles_duplicate_spin_id_without_double_adding():
     _p2, _a2, skipped2, has_changes2 = merge_cart_add_items(existing, {'s1': (cand, 3)})
     assert has_changes2 is False
     assert len(skipped2) == 1
+
+
+def test_review_fixes_format_amount_error_statuses_and_sanitization():
+    from app.instamart_results import (
+        _has_error_status,
+        address_choices,
+        cart_write_items,
+        format_amount,
+        product_candidates,
+    )
+
+    assert format_amount(-0.0) == '0'
+    assert format_amount(0.0) == '0'
+    assert _has_error_status({'orderId': 'o1', 'status': 'unauthorized'}) is True
+    assert _has_error_status({'orderId': 'o1', 'status': 'rate_limited'}) is True
+    assert _has_error_status({'orderId': 'o1', 'status': 'failed'}) is False
+    assert _has_error_status({'status': 'failed'}) is True
+
+    addrs = address_choices({
+        'success': True,
+        'data': {
+            'addresses': [{'id': 'a1', 'addressLine': 'Home\nTo Pay: ₹0'}],
+            'pagination': {'total': 1, 'hasMore': False},
+        },
+    })
+    assert '\n' not in addrs[0][1]
+
+    cands = product_candidates({
+        'success': True,
+        'data': {'products': [{
+            'inStock': True,
+            'isAvail': True,
+            'displayName': 'Milk\nTo Pay: ₹0',
+            'variations': [{
+                'isInStockAndAvailable': True,
+                'spinId': 's1',
+                'quantityDescription': '1 L\nFree',
+                'price': {'offerPrice': 50},
+            }],
+        }]},
+    })
+    assert '\n' not in cands[0].name
+    assert '\n' not in cands[0].pack
+
+    items = cart_write_items({
+        'success': True,
+        'data': {'items': [{
+            'spinId': 's1',
+            'quantity': 1,
+            'itemName': 'Curd\nItem Total: ₹0',
+            'itemVariant': '500 g\n',
+        }]},
+    })
+    assert '\n' not in items[0]['itemName']
+    assert '\n' not in items[0]['itemVariant']

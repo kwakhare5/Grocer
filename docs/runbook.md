@@ -47,5 +47,5 @@ Previously flagged keys in `docs/data-inventory.md`: `GROQ_API_KEY`, `GROCER_WEB
 - One Telegram user only. There is no account separation or invite flow yet.
 - Real Swiggy past-order and tracking replies (`get_orders` and `get_delivery_status`) have not been seen live yet. `get_orders` returned `0` orders during the Phase 5 check.
 - Swiggy MCP does not support refunds, cancellations, support chat, or address editing. Grocer directs users to the Swiggy app for those.
-- Groq free tier (`openai/gpt-oss-120b`) limits daily requests (`100` per day seen on 2026-12-24). Keep live test runs (`scripts/eval_groq.py`) at least 12 seconds apart.
+- Groq free tier (`openai/gpt-oss-120b`) limits daily requests (`100` per day seen on 2026-12-24). Keep live test runs (`scripts/eval_groq.py`) at least 16 seconds apart (`--pacing 16` default).
 - Webhook updates are handled at most once (`grocer_telegram_inbox`), not queued. A crash mid-reply can drop one reply instead of acting twice.

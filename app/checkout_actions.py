@@ -24,6 +24,7 @@ from app.instamart_results import (
     cap_telegram_text,
     format_amount,
     sanitize_display_text,
+    strip_control_chars,
 )
 from app.shopping_session import (
     READ_ERRORS,
@@ -79,9 +80,9 @@ def _extract_opaque_ref(payload, keys):
         for key in keys:
             raw = root.get(key)
             if isinstance(raw, str):
-                cleaned = ''.join(ch for ch in raw if ord(ch) >= 32 and ord(ch) != 127).strip()
+                cleaned = strip_control_chars(raw, max_len=128)
                 if cleaned:
-                    return cleaned[:128]
+                    return cleaned
             if type(raw) is int and not isinstance(raw, bool):
                 return str(raw)[:128]
     return None

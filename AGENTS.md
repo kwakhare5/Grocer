@@ -26,7 +26,7 @@ Global rules: read C:\Users\kwakh\.agents\AGENTS.md first. This file adds projec
   - LLM never calls Swiggy directly. Python enforces capabilities, totals, spending limits, SHA-256 cart check codes, and the 3-lock checkout gate.
   - Physical button tap only (Lock 1): Order placed only on a Telegram confirm button tap. Text `"yes"` never orders.
   - Refresh first, then park: Stored refresh token is used on expiry or 401; uncertain refreshes fail closed until reconnect.
-  - Data minimization: Addresses and past orders stay in server memory only (up to 10 minutes, never stored in PostgreSQL). Numeric Telegram update IDs and finished checkout-lock rows are purged after 24 hours.
+  - Data minimization: Addresses and past orders stay in server memory only (never stored in PostgreSQL; selected address ID stays until disconnect, reconnect, or restart; prompts expire within 10 minutes). Numeric Telegram update IDs and finished checkout-lock rows are purged after 24 hours.
   - Unknown never writes.
   - Swiggy errors are not data: `success: false` raises `SwiggyToolError`. Never treat errors as empty success results.
 - Validation and lint: Use dataclasses and strict runtime validation (checked with Ruff). Keep secrets in environment variables or untracked `.env`; never print or commit them.

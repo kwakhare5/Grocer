@@ -26,7 +26,7 @@ Reuse existing accounts where suitable. Karan uses his personal Telegram account
 - Backend: Python and FastAPI on Render.
 - Storage: Neon PostgreSQL for saved state and encrypted logins. Use a throwaway local PostgreSQL database for tests, never the pilot database.
 - Shopping: Swiggy Instamart MCP, called by the backend.
-- Messaging: Telegram Bot API. Use local polling for early tests and an HTTPS webhook when hosted.
+- Messaging: Telegram Bot API over an HTTPS webhook when hosted.
 - Conversation: Groq `openai/gpt-oss-120b`. Python checks its output and decides what runs. Never send addresses, phone numbers, logins, or order history to the AI.
 
 Check existing accounts, hosting, keys, and earlier proof before relying on them. Add only what the current step needs. New packages and database changes require approval.

@@ -87,3 +87,11 @@ Avoid: flag check, prompt guard.
 **Unconfirmed order.**
 An order or payment attempt whose result could not be confirmed with Swiggy. Repeat orders are blocked until it is sorted out.
 Avoid: failed order, retryable payment.
+
+**Disconnect.**
+Unlinking a Swiggy login from Grocer after tapping confirm. Grocer deletes the saved login and clears the selected address.
+Avoid: logout, reset.
+
+**Turned off.**
+Live ordering held shut by default so no real order can be placed until approved separately.
+Avoid: broken, dry-run only.

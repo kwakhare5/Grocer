@@ -274,18 +274,6 @@ def test_database_unavailable_before_claim_returns_error(local_test_dsn):
     assert client.post('/telegram/webhook', headers={'X-Telegram-Bot-Api-Secret-Token': 'secret'}, json=update_for(user)).status_code == 503
 
 
-def test_disconnect_duplicate_sends_one_prompt(local_test_dsn):
-    user = randbits(52) + 1
-    sent = []
-    client = client_for(local_test_dsn, sent.append, user)
-    update = update_for(user, '/disconnect')
-    headers = {'X-Telegram-Bot-Api-Secret-Token': 'secret'}
-    assert client.post('/telegram/webhook', headers=headers, json=update).status_code == 200
-    assert client.post('/telegram/webhook', headers=headers, json=update).status_code == 200
-    assert len(sent) == 1
-    assert sent[0]['text'] == 'Disconnect your Swiggy account?'
-
-
 def test_complete_synthetic_hosted_journey(local_test_dsn, monkeypatch):
     import io
     import json

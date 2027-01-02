@@ -37,7 +37,6 @@ class _PendingEntry:
     expires_at: float
     credential: PendingConnection
     button: str | None = None
-    update_id: int | None = None
     sequence: int = 0
 
 
@@ -113,24 +112,18 @@ class PendingConnections:
     def is_allowed_start(self, update):
         return self.is_allowed_message(update) and update['message']['text'].startswith('/start ')
 
-    def begin_confirmation(self, update, *, local_replay=False):
+    def begin_confirmation(self, update):
         if not self.is_allowed_start(update):
             return None
         reference = update['message']['text'][7:]
-        update_id = update.get('update_id')
         with self._lock:
             now = time.monotonic()
             self._prune_expired(now)
             entry = self._entries.get(reference)
-            if entry is None:
-                return None
-            if entry.button is not None:
-                if local_replay and type(update_id) is int and update_id >= 0 and entry.update_id == update_id:
-                    return entry.button
+            if entry is None or entry.button is not None:
                 return None
             button = 'c_' + secrets.token_urlsafe(24)
             entry.button = button
-            entry.update_id = update_id if type(update_id) is int and update_id >= 0 else None
             return button
 
     def confirm(self, update):

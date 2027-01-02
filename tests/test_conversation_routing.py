@@ -178,26 +178,6 @@ def test_privacy_block_and_provider_error_never_call_swiggy(local_test_dsn, monk
     assert swiggy_calls == []
 
 
-@pytest.mark.parametrize('command', ['/start', '/disconnect', '/help'])
-def test_slash_commands_bypass_groq_and_swiggy(local_test_dsn, monkeypatch, command):
-    groq_calls = []
-    swiggy_calls = []
-
-    def groq(_request):
-        groq_calls.append(1)
-        raise AssertionError('Groq must not be called for slash commands')
-
-    _install_http_boundary(monkeypatch, groq_handler=groq, swiggy_calls=swiggy_calls)
-    response = _client(local_test_dsn).post(
-        '/telegram/webhook',
-        headers={'X-Telegram-Bot-Api-Secret-Token': 'secret'},
-        json=_update(command),
-    )
-    assert response.status_code == 200
-    assert groq_calls == []
-    assert swiggy_calls == []
-
-
 @pytest.mark.parametrize('command', ['/foo', '/delete', '/pay', '/cart?'])
 def test_unknown_slash_commands_return_safe_prompt_without_groq_or_swiggy(local_test_dsn, monkeypatch, command):
     groq_calls = []
@@ -313,6 +293,8 @@ def test_safe_slash_commands_route_directly_and_keep_confirm_gates(local_test_ds
     assert checkout_resp['reply_markup']['inline_keyboard'][0][0]['callback_data'].startswith('co_')
     orders_resp = post_text(client, '/orders', update_id=9507).json()
     assert 'order' in orders_resp['text'].lower()
+    disconnect_resp = post_text(client, '/disconnect', update_id=9508).json()
+    assert 'disconnect' in disconnect_resp['text'].lower()
 
     help_text, help_kb = Shopping(store).search('/help')
     assert 'quick button below' in help_text

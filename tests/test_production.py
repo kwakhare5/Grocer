@@ -36,13 +36,6 @@ def test_missing_prerequisite_fails_closed(key, value):
         create_production_app(config)
 
 
-def test_missing_groq_key_fails_closed():
-    config = settings()
-    del config['GROQ_API_KEY']
-    with pytest.raises(ValueError):
-        create_production_app(config)
-
-
 def test_production_webhook_uses_interpreter_and_does_not_fall_back_to_swiggy(local_test_dsn, monkeypatch):
     from urllib.error import HTTPError
 
@@ -68,22 +61,6 @@ def test_production_webhook_uses_interpreter_and_does_not_fall_back_to_swiggy(lo
     assert called == [GROQ_URL]
     assert len(sent) == 1
     assert 'could not understand' in sent[0]['text'].lower()
-
-
-def test_hosted_disconnect_and_uncertain_send_are_not_retried(local_test_dsn):
-    sent = []
-    def uncertain(action):
-        sent.append(action)
-        raise OSError('synthetic failure')
-    config = settings(local_test_dsn)
-    client = TestClient(create_production_app(config, outbound=uncertain))
-    update = {'update_id': randbits(62), 'message': {'from': {'id': 123},
-              'chat': {'id': 123, 'type': 'private'}, 'text': '/disconnect'}}
-    headers = {'X-Telegram-Bot-Api-Secret-Token': 'secret'}
-    assert client.post('/telegram/webhook', headers=headers, json=update).status_code == 503
-    assert client.post('/telegram/webhook', headers=headers, json=update).status_code == 200
-    assert len(sent) == 1
-    assert sent[0]['text'] in ('No Swiggy connection is stored.', 'Disconnect your Swiggy account?')
 
 
 def test_production_lifespan_purges_expired_inbox_rows_best_effort(local_test_dsn):

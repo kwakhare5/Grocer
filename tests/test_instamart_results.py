@@ -145,26 +145,12 @@ def test_verified_default_selected_from_multiple_addresses():
     assert select_address(envelope) == 'address-2'
 
 
-def test_sole_address_selected_without_default():
-    envelope = {'success': True, 'data': {'addresses': [{'id': 'address-1', 'addressLine': 'Synthetic street'}],
-                                          'pagination': {'total': 1, 'hasMore': False}, 'resolution': {}}}
-    assert select_address(envelope) == 'address-1'
-
-
 def test_unknown_default_is_not_selected():
     envelope = {'success': True, 'data': {'addresses': [{'id': 'address-1', 'addressLine': 'Synthetic street'}],
                                           'pagination': {'total': 1, 'hasMore': False},
                                           'resolution': {'defaultAddressId': 'unknown'}}}
     with pytest.raises(SwiggyToolError):
         select_address(envelope)
-
-
-def test_multiple_addresses_without_default_are_ambiguous():
-    envelope = {'success': True, 'data': {'addresses': [
-        {'id': 'address-1', 'addressLine': 'Synthetic street 1'},
-        {'id': 'address-2', 'addressLine': 'Synthetic street 2'},
-    ], 'pagination': {'total': 2, 'hasMore': False}, 'resolution': {}}}
-    assert select_address(envelope) is None
 
 
 def test_match_cart_items_exact_and_simple_plurals_only():

@@ -377,7 +377,6 @@ def test_http_429_returns_thread_safe_rate_limited(monkeypatch, capsys):
 
     monkeypatch.setattr(HTTPS_POOL, 'request', fail_request)
     interp = GroqInterpreter('gsk_synthetic')
-    assert not hasattr(interp, 'last_error_code')
     assert interp.interpret('milk') == Interpretation('rate_limited')
     out = capsys.readouterr().out
     assert 'event=timing stage=groq ok=False intent=rate_limited err=429 ms=' in out

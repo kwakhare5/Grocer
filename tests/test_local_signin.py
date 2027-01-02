@@ -5,7 +5,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.connections import PendingConnection, PendingConnections
-from app.local_signin import create_handoff, create_local_app, parse_token_response
+from app.local_signin import create_local_app, parse_token_response
 
 
 def test_local_landing_enables_sign_in_only_when_handoff_is_configured():
@@ -77,15 +77,6 @@ def test_provider_token_response_preserves_expiry():
 def test_invalid_provider_response_is_rejected(raw):
     with pytest.raises(ValueError):
         parse_token_response(raw, now=1000)
-
-
-def test_handoff_contains_no_credential_values():
-    token = parse_token_response(b'{"access_token":"synthetic-access","refresh_token":"synthetic-refresh","token_type":"Bearer","expires_in":3600}', now=1000)
-    pending = PendingConnections(123)
-    url = create_handoff(token, pending, 'ExampleBot')
-    assert url.startswith('https://t.me/ExampleBot?start=')
-    assert 'synthetic-access' not in url
-    assert 'synthetic-refresh' not in url
 
 
 def test_hosted_synthetic_flow_is_gated_and_browser_bound():

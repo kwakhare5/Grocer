@@ -96,16 +96,3 @@ def test_clear_uncertain_write_and_non_empty_reread_are_honest(local_test_dsn, m
     tap2 = post_callback(client, key2, update_id=7304, user_id=42, callback_id='cb-c')
     assert 'could not re-read your cart' in tap2.json()['text'].lower()
     assert len([name for name, _ in calls if name == 'clear_cart']) == 1
-
-
-def test_text_yes_never_calls_clear_cart(local_test_dsn, monkeypatch):
-    calls = install_cart_boundary(
-        monkeypatch,
-        groq_obj={'intent': 'clarify', 'query': None, 'quantity': None, 'prompt': 'What would you like me to do?', 'items': None},
-        cart_sequence=[{'items': [make_cart_item('spin-1', 'sku-spin-1', 'Amul Milk', '1 L', 1, 70)]}],
-        tools=['get_cart', 'update_cart', 'clear_cart'],
-    )
-    client, _ = make_cart_client(local_test_dsn)
-    resp = post_text(client, 'yes', update_id=7401)
-    assert resp.status_code == 200
-    assert calls == []

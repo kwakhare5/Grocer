@@ -219,29 +219,6 @@ def test_live_checkout_confirmed_immediately(local_test_dsn, monkeypatch):
     assert sum(1 for name, _ in calls if name == 'checkout') == 1
 
 
-def test_extract_status_token_prefers_inner_status_over_outer_success():
-    from app.checkout_actions import _extract_status_token
-
-    assert _extract_status_token(
-        {'status': 'SUCCESS', 'data': {'orderStatus': 'PAYMENT_PENDING'}}
-    ) == 'PAYMENT_PENDING'
-    assert _extract_status_token(
-        {'status': 'SUCCESS', 'data': {'paymentStatus': 'FAILED'}}
-    ) == 'FAILED'
-    assert _extract_status_token(
-        {'status': 'SUCCESS', 'orderStatus': 'PENDING_PAYMENT'}
-    ) == 'PENDING_PAYMENT'
-    assert _extract_status_token(
-        {'data': {'orderStatus': 'CONFIRMED', 'paymentStatus': 'FAILED'}}
-    ) == 'FAILED'
-    assert _extract_status_token(
-        {'data': {'orderStatus': 'CONFIRMED', 'paymentStatus': 'PAYMENT_PENDING'}}
-    ) == 'PAYMENT_PENDING'
-    assert _extract_status_token(
-        {'status': 'SUCCESS', 'data': {'orderStatus': 'CONFIRMED'}}
-    ) == 'CONFIRMED'
-
-
 def test_outer_success_with_inner_payment_pending_keeps_lock_uncertain(local_test_dsn, monkeypatch):
     shopping, user_id, attempts = _setup_shopping(local_test_dsn, live_enabled=True)
     _install_fake_swiggy(

@@ -43,13 +43,6 @@ def test_expired_credential_is_released_on_next_access():
     assert observed() is None
 
 
-def test_restart_loses_pending_connection():
-    first = PendingConnections(allowed_user_id=123)
-    reference = first.add(PendingConnection(access_token='synthetic-credential', refresh_token=None))
-    restarted = PendingConnections(allowed_user_id=123)
-    assert restarted.confirm({'callback_query': {'from': {'id': 123}, 'message': {'chat': {'id': 123, 'type': 'private'}}, 'data': reference}}) is None
-
-
 def test_expired_connection_is_rejected_even_if_cleanup_is_delayed(monkeypatch):
     now = [1.0]
     monkeypatch.setattr('app.connections.time.monotonic', lambda: now[0])

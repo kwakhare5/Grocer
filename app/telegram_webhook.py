@@ -44,19 +44,15 @@ class DisconnectRequests:
         for token in expired:
             self._entries.pop(token, None)
 
-    def begin(self, snapshot, update_id, *, local_replay=False):
+    def begin(self, snapshot):
         if not isinstance(snapshot, bytes) or not snapshot:
             raise ValueError('Invalid connection snapshot')
         with self._lock:
             now = time.monotonic()
             self._prune_expired(now)
-            if local_replay and type(update_id) is int and update_id >= 0:
-                for token, value in self._entries.items():
-                    if value[2] == update_id and value[1] == snapshot:
-                        return token
             self._entries.clear()
             token = 'd_' + secrets.token_urlsafe(24)
-            self._entries[token] = (now + self._lifetime, snapshot, update_id)
+            self._entries[token] = (now + self._lifetime, snapshot)
             return token
 
     def consume(self, token):
@@ -212,7 +208,7 @@ def format_telegram_html(text):
     return '\n'.join(kept) + suffix
 
 
-def create_app(secret, pending=None, store=None, *, local_polling=False, hosted_safe=False,
+def create_app(secret, pending=None, store=None, *, hosted_safe=False,
                inbox=None, outbound=None, disconnect_enabled=True, interpreter=None,
                checkout_attempts=None, budget_cap_paise=None, live_checkout_enabled=False):
     if not isinstance(secret, str) or not re.fullmatch(r'[A-Za-z0-9_-]{1,256}', secret):
@@ -221,7 +217,7 @@ def create_app(secret, pending=None, store=None, *, local_polling=False, hosted_
         raise ValueError('Pending connections and storage must be configured together')
     if pending is not None and pending.allowed_user_id != store.allowed_user_id:
         raise ValueError('Telegram users must match')
-    if (inbox is None) != (outbound is None) or (inbox is not None and (pending is None or hosted_safe or local_polling or not callable(outbound))):
+    if (inbox is None) != (outbound is None) or (inbox is not None and (pending is None or hosted_safe or not callable(outbound))):
         raise ValueError('Local transport configuration is invalid')
     app = FastAPI()
     failure_lock = threading.Lock()
@@ -356,7 +352,7 @@ def create_app(secret, pending=None, store=None, *, local_polling=False, hosted_
                         if snapshot is None:
                             return {'method': 'sendMessage', 'chat_id': pending.allowed_user_id,
                                     'text': 'No Swiggy connection is stored.'}
-                        token = disconnects.begin(snapshot, update.get('update_id'), local_replay=local_polling)
+                        token = disconnects.begin(snapshot)
                     except (psycopg.Error, OSError, RuntimeError, ValueError):
                         return {'method': 'sendMessage', 'chat_id': pending.allowed_user_id,
                                 'text': 'Could not check your connection. Please try again.'}
@@ -368,7 +364,7 @@ def create_app(secret, pending=None, store=None, *, local_polling=False, hosted_
                         ]]}}
 
             return await asyncio.to_thread(request_disconnect)
-        button = pending.begin_confirmation(update, local_replay=local_polling)
+        button = pending.begin_confirmation(update)
         if button is not None:
             return {'method': 'sendMessage', 'chat_id': pending.allowed_user_id,
                     'text': 'Connect this Swiggy account to Telegram?',

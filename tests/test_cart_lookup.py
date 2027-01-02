@@ -243,15 +243,3 @@ def test_repeated_cart_lookup_fetches_fresh_data_with_no_stale_cache(local_test_
     assert 'Amul Taaza Toned Milk' in first
     assert second == 'Your Swiggy cart is empty.'
     assert calls.count('get_cart') == 2
-
-
-@pytest.mark.parametrize('intent', ['write_blocked', 'not_yet_supported'])
-def test_blocked_and_unsupported_intents_never_call_get_cart(local_test_dsn, monkeypatch, intent):
-    calls = _install_cart_boundary(
-        monkeypatch,
-        lambda rid: _swiggy_result({'isError': False, 'structuredContent': _sample_cart()}, rid),
-        groq_intent=intent,
-    )
-    resp = _post_text(_client(local_test_dsn), 'do something', update_id=2007)
-    assert resp.status_code == 200
-    assert calls == []

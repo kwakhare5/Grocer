@@ -7,8 +7,7 @@ import pytest
 from cryptography.fernet import Fernet
 
 import app.instamart_client as client_module
-from app.confirmed_connections import ConfirmedConnections
-from app.pending_connection import PendingConnection
+from app.connections import ConfirmedConnections, PendingConnection
 from app.shopping import ChoiceExpired, ReconnectRequired, Shopping
 
 

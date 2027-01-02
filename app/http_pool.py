@@ -5,6 +5,7 @@ import io
 import math
 import ssl
 import threading
+import time
 from dataclasses import dataclass
 from urllib.error import HTTPError
 from urllib.parse import urlsplit
@@ -14,10 +15,12 @@ _STALE_SOCKET_ERRORS = (
     http.client.RemoteDisconnected,
     BrokenPipeError,
     ConnectionResetError,
+    ssl.SSLEOFError,
     http.client.BadStatusLine,
     http.client.ResponseNotReady,
 )
 _DEFAULT_ERROR_BODY_BYTES = 65536
+_READ_CHUNK_BYTES = 65536
 
 
 class ResponseTooLargeError(ValueError):
@@ -64,7 +67,35 @@ def _validate_https_url(url):
     target = parsed.path or '/'
     if parsed.query:
         target = f'{target}?{parsed.query}'
-    return host, port, target
+    redacted_url = f'{parsed.scheme}://{parsed.netloc}'
+    return host, port, target, redacted_url
+
+
+def _read_body_with_deadline(response, limit, deadline, conn):
+    read_chunk = getattr(response, 'read1', None)
+    if not callable(read_chunk):
+        if time.monotonic() >= deadline:
+            raise TimeoutError('Response read timed out')
+        return response.read(limit + 1)
+    chunks = []
+    total = 0
+    need = limit + 1
+    while total < need:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise TimeoutError('Response read timed out')
+        sock = getattr(conn, 'sock', None)
+        if sock is not None:
+            try:
+                sock.settimeout(remaining)
+            except OSError:
+                pass
+        chunk = read_chunk(min(_READ_CHUNK_BYTES, need - total))
+        if not chunk:
+            break
+        chunks.append(chunk)
+        total += len(chunk)
+    return b''.join(chunks)
 
 
 def _prepare_headers(headers):
@@ -186,7 +217,7 @@ class HttpsPool:
         max_bytes=1048576,
         idempotent=False,
     ):
-        host, port, target = _validate_https_url(url)
+        host, port, target, redacted_url = _validate_https_url(url)
         if not isinstance(method, str) or not method or not method.isascii() or not method.strip():
             raise ValueError('Invalid HTTP method')
         if isinstance(timeout, bool) or not isinstance(timeout, (int, float)) or not math.isfinite(timeout) or timeout <= 0:
@@ -200,22 +231,26 @@ class HttpsPool:
 
         attempt = 0
         while True:
+            deadline = time.monotonic() + timeout
             conn, reused = self._checkout(key, timeout)
             keep = False
             response = None
             try:
                 conn.request(method, target, body=body, headers=req_headers)
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    raise TimeoutError('Request timed out')
                 response = conn.getresponse()
                 status = response.status
                 reason = response.reason
                 resp_headers = response.headers
 
                 if status in REDIRECT_STATUSES:
-                    raise HTTPError(url, status, reason, resp_headers, None)
+                    raise HTTPError(redacted_url, status, reason, resp_headers, None)
 
                 if not (200 <= status < 300):
                     err_limit = min(max_bytes, _DEFAULT_ERROR_BODY_BYTES)
-                    err_data = response.read(err_limit + 1)
+                    err_data = _read_body_with_deadline(response, err_limit, deadline, conn)
                     if len(err_data) > err_limit:
                         err_data = err_data[:err_limit]
                         keep = False
@@ -225,9 +260,9 @@ class HttpsPool:
                             resp_headers,
                             caller_wants_close=caller_wants_close,
                         )
-                    raise HTTPError(url, status, reason, resp_headers, io.BytesIO(err_data))
+                    raise HTTPError(redacted_url, status, reason, resp_headers, io.BytesIO(err_data))
 
-                data = response.read(max_bytes + 1)
+                data = _read_body_with_deadline(response, max_bytes, deadline, conn)
                 if len(data) > max_bytes:
                     raise ResponseTooLargeError('Response too large')
                 keep = _response_allows_reuse(

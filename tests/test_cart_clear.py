@@ -1,4 +1,4 @@
-from app.pending_connection import PendingConnection
+from app.connections import PendingConnection
 from tests.cart_fakes import (
     install_cart_boundary,
     make_cart_client,

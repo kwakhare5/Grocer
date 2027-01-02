@@ -11,12 +11,15 @@ from fastapi import FastAPI
 
 from app.checkout_attempts import CheckoutAttempts
 from app.checkout_rules import parse_budget_cap_paise
-from app.confirmed_connections import ConfirmedConnections
+from app.connections import ConfirmedConnections, PendingConnections
 from app.conversation import GroqInterpreter
+from app.db import SharedConnection
+from app.http_pool import HTTPS_POOL
 from app.local_signin import create_local_app, exchange_code
-from app.pending_connection import PendingConnections
-from app.telegram_inbox import TelegramInbox
-from app.telegram_polling import telegram_call
+from app.telegram_webhook import (
+    TelegramInbox,
+    telegram_call,
+)
 from app.telegram_webhook import create_app as create_webhook
 from app.website import create_website
 
@@ -57,8 +60,10 @@ def create_production_app(settings=None, *, token_exchange=exchange_code, outbou
         raise ValueError('Invalid Telegram user')
     if not re.fullmatch(r'[0-9]+:[A-Za-z0-9_-]+', settings['GROCER_TELEGRAM_TOKEN']):
         raise ValueError('Invalid Telegram token')
+    dsn = settings['GROCER_DATABASE_URL']
+    shared_db = SharedConnection(dsn)
     pending = PendingConnections(int(user_id))
-    store = ConfirmedConnections(settings['GROCER_DATABASE_URL'], settings['GROCER_ENCRYPTION_KEY'].encode('ascii'), int(user_id))
+    store = ConfirmedConnections(dsn, settings['GROCER_ENCRYPTION_KEY'].encode('ascii'), int(user_id), shared=shared_db)
     website = create_local_app(settings['GROCER_CLIENT_ID'], callback, pending,
                                settings['GROCER_BOT_USERNAME'], hosted_synthetic=True,
                                token_exchange=token_exchange, allowed_origin=backend_origin)
@@ -72,8 +77,8 @@ def create_production_app(settings=None, *, token_exchange=exchange_code, outbou
             telegram_call(token, method, {key: value for key, value in action.items() if key != 'method'})
 
     budget_cap_paise = parse_budget_cap_paise(settings.get('GROCER_BUDGET_CAP_INR'))
-    inbox = TelegramInbox(settings['GROCER_DATABASE_URL'])
-    checkout_attempts = CheckoutAttempts(settings['GROCER_DATABASE_URL'])
+    inbox = TelegramInbox(dsn, shared=shared_db)
+    checkout_attempts = CheckoutAttempts(dsn, shared=shared_db)
     webhook = create_webhook(secret, pending, store, inbox=inbox,
                              outbound=outbound, disconnect_enabled=True, interpreter=interpreter,
                              checkout_attempts=checkout_attempts, budget_cap_paise=budget_cap_paise,
@@ -89,7 +94,11 @@ def create_production_app(settings=None, *, token_exchange=exchange_code, outbou
             await asyncio.to_thread(checkout_attempts.purge_expired_terminal)
         except (psycopg.Error, OSError):
             pass
-        yield
+        try:
+            yield
+        finally:
+            await asyncio.to_thread(shared_db.close)
+            HTTPS_POOL.close_all()
 
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
     app.router.routes.extend(route for route in webhook.routes if getattr(route, 'path', None) == '/telegram/webhook')

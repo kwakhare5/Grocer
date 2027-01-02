@@ -4,8 +4,8 @@ from urllib.parse import parse_qs, urlsplit
 import pytest
 from fastapi.testclient import TestClient
 
+from app.connections import PendingConnection, PendingConnections
 from app.local_signin import create_handoff, create_local_app, parse_token_response
-from app.pending_connection import PendingConnections
 
 
 def test_local_landing_enables_sign_in_only_when_handoff_is_configured():
@@ -89,7 +89,7 @@ def test_handoff_contains_no_credential_values():
 
 
 def test_hosted_synthetic_flow_is_gated_and_browser_bound():
-    from app.pending_connection import PendingConnection
+    from app.connections import PendingConnection
 
     with pytest.raises(ValueError):
         create_local_app('client', 'https://example.test/oauth/callback')
@@ -141,3 +141,43 @@ def test_exchange_and_refresh_disable_retries_and_reject_oversized_response(monk
         exchange_code('cid', 'https://example.test/cb', 'code-1', 'ver-1')
     with pytest.raises(ValueError, match='Token response too large'):
         refresh_token('ref-1')
+
+
+def test_connect_start_returns_429_when_attempts_capped(monkeypatch):
+    from app.local_signin import SignInAttempts
+
+    def capped(_self):
+        raise ValueError('Too many pending sign-in attempts')
+
+    monkeypatch.setattr(SignInAttempts, 'start_bound', capped)
+    client = TestClient(create_local_app('synthetic-client', 'http://localhost:8765/oauth/callback', PendingConnections(123), 'ExampleBot'))
+    resp = client.get('/connect/start', follow_redirects=False)
+    assert resp.status_code == 429
+
+
+def test_callback_escapes_handoff_url_and_matches_delete_cookie_attrs(monkeypatch):
+    import app.local_signin as signin
+
+    def synthetic_exchange(*_args):
+        return PendingConnection('synthetic-access', 'synthetic-refresh')
+
+    monkeypatch.setattr(signin, 'create_handoff', lambda *_args: 'https://t.me/ExampleBot?start=abc&x="quoted"')
+    app = create_local_app(
+        'client',
+        'https://example.test/oauth/callback',
+        PendingConnections(123),
+        'ExampleBot',
+        hosted_synthetic=True,
+        token_exchange=synthetic_exchange,
+    )
+    browser = TestClient(app, base_url='https://example.test', follow_redirects=False)
+    started = browser.get('/connect/start')
+    state = parse_qs(urlsplit(started.headers['location']).query)['state'][0]
+    result = browser.get('/oauth/callback', params={'state': state, 'code': 'test'})
+    assert result.status_code == 200
+    assert 'href="https://t.me/ExampleBot?start=abc&amp;x=&quot;quoted&quot;"' in result.text
+    set_cookie = result.headers['set-cookie']
+    assert 'HttpOnly' in set_cookie
+    assert 'SameSite=lax' in set_cookie
+    assert 'Secure' in set_cookie
+    assert 'Path=/oauth/callback' in set_cookie

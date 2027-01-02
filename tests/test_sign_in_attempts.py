@@ -5,7 +5,7 @@ from urllib.parse import parse_qs, urlsplit
 
 import pytest
 
-from app.sign_in_attempts import SignInAttempts
+from app.local_signin import SignInAttempts
 
 
 def test_new_attempt_uses_one_time_state_and_pkce():
@@ -28,7 +28,7 @@ def test_new_attempt_uses_one_time_state_and_pkce():
 
 def test_expired_and_unknown_state_are_rejected(monkeypatch):
     now = [100.0]
-    monkeypatch.setattr('app.sign_in_attempts.time.monotonic', lambda: now[0])
+    monkeypatch.setattr('app.local_signin.time.monotonic', lambda: now[0])
     attempts = SignInAttempts('test-client', 'http://localhost:8765/oauth/callback')
     url, browser = attempts.start_bound()
     state = parse_qs(urlsplit(url).query)['state'][0]
@@ -78,25 +78,15 @@ def test_timer_evicts_expired_attempt_without_new_sign_in():
     assert attempts.consume_bound(state, browser) is None
 
 
-def test_timer_start_failure_does_not_break_subsequent_sign_in(monkeypatch):
-    fail = [True]
-
-    class MaybeBrokenTimer:
-        def __init__(self, *_args, **_kwargs):
-            self.daemon = False
-
-        def start(self):
-            if fail[0]:
-                raise RuntimeError('cannot start timer')
-
-        def cancel(self):
-            pass
-
-    monkeypatch.setattr('app.sign_in_attempts.threading.Timer', MaybeBrokenTimer)
-    attempts = SignInAttempts('test-client', 'http://localhost:8765/oauth/callback')
-    with pytest.raises(RuntimeError, match='cannot start timer'):
+def test_attempts_are_bounded_and_prune_expired_first(monkeypatch):
+    now = [100.0]
+    monkeypatch.setattr('app.local_signin.time.monotonic', lambda: now[0])
+    attempts = SignInAttempts('test-client', 'http://localhost:8765/oauth/callback', lifetime_seconds=60)
+    for _ in range(100):
         attempts.start_bound()
-    fail[0] = False
+    with pytest.raises(ValueError, match='Too many pending sign-in attempts'):
+        attempts.start_bound()
+    now[0] = 161.0
     url, browser = attempts.start_bound()
     state = parse_qs(urlsplit(url).query)['state'][0]
     assert attempts.consume_bound(state, browser) is not None

@@ -10,8 +10,7 @@ def test_stale_address_tap_does_not_discard_new_choice(local_test_dsn, monkeypat
 
     from cryptography.fernet import Fernet
 
-    from app.confirmed_connections import ConfirmedConnections
-    from app.pending_connection import PendingConnection
+    from app.connections import ConfirmedConnections, PendingConnection
     from tests.http_fakes import patch_https_pool
 
     def synthetic_open(_self, request, timeout):
@@ -50,8 +49,7 @@ def test_old_address_choice_rejected_after_reconnect(local_test_dsn, monkeypatch
 
     from cryptography.fernet import Fernet
 
-    from app.confirmed_connections import ConfirmedConnections
-    from app.pending_connection import PendingConnection
+    from app.connections import ConfirmedConnections, PendingConnection
 
     calls = []
     def synthetic_open(_self, request, timeout):
@@ -95,8 +93,7 @@ def test_address_choice_refreshes_after_401(local_test_dsn, monkeypatch, reconne
     from cryptography.fernet import Fernet
 
     import app.instamart_client as client_module
-    from app.confirmed_connections import ConfirmedConnections
-    from app.pending_connection import PendingConnection
+    from app.connections import ConfirmedConnections, PendingConnection
 
     calls = []
     def synthetic_open(_self, request, timeout):
@@ -151,8 +148,7 @@ def test_search_rejects_connection_changed_during_provider_call(local_test_dsn, 
     from cryptography.fernet import Fernet
 
     import app.instamart_client as client
-    from app.confirmed_connections import ConfirmedConnections
-    from app.pending_connection import PendingConnection
+    from app.connections import ConfirmedConnections, PendingConnection
 
     store = ConfirmedConnections(local_test_dsn, Fernet.generate_key(), 87654323)
     store.save(87654323, PendingConnection('old', None, expires_at=2000000000))
@@ -202,8 +198,7 @@ def test_search_reports_rate_limit_honestly_without_retrying(local_test_dsn, mon
     from cryptography.fernet import Fernet
 
     import app.instamart_client as client_module
-    from app.confirmed_connections import ConfirmedConnections
-    from app.pending_connection import PendingConnection
+    from app.connections import ConfirmedConnections, PendingConnection
 
     attempts = []
 

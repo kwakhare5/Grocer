@@ -113,3 +113,39 @@ def test_production_lifespan_purges_expired_inbox_rows_best_effort(local_test_ds
 def test_production_lifespan_survives_unavailable_database():
     with TestClient(create_production_app(settings('dbname=unused'), outbound=lambda _: None)) as client:
         assert client.post('/telegram/webhook', headers={'X-Telegram-Bot-Api-Secret-Token': 'bad'}, json={}).status_code == 403
+
+
+def test_production_shares_one_db_connection_and_closes_resources(monkeypatch):
+    from app.db import SharedConnection
+    from app.http_pool import HTTPS_POOL
+
+    created_dbs = []
+    closed_dbs = []
+    closed_pools = []
+
+    orig_init = SharedConnection.__init__
+    orig_close = SharedConnection.close
+    orig_pool_close = HTTPS_POOL.close_all
+
+    def tracked_init(self, dsn):
+        orig_init(self, dsn)
+        created_dbs.append(self)
+
+    def tracked_close(self):
+        closed_dbs.append(self)
+        return orig_close(self)
+
+    def tracked_pool_close():
+        closed_pools.append(True)
+        return orig_pool_close()
+
+    monkeypatch.setattr(SharedConnection, '__init__', tracked_init)
+    monkeypatch.setattr(SharedConnection, 'close', tracked_close)
+    monkeypatch.setattr(HTTPS_POOL, 'close_all', tracked_pool_close)
+
+    with TestClient(create_production_app(settings('dbname=unused'), outbound=lambda _: None)):
+        pass
+
+    assert len(created_dbs) == 1
+    assert closed_dbs == created_dbs
+    assert len(closed_pools) == 1

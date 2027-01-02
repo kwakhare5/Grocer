@@ -1,6 +1,6 @@
 import pytest
 
-from app.pending_connection import PendingConnection, PendingConnections
+from app.connections import PendingConnection, PendingConnections
 
 
 def test_handoff_link_contains_only_the_opaque_reference():
@@ -20,7 +20,7 @@ def test_handoff_rejects_invalid_bot_username(username):
 
 def test_handoff_rejects_unknown_and_expired_reference(monkeypatch):
     now = [1.0]
-    monkeypatch.setattr('app.pending_connection.time.monotonic', lambda: now[0])
+    monkeypatch.setattr('app.connections.time.monotonic', lambda: now[0])
     pending = PendingConnections(allowed_user_id=123)
     reference = pending.add(PendingConnection(access_token='synthetic-credential', refresh_token=None))
     with pytest.raises(ValueError):

@@ -79,14 +79,14 @@ def test_invalid_provider_response_is_rejected(raw):
         parse_token_response(raw, now=1000)
 
 
-def test_hosted_synthetic_flow_is_gated_and_browser_bound():
+def test_hosted_mode_flow_is_gated_and_browser_bound():
     from app.connections import PendingConnection
 
     with pytest.raises(ValueError):
         create_local_app('client', 'https://example.test/oauth/callback')
     def synthetic_exchange(*args):
         return PendingConnection('synthetic-access', 'synthetic-refresh')
-    app = create_local_app('client', 'https://example.test/oauth/callback', PendingConnections(123), 'ExampleBot', hosted_synthetic=True, token_exchange=synthetic_exchange)
+    app = create_local_app('client', 'https://example.test/oauth/callback', PendingConnections(123), 'ExampleBot', hosted_mode=True, token_exchange=synthetic_exchange)
     browser = TestClient(app, base_url='https://example.test', follow_redirects=False)
     other = TestClient(app, base_url='https://example.test', follow_redirects=False)
     started = browser.get('/connect/start')
@@ -158,7 +158,7 @@ def test_callback_escapes_handoff_url_and_matches_delete_cookie_attrs(monkeypatc
         'https://example.test/oauth/callback',
         PendingConnections(123),
         'ExampleBot',
-        hosted_synthetic=True,
+        hosted_mode=True,
         token_exchange=synthetic_exchange,
     )
     browser = TestClient(app, base_url='https://example.test', follow_redirects=False)

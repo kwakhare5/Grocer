@@ -26,7 +26,7 @@ _MAX_SIGNIN_ATTEMPTS = 100
 
 
 class SignInAttempts:
-    def __init__(self, client_id, redirect_uri, *, hosted_synthetic=False, lifetime_seconds=600):
+    def __init__(self, client_id, redirect_uri, *, hosted_mode=False, lifetime_seconds=600):
         if not client_id or not redirect_uri:
             raise ValueError('Client ID and redirect URI are required')
         if type(lifetime_seconds) not in (int, float) or not 0 < lifetime_seconds <= 600:
@@ -34,7 +34,7 @@ class SignInAttempts:
         parsed = urlsplit(redirect_uri)
         port = parsed.port
         local = parsed.scheme == 'http' and parsed.hostname in ('localhost', '127.0.0.1') and port is not None
-        hosted = hosted_synthetic is True and parsed.scheme == 'https' and parsed.hostname not in (None, 'localhost', '127.0.0.1')
+        hosted = hosted_mode is True and parsed.scheme == 'https' and parsed.hostname not in (None, 'localhost', '127.0.0.1')
         allowed_paths = ('/', '/oauth/callback') if hosted else ('/oauth/callback',)
         if (not (local or hosted)
                 or parsed.username is not None or parsed.password is not None
@@ -144,20 +144,20 @@ def create_handoff(credential, pending, bot_username):
     return pending.handoff_url(bot_username, reference)
 
 
-def create_local_app(client_id, redirect_uri, pending=None, bot_username=None, *, hosted_synthetic=False, token_exchange=None, allowed_origin=None):
-    if hosted_synthetic and token_exchange is None:
-        raise ValueError('Hosted synthetic mode requires an explicit token exchange')
+def create_local_app(client_id, redirect_uri, pending=None, bot_username=None, *, hosted_mode=False, token_exchange=None, allowed_origin=None):
+    if hosted_mode and token_exchange is None:
+        raise ValueError('Hosted mode requires an explicit token exchange')
     if (pending is None) != (bot_username is None):
         raise ValueError('Pending connections and bot username must be configured together')
     if bot_username is not None and (not isinstance(bot_username, str)
             or not re.fullmatch(r'[A-Za-z0-9_]{5,32}', bot_username) or not bot_username.lower().endswith('bot')):
         raise ValueError('Invalid bot username')
-    attempts = SignInAttempts(client_id, redirect_uri, hosted_synthetic=hosted_synthetic)
+    attempts = SignInAttempts(client_id, redirect_uri, hosted_mode=hosted_mode)
     app = create_website(connect_enabled=pending is not None)
     expected = urlsplit(allowed_origin or redirect_uri)
 
     def correct_origin(request):
-        if not hosted_synthetic:
+        if not hosted_mode:
             return True
         actual = request.url
         return (actual.scheme == 'https' and actual.hostname == expected.hostname
@@ -174,7 +174,7 @@ def create_local_app(client_id, redirect_uri, pending=None, bot_username=None, *
         except (ValueError, OSError, RuntimeError):
             return PlainTextResponse('Swiggy sign-in is busy right now. Please try again.', status_code=429, headers=HEADERS)
         response = RedirectResponse(url, status_code=303, headers=HEADERS)
-        response.set_cookie('grocer_signin', browser, httponly=True, samesite='lax', secure=hosted_synthetic, max_age=600, path='/oauth/callback')
+        response.set_cookie('grocer_signin', browser, httponly=True, samesite='lax', secure=hosted_mode, max_age=600, path='/oauth/callback')
         return response
 
     @app.get('/oauth/callback')
@@ -200,7 +200,7 @@ def create_local_app(client_id, redirect_uri, pending=None, bot_username=None, *
             return PlainTextResponse('Swiggy sign-in is unavailable right now. Please try again.', status_code=503, headers=HEADERS)
         safe_url = html.escape(url, quote=True)
         response = HTMLResponse(f'<!doctype html><html lang="en"><title>Continue to Telegram</title><p>Sign-in received. Your account is not linked yet.</p><a href="{safe_url}" rel="noreferrer">Open Telegram</a></html>', headers=HEADERS)
-        response.delete_cookie('grocer_signin', path='/oauth/callback', httponly=True, samesite='lax', secure=hosted_synthetic)
+        response.delete_cookie('grocer_signin', path='/oauth/callback', httponly=True, samesite='lax', secure=hosted_mode)
         return response
 
     return app

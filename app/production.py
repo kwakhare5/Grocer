@@ -65,7 +65,7 @@ def create_production_app(settings=None, *, token_exchange=exchange_code, outbou
     pending = PendingConnections(int(user_id))
     store = ConfirmedConnections(dsn, settings['GROCER_ENCRYPTION_KEY'].encode('ascii'), int(user_id), shared=shared_db)
     website = create_local_app(settings['GROCER_CLIENT_ID'], callback, pending,
-                               settings['GROCER_BOT_USERNAME'], hosted_synthetic=True,
+                               settings['GROCER_BOT_USERNAME'], hosted_mode=True,
                                token_exchange=token_exchange, allowed_origin=backend_origin)
     if outbound is None:
         token = settings['GROCER_TELEGRAM_TOKEN']

@@ -1,26 +1,42 @@
-# Handoff — Grocer (`feat/simplify-and-harden` Ready for PG Suite, Live 50-Case Eval, and Deploy)
+# Handoff — Grocer (`feat/simplify-and-harden` Ready for Final 17 Groq Cases, Merge & Deploy)
 
-## Current state (2027-01-02 ~17:30 IST)
-- **Branch:** `feat/simplify-and-harden` (not pushed, not merged to `main` yet; `main` at `8592422`, `origin/main` at `411444b`).
-- **Completed locally (Tickets 01–06 + all code-review fixes):**
-  - Collapsed `22` → `17` `app/` modules (merged `confirmed_connections` + `pending_connection` → `connections.py`; `sign_in_attempts` → `local_signin.py`; `disconnect_requests` + `telegram_inbox` + `telegram_polling` → `telegram_webhook.py`).
-  - Deleted `phases/` (`8` files), `BUILD-TICKETS.md`, old `.scratch/` folders, `27` orphan `.pyc` files, dead `Shopping.cart()` / `Shopping._find()` / `_cart_timers`, and `5` merged local `feat/t0*` branches.
-  - Eliminated all `threading.Timer(600)` threads (bounded lazy TTL dicts `<= 100` everywhere); shared `1` `SharedConnection` in `production.py` with clean shutdown in `lifespan`.
-  - Hardened Python safety guards: Unicode/bidi/control-char stripping, newline flattening, obfuscated phone/email/OTP/card/Aadhaar/UPI blocking pre- and post-Groq, `max_tokens=1024`, thread-safe `rate_limited`, compact leak-free `_SYSTEM_PROMPT` (`4,994` → `2,566` chars, `0` eval overlap).
-  - Hardened checkout & cart: inner `orderStatus`/`paymentStatus` priority, `before_dispatch` check, `http.client.HTTPException` handling, DB-error guards, wired read-only `"Check payment status"`, `toPay > 0` + `bill_lines` fingerprint, merged duplicate `spin_id`s before `>= 4` confirm & `50` cap, shared `_dispatch_verified_cart_write()` verification across all cart writes + reorder live freshness check.
-  - Hardened Swiggy/HTTP/webhook/site: error-as-data fixes, full handshake pacing + `Retry-After`, bot-token-safe `HTTPError.url`, wall-clock deadline (including `getresponse()`), webhook body cap + `cx_` ack + final `4096`-char HTML cap, security headers on Vercel & FastAPI, `/health`, `/favicon.ico`, honest `privacy.html`/`index.html`/`terms.html` copy, `.python-version`, `.github/workflows/ci.yml` (with `postgres:16-alpine` service).
-- **Verified locally (`feat/simplify-and-harden`):**
-  - `python -m ruff check app tests scripts` → `All checks passed!`
-  - `python -m pytest -q` → `367 passed, 184 skipped in 14.53s` *(Docker daemon was stopped, so `184` PG-backed tests skipped)*
-  - `python -u scripts/eval_groq.py --dry-run` → `privacy_check: PASS`, `duplicate_check: PASS`, `overlap_check: PASS`, `corpus_total=50 shortcut=0 groq_pending=50`
-- **Render (`grocer-backend`, `srv-dagm3fijnfac73e5iod0`):** still on `76fc86a` (`LIVE_CHECKOUT_ENABLED` locked `false`; manual deploy required after merge to `main`).
-- **Vercel:** still on previous `origin/main` (`HTTP 200`, `/?state=` → `307`).
-- **Groq quota:** ~`39/100` daily requests remaining today (reset ~`20:51 IST`; limit `100` req/day & `8,000 TPM`).
+## Current state (2027-01-02 ~17:56 IST)
+- **Branch:** `feat/simplify-and-harden` (not merged to `main`, not pushed yet; `main` at `8592422`, `origin/main` at `411444b`).
+- **Completed locally (Tickets 01–06 + code-review fixes + 11-test prune + dead-hook cleanup + final polish):**
+  - Collapsed `22` → `17` `app/` modules; deleted `phases/` (`8` files), `BUILD-TICKETS.md`, old `.scratch/` folders, `27` orphan `.pyc` files, dead `Shopping.cart()` / `Shopping._find()` / `_cart_timers`, dead `local_replay`/`local_polling` hooks, and `5` merged local `feat/t0*` branches.
+  - Replaced all `threading.Timer(600)` threads with bounded lazy TTL (`<= 100`); shared `1` `SharedConnection` in `production.py` with clean shutdown; renamed `hosted_synthetic` → `hosted_mode`.
+  - Replaced UI-text payment-status button checks in `app/shopping.py` with direct `_active_payment_status_keyboard()` DB state check.
+  - Hardened Python safety gates, checkout status priority + `before_dispatch` + `HTTPException` + payment recovery, Swiggy error-as-data + full handshake pacing + `Retry-After`, bot-token-safe `HTTPError.url`, wall-clock deadline, webhook body cap + `cx_` ack + final `4096`-char HTML cap, `add_many`/reorder duplicate merge + `>= 4` confirm + `50` cap, shared `_dispatch_verified_cart_write()`, and live reorder freshness.
+  - Prompt shrunk `4,994` → `~2,630` chars (`0` eval overlap) with `reorder_preview` vs `support_handoff` contrast added (case `028` re-check optional after reset).
+  - Site & CI: CSP/security headers (Vercel + FastAPI), `/health`, `/favicon.ico`, plain-English `privacy.html`/`index.html`/`terms.html` copy, `connect.js` guard, `.python-version` (`3.12`), `.github/workflows/ci.yml` (`postgres:16-alpine` service running full PG suite).
+- **Verified locally (disposable `postgres:16-alpine`, removed after each run):**
+  - Full suite (pre-prune, commit `ce14ed6`): **`551 passed in 53.92s`** (`0` failed, `0` skipped).
+  - Prune commit (`9d06d46`, `-11` duplicate/zero-value tests, `-local_replay`/`local_polling`): Ruff `All checks passed!`, targeted PG **`261 passed in 31.20s`**.
+  - Final polish commit (`hosted_mode`, DB-backed payment-status button, `reorder_preview` note): Ruff `All checks passed!`, targeted PG **`189 passed in 30.06s`**, `eval_groq.py --dry-run` `PASS` (`0` PII / `0` duplicates / `0` prompt overlaps, `50` cases, `0` shortcuts).
+- **Live Groq `50`-case eval (`--pacing 16`, `max_tokens=1024`, `0` overlap):**
+  - **Cases `001..033` DONE** (saved in untracked `.scratch/final-eval-0-39.json`; halted cleanly on HTTP `429` at case `034`):
+    - Intent accuracy: **`32/33` (`97.0%`)** (`"onoin"` → `'onion'`, Devanagari, newline injection, `"go ahead and review my cart to order"` all passed).
+    - Exact match: **`29/33` (`87.9%`)**, **`0` write leaks**, `p50=498.3 ms`, `p95=1,084.5 ms`.
+    - Misses (`4`): `028` (`"pichli baar wala saman wapis mangwana hai"` → `support_handoff`; contrast added afterward), `010` (`"add 6 eggs pack"` → `qty=6`, expected `None`; safely button-gated `>= 4`), `011` (`"ek dahi..."` → `qty=None`, expected `1`; safe default `1`), `015` (`"pls add 12 pcs tissue box"` → `qty=12`, expected `None`; safely button-gated `>= 4`).
+  - **Remaining quota:** exhausted today (resets ~`07:45 IST` next morning; originally `14h9m` from `17:35 IST`).
+- **Render (`grocer-backend`, `srv-dagm3fijnfac73e5iod0`):** still on `76fc86a` (`LIVE_CHECKOUT_ENABLED` locked `false`; manual deploy required).
+- **Vercel:** still on previous `origin/main`.
 
-## Remaining steps to close
-1. **Run DB-backed tests** once Docker is running (`GROCER_TEST_DATABASE_URL` pointing to a disposable local `postgres:16-alpine` container): verify all `551` tests (`367 + 184`) pass.
-2. **Run live `50`-case Groq eval** after quota reset (~`20:51 IST`):
-   - `python -u scripts/eval_groq.py --pacing 16 --save-json .scratch/final-eval-50.json`
-   - Goal: `0` write leaks, `>= 96%` accuracy (note `max_tokens=1024` default now applies automatically).
-3. **Merge & deploy (with approval):** merge `feat/simplify-and-harden` → `main`, push to `origin/main` (auto-deploys Vercel + triggers new GitHub CI with Postgres), manually deploy Render, confirm `/health` + `live` + `LIVE_CHECKOUT_ENABLED=false`.
-4. **Update final docs & tidy:** record final `50`-case eval & PG test numbers in `STATUS.md`, `docs/test-log.md`, and `README.md`; remove `.scratch/simplify-and-harden/` once merged; optionally delete the `5` stale remote branches on `origin`.
+## Exact next steps for the new chat
+1. **Run the final `17` Groq cases** once daily quota resets (`>= 18` requests left; optionally re-check case `028` with `--offset 27 --limit 1`):
+   - Load `GROQ_API_KEY` from untracked `.env.local` in memory (never print it).
+   - `python -u scripts/eval_groq.py --offset 33 --limit 17 --pacing 16 --save-json .scratch/final-eval-33-49.json`
+   - Combine with `.scratch/final-eval-0-39.json` for full `50/50` summary (`0` write leaks across all `6` `write_blocked` cases is the main gate).
+2. **Merge & deploy (confirm with Karan first):**
+   - Merge `feat/simplify-and-harden` → `main`.
+   - Push `main` to `origin/main` (auto-deploys Vercel + runs GitHub CI with Postgres).
+   - Manually deploy Render (`grocer-backend`), verify `/health` returns `{"ok": true}` (`200`), service `live`, and `LIVE_CHECKOUT_ENABLED=false`.
+3. **Close cleanly:**
+   - Update `STATUS.md`, `docs/test-log.md`, and `README.md` with the final `540`-test (`551 - 11`) + `50`-case eval numbers and live `/health` check.
+   - Delete untracked `.scratch/simplify-and-harden/` and `.scratch/final-eval-*.json`.
+   - Optional (ask first): delete the `5` stale remote branches on `origin` (`feat/speed-and-accuracy`, `ticket/01-http-pool`, `ticket/04-result-accuracy`, `ticket/07-swiggy-parallel`, `ticket/08-groq-eval`).
+
+## Ongoing / untouched rules
+- Never touch Neon `pending_credentials`, migration ledger, applied migrations `001–003`, or historic tags `legacy-main-2026-10-28` / `legacy-codex-2026-10-28`.
+- Keep `LIVE_CHECKOUT_ENABLED=false` until separately approved; revert `SWIGGY_MIN_CALL_INTERVAL_SECONDS` from `0.5` to `1.0` if any Swiggy `429` appears.
+- Optional future rename (low priority): `local_signin.py` / `create_local_app` and pre-merge test filenames (`test_telegram_polling.py`, `test_telegram_inbox.py`, `test_sign_in_attempts.py`, `test_pending_connection.py`, `test_confirmed_connections.py`).

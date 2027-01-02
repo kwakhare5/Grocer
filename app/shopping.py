@@ -190,7 +190,7 @@ class Shopping(ShoppingSessionMixin, CartActionsMixin, MoreActionsMixin, Checkou
 
     def _handle_checkout_request(self):
         text, keyboard = self.request_checkout()
-        if keyboard is None and 'waiting for confirmation' in text.lower():
+        if keyboard is None:
             keyboard = self._active_payment_status_keyboard()
         return text, keyboard
 
@@ -371,12 +371,7 @@ class Shopping(ShoppingSessionMixin, CartActionsMixin, MoreActionsMixin, Checkou
         if kind == 'checkout_confirm':
             _, _, addr_id, payment_key, fingerprint, expected_paise, snapshot = choice
             text = self._apply_checkout(addr_id, payment_key, fingerprint, expected_paise, snapshot)
-            keyboard = (
-                self._active_payment_status_keyboard()
-                if ('waiting for payment' in text.lower() or 'do not reorder' in text.lower() or 'waiting for confirmation' in text.lower())
-                else None
-            )
-            return text, keyboard
+            return text, self._active_payment_status_keyboard()
         if kind == 'check_payment_status':
             return self.check_active_payment_status(), None
         return 'That choice expired. Nothing was changed — please try again.', None

@@ -15,7 +15,7 @@ from app.connections import ConfirmedConnections, PendingConnections
 from app.conversation import GroqInterpreter
 from app.db import SharedConnection
 from app.http_pool import HTTPS_POOL
-from app.local_signin import create_local_app, exchange_code
+from app.oauth import create_oauth_app, exchange_code
 from app.telegram_webhook import (
     TelegramInbox,
     telegram_call,
@@ -64,7 +64,7 @@ def create_production_app(settings=None, *, token_exchange=exchange_code, outbou
     shared_db = SharedConnection(dsn)
     pending = PendingConnections(int(user_id))
     store = ConfirmedConnections(dsn, settings['GROCER_ENCRYPTION_KEY'].encode('ascii'), int(user_id), shared=shared_db)
-    website = create_local_app(settings['GROCER_CLIENT_ID'], callback, pending,
+    website = create_oauth_app(settings['GROCER_CLIENT_ID'], callback, pending,
                                settings['GROCER_BOT_USERNAME'], hosted_mode=True,
                                token_exchange=token_exchange, allowed_origin=backend_origin)
     if outbound is None:

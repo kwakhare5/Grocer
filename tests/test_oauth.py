@@ -5,21 +5,21 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.connections import PendingConnection, PendingConnections
-from app.local_signin import create_local_app, parse_token_response
+from app.oauth import create_oauth_app, parse_token_response
 
 
 def test_local_landing_enables_sign_in_only_when_handoff_is_configured():
-    disabled = TestClient(create_local_app('synthetic-client', 'http://localhost:8765/oauth/callback'))
+    disabled = TestClient(create_oauth_app('synthetic-client', 'http://localhost:8765/oauth/callback'))
     assert disabled.post('/connect').status_code == 503
     assert disabled.get('/connect/start', follow_redirects=False).status_code == 503
-    configured = TestClient(create_local_app('synthetic-client', 'http://localhost:8765/oauth/callback', PendingConnections(123), 'ExampleBot'))
+    configured = TestClient(create_oauth_app('synthetic-client', 'http://localhost:8765/oauth/callback', PendingConnections(123), 'ExampleBot'))
     assert configured.get('/').status_code == 200
     assert configured.get('/static/connect.js').status_code == 200
     assert configured.post('/connect').status_code == 204
 
 
 def test_callback_rejects_another_browser_without_consuming_the_attempt():
-    app = create_local_app('synthetic-client', 'http://localhost:8765/oauth/callback', PendingConnections(123), 'ExampleBot')
+    app = create_oauth_app('synthetic-client', 'http://localhost:8765/oauth/callback', PendingConnections(123), 'ExampleBot')
     browser = TestClient(app, follow_redirects=False)
     other = TestClient(app, follow_redirects=False)
     started = browser.get('/connect/start')
@@ -39,7 +39,7 @@ def test_duplicate_state_does_not_consume_the_valid_attempt(monkeypatch):
     from tests.http_fakes import patch_https_pool
 
     patch_https_pool(monkeypatch, offline)
-    app = create_local_app('synthetic-client', 'http://localhost:8765/oauth/callback', PendingConnections(123), 'ExampleBot')
+    app = create_oauth_app('synthetic-client', 'http://localhost:8765/oauth/callback', PendingConnections(123), 'ExampleBot')
     browser = TestClient(app, follow_redirects=False)
     started = browser.get('/connect/start')
     state = parse_qs(urlsplit(started.headers['location']).query)['state'][0]
@@ -55,7 +55,7 @@ def test_provider_network_failure_does_not_create_connection(monkeypatch):
     from tests.http_fakes import patch_https_pool
 
     patch_https_pool(monkeypatch, offline)
-    app = create_local_app('synthetic-client', 'http://localhost:8765/oauth/callback', PendingConnections(123), 'ExampleBot')
+    app = create_oauth_app('synthetic-client', 'http://localhost:8765/oauth/callback', PendingConnections(123), 'ExampleBot')
     browser = TestClient(app, follow_redirects=False)
     started = browser.get('/connect/start')
     state = parse_qs(urlsplit(started.headers['location']).query)['state'][0]
@@ -83,10 +83,10 @@ def test_hosted_mode_flow_is_gated_and_browser_bound():
     from app.connections import PendingConnection
 
     with pytest.raises(ValueError):
-        create_local_app('client', 'https://example.test/oauth/callback')
+        create_oauth_app('client', 'https://example.test/oauth/callback')
     def synthetic_exchange(*args):
         return PendingConnection('synthetic-access', 'synthetic-refresh')
-    app = create_local_app('client', 'https://example.test/oauth/callback', PendingConnections(123), 'ExampleBot', hosted_mode=True, token_exchange=synthetic_exchange)
+    app = create_oauth_app('client', 'https://example.test/oauth/callback', PendingConnections(123), 'ExampleBot', hosted_mode=True, token_exchange=synthetic_exchange)
     browser = TestClient(app, base_url='https://example.test', follow_redirects=False)
     other = TestClient(app, base_url='https://example.test', follow_redirects=False)
     started = browser.get('/connect/start')
@@ -104,7 +104,7 @@ def test_exchange_and_refresh_disable_retries_and_reject_oversized_response(monk
     import email.message
 
     from app.http_pool import HTTPS_POOL, HttpResponse, ResponseTooLargeError
-    from app.local_signin import exchange_code, refresh_token
+    from app.oauth import exchange_code, refresh_token
 
     seen = []
 
@@ -135,25 +135,25 @@ def test_exchange_and_refresh_disable_retries_and_reject_oversized_response(monk
 
 
 def test_connect_start_returns_429_when_attempts_capped(monkeypatch):
-    from app.local_signin import SignInAttempts
+    from app.oauth import SignInAttempts
 
     def capped(_self):
         raise ValueError('Too many pending sign-in attempts')
 
     monkeypatch.setattr(SignInAttempts, 'start_bound', capped)
-    client = TestClient(create_local_app('synthetic-client', 'http://localhost:8765/oauth/callback', PendingConnections(123), 'ExampleBot'))
+    client = TestClient(create_oauth_app('synthetic-client', 'http://localhost:8765/oauth/callback', PendingConnections(123), 'ExampleBot'))
     resp = client.get('/connect/start', follow_redirects=False)
     assert resp.status_code == 429
 
 
 def test_callback_escapes_handoff_url_and_matches_delete_cookie_attrs(monkeypatch):
-    import app.local_signin as signin
+    import app.oauth as signin
 
     def synthetic_exchange(*_args):
         return PendingConnection('synthetic-access', 'synthetic-refresh')
 
     monkeypatch.setattr(signin, 'create_handoff', lambda *_args: 'https://t.me/ExampleBot?start=abc&x="quoted"')
-    app = create_local_app(
+    app = create_oauth_app(
         'client',
         'https://example.test/oauth/callback',
         PendingConnections(123),

@@ -11,7 +11,7 @@ from cryptography.fernet import InvalidToken
 
 from app.instamart_client import InstamartClient, SwiggyAuthError, SwiggyRateLimitError
 from app.instamart_results import SwiggyToolError, format_cart, product_candidates
-from app.local_signin import refresh_token
+from app.oauth import refresh_token
 
 READ_ERRORS = (
     SwiggyToolError,

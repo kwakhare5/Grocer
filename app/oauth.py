@@ -144,7 +144,7 @@ def create_handoff(credential, pending, bot_username):
     return pending.handoff_url(bot_username, reference)
 
 
-def create_local_app(client_id, redirect_uri, pending=None, bot_username=None, *, hosted_mode=False, token_exchange=None, allowed_origin=None):
+def create_oauth_app(client_id, redirect_uri, pending=None, bot_username=None, *, hosted_mode=False, token_exchange=None, allowed_origin=None):
     if hosted_mode and token_exchange is None:
         raise ValueError('Hosted mode requires an explicit token exchange')
     if (pending is None) != (bot_username is None):

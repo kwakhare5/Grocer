@@ -5,7 +5,7 @@ from urllib.parse import parse_qs, urlsplit
 
 import pytest
 
-from app.local_signin import SignInAttempts
+from app.oauth import SignInAttempts
 
 
 def test_new_attempt_uses_one_time_state_and_pkce():
@@ -28,7 +28,7 @@ def test_new_attempt_uses_one_time_state_and_pkce():
 
 def test_expired_and_unknown_state_are_rejected(monkeypatch):
     now = [100.0]
-    monkeypatch.setattr('app.local_signin.time.monotonic', lambda: now[0])
+    monkeypatch.setattr('app.oauth.time.monotonic', lambda: now[0])
     attempts = SignInAttempts('test-client', 'http://localhost:8765/oauth/callback')
     url, browser = attempts.start_bound()
     state = parse_qs(urlsplit(url).query)['state'][0]
@@ -80,7 +80,7 @@ def test_timer_evicts_expired_attempt_without_new_sign_in():
 
 def test_attempts_are_bounded_and_prune_expired_first(monkeypatch):
     now = [100.0]
-    monkeypatch.setattr('app.local_signin.time.monotonic', lambda: now[0])
+    monkeypatch.setattr('app.oauth.time.monotonic', lambda: now[0])
     attempts = SignInAttempts('test-client', 'http://localhost:8765/oauth/callback', lifetime_seconds=60)
     for _ in range(100):
         attempts.start_bound()

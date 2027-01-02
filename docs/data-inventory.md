@@ -1,6 +1,6 @@
 # Grocer data inventory
 
-Last updated: 2026-12-25 (single-user pilot). Never store secret values, tokens, or personal data in this file.
+Last updated: 2027-01-02 (single-user pilot). Never store secret values, tokens, or personal data in this file.
 
 ## Database tables (PostgreSQL on Neon)
 
@@ -28,7 +28,7 @@ All in-memory data is lost right away on server restart. It is never saved to Po
 
 ## Idle cleanup limit
 
-- Delivery addresses and past order data are never saved to PostgreSQL. They stay in memory only and disappear within 10 minutes or on restart even when no new messages arrive.
+- **Memory expiry.** In-memory pending sign-ins, OAuth attempts, disconnect confirmations, and shopping button choices use bounded dicts with lazy expiry (up to 10 minutes) or disappear on restart.
 - Numeric Telegram update IDs in `grocer_telegram_inbox` hold no personal data. Without a separate scheduler, rows older than 24 hours are deleted when the server next wakes up, restarts, or gets a message. Add a scheduled job only if multi-user support or saved copies are added later.
 
 ## Key decision (single-user pilot)

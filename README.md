@@ -100,6 +100,6 @@ Python, FastAPI, Neon PostgreSQL, Swiggy Instamart MCP, Telegram Bot API, Groq (
 
 ## Status
 
-All 8 phases are done for the single-user pilot with live ordering turned off. See [BUILD-TICKETS.md](BUILD-TICKETS.md).
+All 8 phases are done for the single-user pilot with live ordering turned off. See [STATUS.md](STATUS.md).
 
 Built by [Karan Wakhare](https://github.com/kwakhare5).

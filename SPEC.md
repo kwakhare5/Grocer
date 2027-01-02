@@ -34,7 +34,7 @@ Check existing accounts, hosting, keys, and earlier proof before relying on them
 ## Login and safety
 
 - Use Swiggy's OAuth flow with PKCE and the exact registered callback URL. Check state and expiry, block reuse, encrypt logins, and keep codes, tokens, and secrets out of logs.
-- Keep pending logins in memory only and block access after expiry. Clear them on a timer without waiting for new requests. A restart clears pending logins. Do not claim Python wipes memory completely.
+- Keep pending logins in memory only, bounded in size, and expire them lazily within 10 minutes on access (no background timer threads). A restart clears pending logins. Do not claim Python wipes memory completely.
 - Refresh expired tokens when supported. Otherwise ask to sign in again. Check hosted logs before turning on sign-in. On December 20, Karan accepted the unverified Render platform logging risk for his pilot only. This does not prove codes are missing from platform logs and does not apply to other users.
 - Link an account only after the current Telegram sender taps confirm. Reject expired or repeated taps. A dropped or failed reconnect must not overwrite an existing login.
 - Check the Telegram webhook secret header, allow only the chosen sender, and handle duplicate updates safely. Never retry an action whose result is unknown.
@@ -50,4 +50,4 @@ Before any future order, show the full bill, enforce the default `₹1,000` limi
 
 ## How to work and prove
 
-Follow `BUILD-TICKETS.md` one small step at a time. Check how external services behave before relying on them. Do not build later features early. Test success, failure, expiry, replay, and recovery. Record dated commands and safe outputs in `STATUS.md`, keeping local test results separate from real service results. Never mark a feature done without proof. Ask before paid calls, publishing, deploys, account changes, new packages, database changes, or deleting data.
+Work in small, ordered steps. Check how external services behave before relying on them. Do not build later features early. Test success, failure, expiry, replay, and recovery. Record dated commands and safe outputs in `STATUS.md`, keeping local test results separate from real service results. Never mark a feature done without proof. Ask before paid calls, publishing, deploys, account changes, new packages, database changes, or deleting data.

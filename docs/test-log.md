@@ -15,7 +15,7 @@ Only the **Old baseline** and **Newest** verified runs are kept here. Earlier in
 
 ---
 
-## Newest — Post-Rollout, `0.5 s` Pacing & Pure Eval `0..94` (`2027-01-01`, commit `76fc86a`)
+## Newest — Post-Rollout, `0.5 s` Pacing & Pure Eval `144/144` (`2027-01-01`, commit `76fc86a`)
 
 | Check | Env | Result | Notes |
 | :--- | :--- | :--- | :--- |

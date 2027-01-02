@@ -25,7 +25,7 @@ A reply asking the user to narrow a vague request, pick one item, or split a lis
 Avoid: fallback, error.
 
 **Blocked change.**
-A clear refusal for any request to place an order, pay, or change account data while those actions are turned off.
+A clear refusal for any request to place an order, pay, override the spending limit, set an exact cart quantity, combine cart changes with checkout, change account data, or skip confirmation rules.
 Avoid: unsupported read, failed search.
 
 **Cart lookup.**

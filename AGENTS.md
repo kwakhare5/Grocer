@@ -7,7 +7,7 @@ Global rules: read C:\Users\kwakh\.agents\AGENTS.md first. This file adds projec
 - Out of scope: Features no Instamart MCP tool supports. Live automated ordering during the build (Karan tests and places the first real order).
 
 ## 2. Stack and commands
-- Approved stack, design, and milestone order live in `SPEC.md` and `BUILD-TICKETS.md`.
+- Approved stack, design, and safety rules live in `SPEC.md`.
 - Keep access logs free of request secrets (`--no-access-log`).
 - Make the smallest change needed. Do not add speculative abstractions, services, or dependencies.
 
@@ -49,7 +49,6 @@ Global rules: read C:\Users\kwakh\.agents\AGENTS.md first. This file adds projec
 ## 7. Folder map
 - `app/`: FastAPI backend, Swiggy client, Groq adapter, Telegram webhook, and static site (`app/site/`).
 - `tests/`: synthetic unit and integration tests.
-- `phases/`: completed phase checklists (1–8).
 - `docs/`: `data-inventory.md`, `runbook.md`, and `test-log.md`.
 
 ## 8. Open decisions
@@ -62,7 +61,6 @@ Global rules: read C:\Users\kwakh\.agents\AGENTS.md first. This file adds projec
 
 ## 10. Doc map
 - `SPEC.md`: architecture and safety rules.
-- `BUILD-TICKETS.md`: milestone checklist.
 - `GLOSSARY.md`: plain project terms.
 - `STATUS.md`: dated proof and release gaps.
 - `.scratch/HANDOFF.md`: current state between chats.

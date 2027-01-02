@@ -29,7 +29,7 @@ Current verified state for the single-user pilot (`LIVE_CHECKOUT_ENABLED=false`)
 
 ---
 
-## Newest — Post-Optimization, `0.5 s` Pacing & Pure Eval `0..94` (`2027-01-01`, commit `76fc86a`)
+## Newest — Post-Optimization, `0.5 s` Pacing & Pure Eval `144/144` (`2027-01-01`, commit `76fc86a`)
 
 - **Local verification** (disposable `postgres:16-alpine`, `127.0.0.1:54416`, `grocer_test`; removed after deploy):
   - `python -m ruff check app tests scripts` -> `All checks passed!`

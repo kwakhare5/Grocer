@@ -1,11 +1,11 @@
 # Grocer operations guide
 
-Last updated: 2026-12-25. Keep `LIVE_CHECKOUT_ENABLED=false` until you separately approve real orders. Never put secrets, tokens, or personal data in this file.
+Last updated: 2027-01-02. Keep `LIVE_CHECKOUT_ENABLED=false` until you separately approve real orders. Never put secrets, tokens, or personal data in this file.
 
 ## Services
 
 - **Website on Vercel.** `https://grocerr.vercel.app/`. Any `?state=` link redirects to Render `/oauth/callback`. `/privacy` and `/terms` serve static HTML pages.
-- **Backend on Render (free plan, single process).** `grocer-backend` (`srv-dagm3fijnfac73e5iod0`) at `https://grocer-backend-qwk4.onrender.com`. Required flags: `--no-access-log`, `GROCER_SINGLE_PROCESS=1`, `WEB_CONCURRENCY=1`, and `LIVE_CHECKOUT_ENABLED=false`.
+- **Backend on Render (free plan, single process).** `grocer-backend` (`srv-dagm3fijnfac73e5iod0`) at `https://grocer-backend-qwk4.onrender.com`. Required flags: `--no-access-log`, `GROCER_SINGLE_PROCESS=1`, `WEB_CONCURRENCY=1`, `SWIGGY_MIN_CALL_INTERVAL_SECONDS=0.5` (revert to `1.0` if any Swiggy `429` appears), and `LIVE_CHECKOUT_ENABLED=false`.
 - **Database on Neon (free plan).** `Grocer` (`plain-hall-05940457`). Active tables are `grocer_confirmed_connections`, `grocer_telegram_inbox`, and `grocer_checkout_attempts`. Legacy untouched table is `pending_credentials`.
 - **Telegram bot.** `@Grocerr_bot`, sending updates to `https://grocer-backend-qwk4.onrender.com/telegram/webhook`.
 - **Swiggy sign-in.** Client `swiggy-mcp`, registered callback URL `https://grocerr.vercel.app/`.

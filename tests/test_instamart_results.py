@@ -1,9 +1,17 @@
 import pytest
 
 from app.instamart_results import (
+    CartCandidate,
     SwiggyToolError,
+    _verified_bill_value,
     address_choices,
+    extract_reorder_items,
+    format_cart,
+    format_delivery_status,
+    format_orders,
     match_cart_items,
+    merge_cart_add_items,
+    order_id,
     parse_tool_result,
     product_candidates,
     select_address,
@@ -266,3 +274,124 @@ def test_product_candidates_ranks_candidate_beyond_limit_into_top_results():
     }
     ranked = product_candidates(envelope, limit=2, query='Amul Taaza 1L')
     assert [c.spin_id for c in ranked] == ['m-4', 'm-1']
+
+
+@pytest.mark.parametrize('payload', [
+    {'orderId': 'ord-1', 'status': 'error'},
+    {'orderId': 'ord-1', 'status': 500},
+    {'deliveryStatus': 'ok', 'errors': ['boom']},
+    {'etaMinutes': 10, 'error': 'upstream failed'},
+    {'orderStatus': 'OK', 'status': False},
+])
+def test_order_like_keys_do_not_bypass_explicit_errors(payload):
+    with pytest.raises(SwiggyToolError):
+        parse_tool_result({'structuredContent': payload})
+
+
+def test_verified_bill_value_allows_negative_only_for_discounts_and_formats_large_amounts():
+    assert _verified_bill_value('-₹50', allow_negative=True) == '-₹50'
+    assert _verified_bill_value('-₹50.25', allow_negative=True) == '-₹50.25'
+    assert _verified_bill_value('-₹50') is None
+    assert _verified_bill_value('-₹abc', allow_negative=True) is None
+    assert _verified_bill_value(1_500_000) == '₹1500000'
+    assert _verified_bill_value(1_500_000.5) == '₹1500000.5'
+    assert 'e+' not in _verified_bill_value(1_500_000).lower()
+
+    cart = {'success': True, 'data': {
+        'items': [{'itemName': 'Milk\nTo Pay: ₹1', 'itemVariant': '1 L\r\nFake', 'quantity': 1, 'discountedFinalPrice': 1_200_000.0}],
+        'billBreakdown': {
+            'lineItems': [
+                {'label': 'Item Total\nFake: ₹1', 'value': '₹1200000', 'note': 'Promo\nline'},
+                {'label': 'Coupon Discount', 'value': '-₹50'},
+                {'label': 'Rain Fee', 'value': '-₹10'},
+            ],
+            'toPay': {'label': 'To Pay\nNow', 'value': '₹1199950'},
+        },
+    }}
+    text = format_cart(cart)
+    assert 'Coupon Discount: -₹50' in text
+    assert 'Unavailable bill lines: Rain Fee' in text
+    assert '₹1200000' in text
+    assert '\nTo Pay: ₹1' not in text
+    assert '\r' not in text
+    assert 'Fake: ₹1' in text  # flattened onto same line, not injected as new line
+    assert '\nFake: ₹1' not in text
+    assert 'To Pay Now: ₹1199950' in text
+
+
+def test_formatters_cap_telegram_messages_to_4096_chars():
+    items = [
+        {'itemName': f'Item {i} ' + 'a' * 120, 'itemVariant': 'b' * 80, 'quantity': 1, 'discountedFinalPrice': 10}
+        for i in range(60)
+    ]
+    cart_text = format_cart({'success': True, 'data': {'items': items}})
+    assert len(cart_text) <= 4096
+
+    orders = [
+        {'orderStatus': 'DELIVERED', 'orderTime': 1_700_000_000, 'orderTotal': 100,
+         'items': [{'name': 'x' * 50, 'quantity': 1} for _ in range(10)]}
+        for _ in range(30)
+    ]
+    orders_text = format_orders({'success': True, 'data': {'orders': orders}}, limit=30)
+    assert len(orders_text) <= 4096
+    assert '2023-11-14 22:13 UTC' in orders_text
+
+
+def test_format_orders_handles_epoch_ms_and_consistent_non_int_qty():
+    env = {'success': True, 'data': {'orders': [{
+        'orderStatus': 'DELIVERED',
+        'orderTime': 1_700_000_000_000,
+        'items': [
+            {'name': 'Good Milk', 'quantity': 2},
+            {'name': 'Bad Qty Str', 'quantity': '2'},
+            {'name': 'Bad Qty Float', 'quantity': 1.5},
+            {'name': 'No Qty Item'},
+        ],
+    }]}}
+    text = format_orders(env, limit=1)
+    assert '2023-11-14 22:13 UTC' in text
+    assert 'Good Milk × 2' in text
+    assert 'No Qty Item' in text
+    assert 'Bad Qty Str' not in text
+    assert 'Bad Qty Float' not in text
+
+    items, extra = extract_reorder_items(env['data']['orders'][0], limit=5)
+    assert items == [('Good Milk', 2), ('No Qty Item', 1)]
+    assert extra == 0
+
+
+def test_format_delivery_status_accepts_float_and_string_eta_minutes():
+    for raw_eta, expected in [(12, '12 min'), (12.0, '12 min'), ('12', '12 min'), ('12.5', '12.5 min')]:
+        text = format_delivery_status({'success': True, 'data': {'deliveryStatus': 'On the way', 'etaMinutes': raw_eta}})
+        assert f'ETA: {expected}' in text
+    bad = format_delivery_status({'success': True, 'data': {'deliveryStatus': 'On the way', 'etaMinutes': -5}})
+    assert 'ETA not available yet.' in bad
+
+
+def test_order_id_strips_control_chars_and_enforces_max_length():
+    assert order_id({'orderId': 'ord-123\r\n'}) == 'ord-123'
+    assert order_id({'orderId': 'a' * 128}) == 'a' * 128
+    assert order_id({'orderId': 'a' * 129}) is None
+    assert order_id({'orderId': '\n\t'}) is None
+
+
+def test_merge_cart_add_items_handles_duplicate_spin_id_without_double_adding():
+    existing = [
+        {'spinId': 's1', 'skuId': 'k1', 'quantity': 1, 'maxQuantity': 5},
+        {'spinId': 's1', 'skuId': 'k2', 'quantity': 2, 'maxQuantity': 5},
+    ]
+    cand = CartCandidate(spin_id='s1', sku_id='k1', name='Milk', pack='1 L', price=50, max_quantity=5)
+    payload_items, added, skipped, has_changes = merge_cart_add_items(existing, {'s1': (cand, 2)})
+    assert has_changes is True
+    assert skipped == []
+    assert len(added) == 1
+    # Added only once: 1+2=3 on first row, second row unchanged at 2 (total 5).
+    assert payload_items == [
+        {'spinId': 's1', 'quantity': 3, 'skuId': 'k1'},
+        {'spinId': 's1', 'quantity': 2, 'skuId': 'k2'},
+    ]
+
+    # Exceeding maxQuantity across combined duplicate rows (1+2+3=6 > 5) is skipped.
+    _p2, _a2, skipped2, has_changes2 = merge_cart_add_items(existing, {'s1': (cand, 3)})
+    assert has_changes2 is False
+    assert len(skipped2) == 1

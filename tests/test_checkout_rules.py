@@ -83,9 +83,10 @@ def test_budget_cap_defaults_and_fails_closed():
     assert parse_budget_cap_paise(None) == DEFAULT_BUDGET_CAP_PAISE
     assert parse_budget_cap_paise('') == 100_000
     assert parse_budget_cap_paise('₹1,500.00') == 150_000
-    for bad in ('0', '-100', 'abc', 'NaN', '100.123', True):
+    for bad in ('0', '-100', 'abc', 'NaN', '100.123', True, '21474836.48'):
         with pytest.raises(ValueError):
             parse_budget_cap_paise(bad)
+    assert parse_budget_cap_paise('21474836.47') == 2_147_483_647
 
 
 def test_check_budget_enforces_exact_boundary():
@@ -134,6 +135,17 @@ def test_verify_checkout_bill_blocks_empty_out_of_stock_missing_fees_and_mismatc
     del no_bill['data']['billBreakdown']
     with pytest.raises(CheckoutBlockedError, match='bill breakdown'):
         verify_checkout_bill(no_bill)
+
+    zero_price = _valid_cart()
+    zero_price['data']['items'][0]['discountedFinalPrice'] = 0
+    with pytest.raises(CheckoutBlockedError, match='verified price'):
+        verify_checkout_bill(zero_price)
+
+    zero_to_pay = _valid_cart()
+    zero_to_pay['data']['billBreakdown']['toPay']['value'] = '₹0'
+    zero_to_pay['data']['cartTotalAmount'] = '0'
+    with pytest.raises(CheckoutBlockedError, match='payable total'):
+        verify_checkout_bill(zero_to_pay)
 
 
 def test_verify_checkout_bill_accepts_cart_without_cart_total_amount():
@@ -186,3 +198,14 @@ def test_cart_fingerprint_is_order_independent_and_sensitive_to_every_field():
     total_changed['data']['billBreakdown']['toPay']['value'] = '₹146.50'
     total_changed['data']['cartTotalAmount'] = '146.50'
     assert compute_cart_fingerprint(verify_checkout_bill(total_changed), 'addr-1', 'COD', ('conn', 1)) != fp_a
+
+    # Net-zero fee shift (same total, different bill_lines)
+    fee_shifted = copy.deepcopy(cart_a)
+    fee_shifted['data']['billBreakdown']['lineItems'][1]['value'] = '₹10.50'
+    fee_shifted['data']['billBreakdown']['lineItems'].append({'label': 'Platform Fee', 'value': '₹0'})
+    assert compute_cart_fingerprint(verify_checkout_bill(fee_shifted), 'addr-1', 'COD', ('conn', 1)) != fp_a
+
+    # Reordered identical bill_lines keep the same fingerprint
+    reordered = copy.deepcopy(cart_a)
+    reordered['data']['billBreakdown']['lineItems'].reverse()
+    assert compute_cart_fingerprint(verify_checkout_bill(reordered), 'addr-1', 'COD', ('conn', 1)) == fp_a

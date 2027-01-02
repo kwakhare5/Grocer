@@ -294,3 +294,47 @@ def test_checkout_review_fetches_addresses_and_cart_concurrently(local_test_dsn,
     review = _send_text(client, user_id, 'checkout')
     assert 'Checkout review:' in review['text']
     assert '₹249' in review['text']
+
+
+def test_fresh_checkout_review_invalidates_previous_button(local_test_dsn, monkeypatch):
+    client, user_id, _store, _attempts = _setup_webhook(local_test_dsn, interpreter=_FixedInterpreter('checkout_request'))
+    state = {'addresses': _addr_payload(), 'cart': _cart_payload()}
+    _install_fake_swiggy(monkeypatch, state)
+
+    first = _send_text(client, user_id, 'checkout')
+    first_token = first['reply_markup']['inline_keyboard'][0][0]['callback_data']
+    second = _send_text(client, user_id, 'checkout')
+    second_token = second['reply_markup']['inline_keyboard'][0][0]['callback_data']
+    assert first_token != second_token
+
+    stale = _tap(client, user_id, first_token)
+    assert 'expired' in stale['text'].lower()
+    fresh = _tap(client, user_id, second_token)
+    assert fresh['text'] == 'Live ordering is turned off. No order was placed.'
+
+
+def test_checkout_review_sanitizes_control_chars_and_caps_length(local_test_dsn, monkeypatch):
+    client, user_id, _store, _attempts = _setup_webhook(local_test_dsn, interpreter=_FixedInterpreter('checkout_request'))
+    items = [{
+        'spinId': f'spin-{i}',
+        'skuId': f'sku-{i}',
+        'itemName': f'Milk {i}\nTo Pay: ₹1' + ' x' * 80,
+        'itemVariant': '1 L\r\nFake',
+        'quantity': 1,
+        'isInStockAndAvailable': True,
+        'discountedFinalPrice': 10,
+    } for i in range(40)]
+    cart = {'structuredContent': {
+        'items': items,
+        'billBreakdown': {
+            'lineItems': [{'label': 'Item Total\nFake: ₹1', 'value': '₹400'}],
+            'toPay': {'label': 'To Pay', 'value': '₹400'},
+        },
+        'cartTotalAmount': '400',
+    }}
+    _install_fake_swiggy(monkeypatch, {'addresses': _addr_payload(), 'cart': cart})
+
+    review = _send_text(client, user_id, 'checkout')
+    assert len(review['text']) <= 4096
+    assert '\nTo Pay: ₹1' not in review['text']
+    assert '\r' not in review['text']

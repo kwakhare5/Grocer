@@ -208,10 +208,6 @@ class CheckoutActionsMixin:
             self._cart_choices = {
                 key: entry for key, entry in self._cart_choices.items() if entry[0] not in stale_groups
             }
-            for group_id in stale_groups:
-                timer = self._cart_timers.pop(group_id, None)
-                if timer is not None:
-                    timer.cancel()
 
     def request_checkout(self):
         self._invalidate_checkout_choices()

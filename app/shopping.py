@@ -94,7 +94,6 @@ class Shopping(ShoppingSessionMixin, CartActionsMixin, MoreActionsMixin, Checkou
         self._lock = threading.Lock()
         self._choices = {}
         self._cart_choices = {}
-        self._cart_timers = {}
         self._active_address_id = None
         self._address_cache = None
         self._refresh_lock = threading.Lock()
@@ -124,7 +123,6 @@ class Shopping(ShoppingSessionMixin, CartActionsMixin, MoreActionsMixin, Checkou
     def reset_in_memory_state(self):
         with self._lock:
             self._choices = {}
-            self._cart_timers = {}
             self._cart_choices = {}
             self._active_address_id = None
             self._address_cache = None

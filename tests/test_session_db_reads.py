@@ -135,7 +135,8 @@ def test_single_read_call_drops_mid_read_snapshot_checks(local_test_dsn, monkeyp
     monkeypatch.setattr(client_module, '_LAST_CALL', 0.0)
     monkeypatch.setattr(client_module.time, 'sleep', lambda _d: None)
 
-    assert 'empty' in shopping.cart().lower()
+    reply, _kb = shopping.cart_view()
+    assert 'empty' in reply.lower()
     assert store.snapshot_calls <= 3
     assert store.load_snapshot_calls <= 1
 
